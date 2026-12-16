@@ -131,7 +131,7 @@ Since 2026-12-16 the project is a git repository (GitHub `talhajaved024/HopeERP`
 **A push to `main` deploys to production** once GitHub's checks pass (see `hope-erp/docs/deployment-hostinger.md`).
 
 - **Don't commit, push, rebase or change branches.** Claude commits work after reviewing and accepting it;
-  pushes happen only with the owner's go-ahead.
+  **only the owner pushes.**
 - Leave your changes in the working tree, and list every file you changed in your report.
 - Never stage or commit `.env`, `backend/secrets/`, `front-end/e2e/.auth/` or the folders `.gitignore`
   keeps out (real donor data, security assessments).

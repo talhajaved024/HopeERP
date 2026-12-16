@@ -81,8 +81,8 @@ same way.
 ## Shared rules
 
 - **Git (since 2026-12-16):** GitHub `talhajaved024/HopeERP`. A push to `main` that passes GitHub's checks
-  is deployed to the VPS automatically. Codex never commits or pushes. Claude commits accepted work, and
-  pushes only with the owner's go-ahead. `app_context.md` stays the readable change log, so every change
+  is deployed to the VPS automatically. Codex never commits or pushes. Claude commits accepted work;
+  **only the owner pushes** (owner's rule, 16 Dec 2026). `app_context.md` stays the readable change log, so every change
   by either agent still gets a dated entry there, fixes included.
 - **Ports:** API 8180, portal 3200, test stacks 8190 / 3190. Never 3000, 3100, 3101, 8080, 8081, 8090.
 - The owner keeps `npm run dev` running. Neither agent stops it or creates records in the dev

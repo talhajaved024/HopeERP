@@ -394,7 +394,7 @@ Whatix and MileNVia. The installation, operations, troubleshooting and a rebuild
 **`hope-erp/docs/deployment-hostinger.md`**.
 
 How a change goes live:
-1. Commit on the PC and push to `main` (GitHub `talhajaved024/HopeERP`). Push only with the owner's go-ahead.
+1. Commit on the PC and push to `main` (GitHub `talhajaved024/HopeERP`). Only the owner pushes; Claude commits accepted work.
 2. GitHub Actions **Verify** (`.github/workflows/verify.yml`, about 10–15 minutes) runs lint, typecheck, all tests, the
    browser suite and a start-up of the server layout on an empty database (`deploy/hostinger/smoke.sh`).
 3. Only if all of it passes, `production` moves to that commit.

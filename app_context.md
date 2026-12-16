@@ -2344,3 +2344,7 @@ Poppins for headings only, Inter for the body, tables and forms. Inter is narrow
   - backend 489;
   - **full browser suite 35/35 (5.9 minutes)**, including the new step: Manager Operations sends themselves the link and stays signed in, with no extra sign-in.
 - **FE-006 accepted.**
+
+## 2026-12-16 — Rule: only the owner pushes
+
+The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted work locally and reports it; the owner pushes. Updated in `AGENTS.md` §7, `team/README.md` and `README.md` (Production). Codex still never commits.
