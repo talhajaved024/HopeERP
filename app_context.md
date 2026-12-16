@@ -2291,3 +2291,22 @@ Poppins for headings only, Inter for the body, tables and forms. Inter is narrow
   - a December list (team, donor identity, invitations, WhatsApp, QR code, update notice, production);
   - M9 notes Gmail as the interim provider and its daily limit.
 - **`team/README.md`:** `deploy/` belongs to Claude.
+
+## 2026-12-16 — Own password reset link (backend); handoff FE-006
+
+**Owner's request:** an administrator can send a password reset link to their own email, from their own row in Users and from the Edit sheet.
+
+- **Backend (`backend/src/modules/users/service.ts`, `resetUserPassword`):** on one's own account the request no longer signs everyone out at once, so the session it came from survives. The email reads "You asked for a link to change your password. You are still signed in…", with an "If you didn't ask for this, ignore this email" line.
+  - Using the link still signs out every device, as every reset does.
+  - Someone else's reset is unchanged: they are signed out at once.
+  - The audit action is the same: `USER_PASSWORD_RESET_LINK_SENT`.
+- **Who:** anyone with `users:manage`, for themselves as for others. This grants nothing new, because anyone can already email themselves a link with "Forgot password?".
+- **Tests:** two in `users.test.ts`:
+  - self: still signed in after sending; the email wording; audited; the link works and then signs this session out;
+  - other: signed out at once.
+
+  Backend: 489 tests in 39 files pass; typecheck and lint clean.
+- **Handoff `team/handoffs/FE-006-own-password-reset-link.md` (Ready):**
+  - the row menu offers it on your own row;
+  - a "Password" section in the Edit sheet;
+  - self wording in the confirmation and toast.

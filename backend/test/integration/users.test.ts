@@ -185,6 +185,33 @@ describe("POST /v1/admin/users (invite)", () => {
     expect(slug(inactive)).toBe("user-inactive");
   });
 
+  it("an administrator can email a reset link to their own account: still signed in until the link is used", async () => {
+    const { client: self, user } = await clientFor("admin");
+    expect((await self.post(`/v1/admin/users/${user.id}/reset-password`)).status).toBe(204);
+    // The request doesn't end the session it came from.
+    expect((await self.get("/v1/auth/me")).status).toBe(200);
+    await drainJobs();
+    const mail = outbox.filter((m) => m.to === user.email).at(-1);
+    expect(mail?.text).toContain("You asked for a link to change your password");
+    expect(mail?.text).not.toContain("you have been signed out");
+    const audited = await query("SELECT 1 FROM audit_log WHERE action = 'USER_PASSWORD_RESET_LINK_SENT' AND record_id = $1", [user.id]);
+    expect(audited).toHaveLength(1);
+
+    const token = await linkFor(user.email, "/reset-password");
+    expect((await new Client().post("/v1/auth/reset-password", { token, password: CHOSEN_PASSWORD })).status).toBe(204);
+    // Using the link signs out every device, this one included.
+    expect((await self.get("/v1/auth/me")).status).toBe(401);
+  });
+
+  it("a reset link for someone else still signs them out at once", async () => {
+    const { client: other, user } = await clientFor("viewer");
+    expect((await other.get("/v1/auth/me")).status).toBe(200);
+    expect((await admin.post(`/v1/admin/users/${user.id}/reset-password`)).status).toBe(204);
+    expect((await other.get("/v1/auth/me")).status).toBe(401);
+    await drainJobs();
+    expect(outbox.filter((m) => m.to === user.email).at(-1)?.text).toContain("you have been signed out");
+  });
+
   it("an invitation link is not a reset link, and a reset link is not an invitation", async () => {
     const email = newEmail();
     await createUser({ email });

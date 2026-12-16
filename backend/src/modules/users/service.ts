@@ -321,10 +321,16 @@ export async function updateUser(
  * Emails the user a password reset link and signs them out everywhere (owner's decision,
  * 16 Dec 2026: no administrator sets or sees a staff member's password). The current password
  * keeps working until the link is used; the lockout is cleared when it is.
+ *
+ * On one's own account (owner, 16 Dec 2026: an administrator can send the link to their own
+ * email) nobody is signed out now, so the request doesn't end the session it came from; using
+ * the link still signs out every device, as any reset does. It grants nothing new: anyone can
+ * already email themselves a link with "Forgot password?".
  */
 export async function resetUserPassword(id: string, actor: Actor & { id: string }, viewer: Viewer): Promise<void> {
   const ctx = await contextOf(viewer);
   const token = randomToken();
+  const self = id === actor.id;
   const user = await withAuditTx(actor, async (tx) => {
     const current = assertVisible(ctx, await repo.lockById(tx, id));
     if (current.passwordHash === null) {
@@ -335,7 +341,7 @@ export async function resetUserPassword(id: string, actor: Actor & { id: string 
     }
     await authRepo.consumeResetTokens(tx, id);
     await authRepo.insertResetToken(tx, id, sha256(token), addMinutes(new Date(), PASSWORD_RESET_TTL_MINUTES));
-    await authRepo.revokeAllForUser(tx, id);
+    if (!self) await authRepo.revokeAllForUser(tx, id);
     await audit(tx, { action: "USER_PASSWORD_RESET_LINK_SENT", actorId: actor.id, ip: actor.ip, tableName: "users", recordId: id });
     return current;
   });
@@ -344,9 +350,12 @@ export async function resetUserPassword(id: string, actor: Actor & { id: string 
     user.email,
     `Reset your ${getEnv().org.name} staff portal password`,
     `Hello ${user.fullName},\n\n` +
-      `${await nameOf(actor.id)} has asked for your password to be reset, and you have been signed out. ` +
+      (self
+        ? `You asked for a link to change your password. You are still signed in; choosing a new password signs you out on every device. `
+        : `${await nameOf(actor.id)} has asked for your password to be reset, and you have been signed out. `) +
       `Use the link below to choose a new password. It works once and expires in ${PASSWORD_RESET_TTL_MINUTES} minutes.\n\n` +
-      `${link}\n\nIf the link has expired, use "Forgot password?" on the sign-in page.`,
+      `${link}\n\nIf the link has expired, use "Forgot password?" on the sign-in page.` +
+      (self ? `\n\nIf you didn't ask for this, ignore this email: your password stays as it is.` : ``),
   );
 }
 
