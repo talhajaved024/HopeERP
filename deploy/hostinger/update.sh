@@ -51,6 +51,9 @@ status() {
 status attempt
 echo "Deploying $target"
 (umask 022 && git -C repo checkout --quiet --detach "$target")
+# The code is public; the containers' own users (PostgreSQL reads initdb/ and the role bootstrap) must be able to
+# read it, whatever umask the first clone ran under. Only .env, database/ and backups/ stay root-only.
+chmod -R u=rwX,go=rX repo
 
 export APP_VERSION=${target:0:12} HOPE_ROOT="$root"
 compose=(docker compose --env-file "$root/.env" -p hope-erp -f "$root/repo/deploy/hostinger/compose.yaml")

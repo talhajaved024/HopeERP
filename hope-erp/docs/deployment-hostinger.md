@@ -106,12 +106,14 @@ install -d -m 0700 /opt/hope-erp
 install -d -m 0700 /opt/hope-erp/{database,backups}
 install -d -m 0755 /opt/hope-erp/files
 cd /opt/hope-erp
-git clone --branch production https://github.com/talhajaved024/HopeERP.git repo   # private repo: appendix A first
+(umask 022 && git clone --branch production https://github.com/talhajaved024/HopeERP.git repo)   # private repo: appendix A first
 bash repo/deploy/hostinger/new-env.sh /opt/hope-erp/.env hope.brandmatrix.net files.hope.brandmatrix.net
 ls -l /opt/hope-erp/.env
 ```
 
 **Expected:** `Wrote /opt/hope-erp/.env (mode 600)` and `-rw------- 1 root root … .env`.
+
+The code is cloned readable (`umask 022`), because PostgreSQL's container user must read its first-start script. Only `.env`, `database/` and `backups/` are root-only. (First installation, 16 Dec 2026: a clone under `umask 077` made PostgreSQL restart with "Permission denied" on `/docker-entrypoint-initdb.d/`; `update.sh` now resets the code's permissions on every run.)
 
 The script generates every password and key. **Save a copy of the whole file in a password manager** (view it on
 the server only: `cat /opt/hope-erp/.env`). Without it, the encrypted donor contacts and the backups cannot be read.

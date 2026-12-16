@@ -2202,3 +2202,39 @@ Poppins for headings only, Inter for the body, tables and forms. Inter is narrow
   - front end 371 unit tests (52 files), backend 487 (39 files) and shared 40 all pass;
   - **full browser suite: all 35 pass in one run (4.3 minutes).**
 - **FE-004, FE-004b, FE-005 and FE-005b accepted.** This version, with the pipeline and `deploy/hostinger/` from the previous entry, is committed and pushed to `main` as the first release for the VPS.
+
+## 2026-12-16 — First green pipeline run; `production` created; DNS ready
+
+- GitHub Actions **Verify** passed on `main` at `36f87b6`: verify, e2e, deployment and promote all succeeded (run 49803835760). **`production` now points to `36f87b6`**, the revision the VPS will install.
+- DNS: `hope.brandmatrix.net` already pointed to the VPS (`72.62.248.232`). The owner added `files.hope.brandmatrix.net` → `72.62.248.232`, which Google's public DNS resolves.
+- Next: the first installation on the VPS, following `hope-erp/docs/deployment-hostinger.md`, starting with step 3 (read-only checks).
+
+## 2026-12-16 — First installation on the VPS: hope.brandmatrix.net is live (empty database)
+
+**By the owner on the server, guided by Claude Code** (`hope-erp/docs/deployment-hostinger.md`, steps 3–6).
+
+- **Step 3 (read-only checks):**
+  - Docker Compose v5.8.0;
+  - ports 8083–8085 free and no subnet overlap;
+  - no existing site;
+  - 8 vCPU, 31 GB memory (20 GB available), 332 GB free disk.
+  - **No swap** on the server: optional, not added.
+- **Step 4:** `/opt/hope-erp` created, `production` cloned, and `.env` generated on the server by `new-env.sh`. The owner added the Gmail, WhatsApp and Google values, and keeps a copy of the file in a password manager. The Google OAuth client now also allows `https://hope.brandmatrix.net/bff/donor-portal/auth/google/callback`.
+- **Step 5:** Nginx site `/etc/nginx/conf.d/hope-erp.conf`, and a Let's Encrypt certificate for both names (expires 2027-03-16, renews automatically). Whatix and PM still answered 200.
+- **Step 6, first start: failed, then fixed.**
+  - Step 4 ran `git clone` under `umask 077`, so the code was readable by root only. PostgreSQL's container user couldn't read `/docker-entrypoint-initdb.d/` and kept restarting ("Permission denied", exit 2).
+  - Fix on the server: the container removed, the half-initialised `database/` emptied (no data), `chmod -R u=rwX,go=rX repo`, then `hope-erp-update --retry`.
+  - **Then healthy:**
+    - images built in about 105 s;
+    - snapshot `pre-36f87b65155e-20261216T163619Z.dump`;
+    - 51 migrations applied to the empty database;
+    - file bucket ready for `https://hope.brandmatrix.net`;
+    - lane A, lane B and the worker healthy on `36f87b65155e`.
+- **Checked from outside by Claude:**
+  - `https://hope.brandmatrix.net/login` 200;
+  - `/bff/version` returns `36f87b65155e`;
+  - HSTS, CSP, `X-Frame-Options: DENY` and `nosniff` present;
+  - `http://` redirects (301) to `https://`;
+  - `files.hope.brandmatrix.net` answers 403 without a signed link.
+- **Fix in the repository:** `update.sh` resets the code's permissions (`chmod -R u=rwX,go=rX repo`) after every checkout. The guide clones under `umask 022`. Only `.env`, `database/` and `backups/` stay root-only.
+- **Next:** step 7 (super admin), step 8 (timers and first nightly backup), step 9 (acceptance).
