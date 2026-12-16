@@ -2044,3 +2044,161 @@ Poppins for headings only, Inter for the body, tables and forms. Inter is narrow
 - `.gitattributes`: LF line endings for everything except `.ps1`, because the VPS runs the shell scripts and builds the images.
 - Checked before staging: no private keys or tokens in the tree; `.env`, `backend/secrets/` and `front-end/e2e/.auth/` are not staged. 669 files are staged.
 - `AGENTS.md` §7 and `team/README.md`: Codex never commits or pushes; Claude commits accepted work and pushes only with the owner's go-ahead; `app_context.md` stays the readable log.
+
+## 2026-12-16 — Checked that no secret or sensitive file goes into git
+
+**By Claude Code, at the owner's request ("make sure our env and other sensitive files aren't pushed").** Still nothing committed or pushed.
+
+- **Secret values:** every real value in `.env` and every key file in `backend/secrets/` was compared with all 669 staged files, and only setting names were reported.
+  - No real secret is in any of them: cookie secret, password pepper, field encryption key, JWT keys, seed password, Gmail user and app password, WhatsApp key, Google sign-in ID and secret, external-API key hash.
+  - The only matches were local-development defaults that are meant to be in the examples: the localhost database URLs, the `hope-dev` storage keys, Mailpit, `admin@hopeclub.local`, "HOPE Club", and the paths of the JWT key files.
+- **Ignored for sure:** `git check-ignore` confirms `.env`, `backend/secrets/`, `front-end/e2e/.auth/`, `pdf_reciept/`, the security reports and `RELATED DOCS/`.
+- **A personal address** (the owner's Gmail, in two older entries of this log) was replaced with "the owner's own account". The other Gmail and Outlook addresses in the code are made-up examples (Ali Khan) used by tests.
+- **Safety net:** a local pre-commit hook, `.git/hooks/pre-commit`, refuses any commit that adds a settings file, key, test-account file, the donor receipt folder or a security report, or that contains a private key or access token. It was tested: staging `.env` was refused, and `.env` was then unstaged. The same check goes into GitHub's checks with the new workflow.
+
+## 2026-12-16 — Review of FE-004 (follow-up FE-004b); first super admin for production
+
+**By Claude Code.**
+
+### Review of FE-004 (two-step verification: QR code and digit boxes)
+- **Accepted on review.** Front-end typecheck and lint clean, 352 unit tests pass (49 files).
+- Browser suite: 29 passed, 3 failed, 3 did not run. Every staff sign-in in the suite went through the new digit boxes, and first-time setup found the QR code.
+- **The three failures have one cause, not from FE-004:**
+  - In dark theme, the bell's red count badge has white text at 3.67:1 contrast (`--danger-solid` in the dark block of `globals.css`), on 18 screens.
+  - That failure made the serial file sign the super admin in again. It hit the 5-sign-ins limit, so the next two tests couldn't sign in.
+- Follow-up **`team/handoffs/FE-004b-dark-badge-contrast.md`**; FE-004 set to "Changes requested".
+
+### Production: an empty database and one super admin (owner's rule, 16 Dec 2026)
+- **An empty database:** the migrations insert only reference data: roles, permissions, status labels, notification kinds, payment methods and the receipt counter. No users, donors, donations or projects, so a fresh production database starts empty.
+- **The first super admin** is created during deployment from **an email and a password only**. Everyone else is invited from Users. They set up two-step verification at first sign-in by scanning the QR code.
+  - `backend/src/modules/users/bootstrap.ts`: `createFirstSuperAdmin(email, password)` validates the email, applies the normal password rules (length, breached-password check) and refuses with 409 "A super admin already exists…" once any active super admin exists. The database's `users_guard_super_role` enforces the same.
+  - `backend/scripts/create-super-admin.ts` is built as `dist/create-super-admin.js` and ships in the `api` image (`build.mjs` entry point):
+    - the email is the only argument;
+    - the password is read from standard input, so it never appears on a command line, in `.env`, in Docker's records or in shell history.
+    - Locally: `npm run db:create-super-admin -w backend -- <email>`.
+- Tests: new `backend/test/integration/bootstrap.test.ts` (3). It simulates a fresh installation, rejects a bad email or a weak password, creates the super admin with a password and no two-step setup yet, and refuses a second one.
+- **Backend: 487 tests pass** (39 files); typecheck, lint and build clean.
+
+## 2026-12-16 — Dark badge contrast (FE-004b)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-004b-dark-badge-contrast.md`.**
+
+### Behaviour
+- Staff and donor count badges and enabled danger buttons now have 5.83:1 white text contrast in both themes. Danger button hover computes to 5.00:1.
+
+### Files
+- Removed the dark override in `front-end/src/styles/globals.css` and updated the handoff records.
+
+### Tests
+- Front-end typecheck and lint passed. All 352 tests passed in 49 files. Checked the three consumers and calculated contrast from the CSS colours.
+
+### Not verified, and things to know
+- Browser axe confirmation awaits Claude's suite run.
+
+## 2026-12-16 — New version notice (FE-005)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-005-new-version-notice.md`.**
+
+### Behaviour
+- Staff, donor and signed-out pages offer Later and Reload when a deployment changes the release or a lazy import fails. Later dismisses that release for the tab. The notice never initiates a reload on its own.
+- Visible tabs check the portal on startup, reconnect, return to visibility and every five minutes with up to 30 seconds of jitter. Development builds skip checks. The version route never contacts the API.
+
+### Files
+- `front-end/Dockerfile`, `front-end/next.config.ts` and `front-end/src/app/bff/version/route.ts` carry and report the release ID.
+- Under `front-end/src`, added `lib/app-version.ts` and `components/app-update.tsx`. Integrated the provider, layouts, staff and donor shells, standalone pages, error boundary and lazy imports for forms, overlays, charts and the map.
+- Updated the as-built notes in `hope-erp/docs/01-frontend.md` and the handoff records.
+
+### Tests
+- Added 19 tests across `app-version.test.ts`, `app-update.test.tsx` and `bff/version/route.test.ts`. Front-end typecheck and lint passed. All 371 tests passed in 52 files.
+
+### Not verified, and things to know
+- Chromium launch failed with `spawn EPERM`. Desktop and 360 px visual checks in both themes and the browser suite remain pending. Tests simulated release changes. The VPS pipeline must pass `APP_VERSION` for release builds.
+
+## 2026-12-16 — Production deployment pipeline for hope.brandmatrix.net; review of FE-004b and FE-005 (follow-up FE-005b)
+
+**By Claude Code.** Nothing on the VPS yet: the files below are ready for the first installation. Not pushed yet.
+
+### Review of FE-004b and FE-005
+- **FE-004 and FE-004b accepted.** The dark-theme scan now passes; the badge contrast is 5.83:1.
+- **FE-005 accepted on review.** Typecheck and lint clean, 371 unit tests pass (52 files).
+- **Browser suite, twice: 32 passed, 3 failed.** Cause: FE-004 added `test.use({ trace: "off" })` to `e2e/03-screens.spec.ts` (correct, it keeps the QR secret out of traces). That gives the file its own worker, so Playwright now runs it **last**, after `receipt-whatsapp.spec.ts`. The receipt's menu then reads "Send on WhatsApp again", and the exact-name lookup at line 87 times out. The file's re-run `beforeAll` then hits the super admin's sign-in limit, causing the other two failures.
+- Follow-up **`team/handoffs/FE-005b-screens-order.md`**: make that check order-independent and recount sign-ins. FE-005 is set to "Changes requested".
+- GitHub received the owner's first push ("Hope ERP FIRST", 669 files, nothing sensitive). The old workflow failed at "npm audit signatures" and deployed nothing.
+
+### Pipeline (owner's reference: `E:\Project_Management`)
+- **`.github/workflows/verify.yml`** replaces `ci.yml` (removed: it pushed to GHCR and had deploy placeholders that failed on purpose). On every push it runs three jobs:
+  - **verify:** a check that no settings file, key, test account, donor data or security report is committed; `npm ci`; `npm audit --omit=dev --audit-level=high`; lint; typecheck; unit and integration tests; both builds.
+  - **e2e:** the full browser suite.
+  - **deployment:** `deploy/hostinger/smoke.sh`.
+  - On `main`, **promote** fast-forwards `production` once all three pass.
+- **`deploy/hostinger/`** files:
+  - **`compose.yaml`** (project `hope-erp`):
+    - PostgreSQL 18 (pinned digest, data in `/opt/hope-erp/database`), with settings sized for a share of the KVM 8;
+    - `migrate`;
+    - **two lanes**, `api-a`+`portal-a` (127.0.0.1:8083) and `api-b`+`portal-b` (:8084);
+    - `worker`; Valkey (password, 256 MB);
+    - versitygw v1.11.0 over `/opt/hope-erp/files` (127.0.0.1:8085);
+    - networks: `internal` (172.29.66.0/24, no route out: PostgreSQL and Valkey) and `ingress` (172.29.67.0/24).
+    - Every app container runs read-only, with no capabilities, `no-new-privileges` and capped logs.
+  - **`initdb/hope-erp-init.sh`** runs once, on an empty data folder: the roles with real passwords (psql variables), an **empty** `hope_erp`, `pg_stat_statements` and the bootstrap row.
+  - **`update.sh`** (`/usr/local/sbin/hope-erp-update`, timer every 2 min) deploys `production`:
+    1. build while the old version serves;
+    2. `pg_dump` snapshot `backups/pre-<sha>-<time>.dump`;
+    3. migrate;
+    4. prepare storage;
+    5. replace lane A and wait until `/bff/version` reports the new build, then lane B, then the worker;
+    6. check through Nginx.
+    - A failed lane stops the rollout, and the other lane keeps serving. The status file is `live|attempt <sha>`. The 10 newest snapshots are kept.
+  - **`backup.sh`** (`hope-erp-backup`, 02:30 daily): a verified `pg_dump`; 14 days kept.
+  - **`new-env.sh`**: a new `/opt/hope-erp/.env` with generated secrets (Ed25519 JWT keys, encryption key, database, Valkey and storage passwords). It refuses to overwrite an existing file.
+  - **`hope-erp.nginx.conf`**: `hope.brandmatrix.net` → both lanes, with `proxy_next_upstream` so a restarting lane is skipped; `files.hope.brandmatrix.net` → file store (110 MB uploads). Query strings are left out of the logs.
+  - The systemd units and timers.
+- **Guide: `hope-erp/docs/deployment-hostinger.md`.** DNS (`hope` and `files.hope` → 72.62.248.232), read-only checks (ports, subnets, memory), folders, settings, Nginx and certbot, first start, super admin, timers, acceptance, operations, and a read-only deploy key for a private repository. `deployment-vps.md` is marked superseded.
+- **Backend:**
+  - `scripts/prepare-storage.ts` (`dist/prepare-storage.js`): creates the file bucket and its CORS rule on the self-hosted store, because production never creates buckets by itself.
+  - `S3Storage` is now exported.
+- **Libraries:** `package.json` overrides `unzipper` ^0.12.5 (exceljs) and `cross-spawn` ^7.1.2. `npm audit --omit=dev` now shows **no high or critical** advisories, down from 1 critical and 2 high; 5 moderate remain, in exceljs's zip writer.
+
+### Checks
+- **`deploy/hostinger/smoke.sh` passed on this machine** (Docker Desktop):
+  - all four images build;
+  - PostgreSQL initialises an empty database and 51 migrations apply, with 0 users;
+  - the super admin is created from an email and a password on standard input, and a second is refused;
+  - both lanes come up and answer `/bff/version` with the build's version;
+  - only 127.0.0.1:8083/8084/8085 are published.
+- First run found a race: the database health check passed against PostgreSQL's temporary socket-only setup server, so the migration connected during its restart. The health check now uses TCP.
+- Backend: 487 tests. One run had an intermittent failure in `donations-payments.test.ts` (idempotent payment 409), which passed on re-run (26/26). Not caused by the library change; noted.
+- In the smoke run the breached-password check couldn't reach the internet from the one-off container ("HIBP check unavailable; allowing password"). By design it allows the password then; check it on the VPS.
+
+## 2026-12-16 — Browser scan order and sign-in counts (FE-005b)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-005b-screens-order.md`.**
+
+### Behaviour
+- The WhatsApp accessibility scan opens either the first-send or resend action. QR setup traces remain disabled.
+- The donor phone scan now runs alongside and before permanent confirmation in the same file. Confirmation shares the Manager Operations session, reducing its count from five to four.
+
+### Files
+- `front-end/e2e/03-screens.spec.ts`, `06-donor-portal.spec.ts` and `donor-identity.spec.ts`, plus the handoff and index.
+
+### Tests
+- Front-end typecheck and lint passed. All 371 unit tests passed in 52 files. Playwright listed 35 tests in 9 files. Checked both menu labels and three negative cases.
+- Super admin, Manager Operations and finance each use four sign-in attempts per clean run. All other accounts use three or fewer, including wrong-password attempts.
+
+### Not verified, and things to know
+- Claude will run the full browser suite. Counts come from the test code and assume no worker restart.
+
+## 2026-12-16 — FE-005 and FE-005b accepted; release candidate for the first deployment
+
+**Review by Claude Code.**
+
+- Codex's FE-005b:
+  - the WhatsApp accessibility check accepts "Send on WhatsApp" and "Send on WhatsApp again";
+  - the donor phone scan no longer depends on file order;
+  - traces stay off for the two-step screens;
+  - Manager Operations signs in 4 times instead of 5, and every account now uses 4 or fewer.
+- **Checks by Claude:**
+  - root typecheck and lint clean;
+  - front end 371 unit tests (52 files), backend 487 (39 files) and shared 40 all pass;
+  - **full browser suite: all 35 pass in one run (4.3 minutes).**
+- **FE-004, FE-004b, FE-005 and FE-005b accepted.** This version, with the pipeline and `deploy/hostinger/` from the previous entry, is committed and pushed to `main` as the first release for the VPS.

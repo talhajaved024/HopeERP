@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Lookups, MeResponse } from "@hope/shared";
+import { UpdateBanner } from "@/components/app-update";
 import { LookupsProvider } from "@/components/shell/lookups-context";
 import { PortalShell } from "@/components/shell/portal-shell";
 import { ServiceBusy, type BusyReason } from "@/components/shell/service-busy";
@@ -27,7 +28,12 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   } catch (error) {
     const busy = busyReason(error);
     if (!busy) throw error;
-    return <ServiceBusy reason={busy.reason} retryAfter={busy.retryAfter} />;
+    return (
+      <>
+        <UpdateBanner />
+        <ServiceBusy reason={busy.reason} retryAfter={busy.retryAfter} />
+      </>
+    );
   }
 
   return (

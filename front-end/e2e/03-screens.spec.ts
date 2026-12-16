@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { invitationPath } from "./invitation";
 import { expect, test, type Page } from "@playwright/test";
-import { accessibilityProblems, bffPost, donorSignIn, enterStaffPassword, expectAccessible, finishMfaSetup, identityFixtures, signIn } from "./helpers";
+import { accessibilityProblems, bffPost, enterStaffPassword, expectAccessible, finishMfaSetup, signIn } from "./helpers";
 
 /**
  * Accessibility sweep (build plan M7.4): every screen is scanned with axe for WCAG 2.2 A/AA,
  * in the light and the dark theme, and must have no serious or critical violation.
- * Runs after workflow.spec.ts, so the lists have real rows in them.
+ * 02-workflow supplies the records. Other specs may have updated them before this scan.
  */
 const SCREENS: { path: string; heading: string | RegExp }[] = [
   { path: "/dashboard", heading: /Welcome back/ },
@@ -78,13 +78,13 @@ for (const theme of ["light", "dark"] as const) {
 }
 
 test("the WhatsApp receipt window passes axe on desktop and phone", async () => {
-  // The workflow issued a receipt for a donor with a phone. This scan never sends it.
+  // The newest receipt may already have been sent by receipt-whatsapp. This scan only opens it.
   const size = page.viewportSize();
   try {
     await page.goto("/receipts");
     await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: /^Actions for RCPT-/ }).first().click();
-    await page.getByRole("menuitem", { name: "Send on WhatsApp", exact: true }).click();
+    await page.getByRole("menuitem", { name: /^Send on WhatsApp( again)?$/ }).click();
     const dialog = page.getByRole("dialog", { name: "Send receipt on WhatsApp" });
     await expect(dialog.getByRole("textbox", { name: "Message" })).toBeVisible();
     for (const theme of ["light", "dark"] as const) {
@@ -154,38 +154,6 @@ test("the main screens work from the keyboard alone", async () => {
     return style.outlineStyle !== "none" || style.boxShadow !== "none";
   });
   expect(outlined, "focused element has a visible focus indicator").toBe(true);
-});
-
-test("donor setup, phone and waiting screens pass axe in both themes", async ({ browser }) => {
-  test.setTimeout(180_000);
-  const { donorNeedsPhone: account, donorLinkTarget } = identityFixtures();
-  const context = await browser.newContext({ reducedMotion: "reduce" });
-  const donor = await context.newPage();
-  async function scan(label: string) {
-    for (const theme of ["light", "dark"] as const) {
-      await donor.emulateMedia({ colorScheme: theme });
-      await donor.setViewportSize({ width: theme === "light" ? 1280 : 360, height: 800 });
-      await expectAccessible(donor, label + " " + theme);
-    }
-  }
-  try {
-    await donor.goto("/donor/setup");
-    await expect(donor.getByLabel("Setup code")).toBeVisible();
-    await scan("/donor/setup");
-    await donorSignIn(donor, account.email, account.password);
-    const dialog = donor.getByRole("dialog", { name: "Add your phone number" });
-    await expect(dialog).toBeVisible();
-    await scan("Phone step");
-    await dialog.getByLabel("Phone").fill(donorLinkTarget.phone);
-    await dialog.getByRole("button", { name: "Continue" }).click();
-    await expect(donor.getByRole("heading", { name: "We're confirming your record" })).toBeVisible();
-    await scan("Waiting for confirmation");
-    // Cancel the scan request so donorNeedsPhone can request the same record in the identity test.
-    await donor.getByRole("button", { name: "Use a different number" }).click();
-    await expect(dialog).toBeVisible();
-  } finally {
-    await context.close();
-  }
 });
 
 test("the invite sheet, invitation states and both MFA screens pass axe in both themes", async ({ browser }) => {

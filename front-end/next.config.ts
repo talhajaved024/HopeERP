@@ -4,7 +4,11 @@ import type { NextConfig } from "next";
 /** Set by front-end/Dockerfile: a self-contained server for the container image. */
 const standalone = process.env.NEXT_OUTPUT === "standalone";
 
+const version = process.env.APP_VERSION?.trim() || "dev";
+
 const nextConfig: NextConfig = {
+  ...(version !== "dev" ? { deploymentId: version } : {}),
+  env: { NEXT_PUBLIC_APP_VERSION: version },
   reactStrictMode: true,
   reactCompiler: true,
   poweredByHeader: false,

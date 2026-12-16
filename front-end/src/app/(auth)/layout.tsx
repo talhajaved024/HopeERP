@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { UpdateBanner } from "@/components/app-update";
 import { AuthShell, AuthShellFallback } from "@/features/donor-auth/components/auth-shell";
 
 /**
@@ -7,8 +8,11 @@ import { AuthShell, AuthShellFallback } from "@/features/donor-auth/components/a
  */
 export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<AuthShellFallback>{children}</AuthShellFallback>}>
-      <AuthShell>{children}</AuthShell>
-    </Suspense>
+    <>
+      <UpdateBanner />
+      <Suspense fallback={<AuthShellFallback>{children}</AuthShellFallback>}>
+        <AuthShell>{children}</AuthShell>
+      </Suspense>
+    </>
   );
 }

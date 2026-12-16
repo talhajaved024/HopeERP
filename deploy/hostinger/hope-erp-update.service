@@ -1,0 +1,15 @@
+[Unit]
+Description=Deploy CI-approved HOPE Club ERP revisions
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/hope-erp
+ExecStart=/usr/local/sbin/hope-erp-update
+Environment=GIT_TERMINAL_PROMPT=0
+# A private repository is read over SSH with a read-only deploy key; BatchMode makes a missing key fail at once.
+Environment="GIT_SSH_COMMAND=ssh -o BatchMode=yes"
+UMask=0077
+TimeoutStartSec=30min

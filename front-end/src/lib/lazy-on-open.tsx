@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, Suspense, type ComponentType } from "react";
+import { chunkFallback } from "@/components/app-update";
 import { useEver } from "@/lib/use-ever";
 
 /**
@@ -15,7 +16,7 @@ export function lazyOnOpen<P extends object>(
   load: () => Promise<ComponentType<P>>,
   isOpen: (props: P) => boolean,
 ): ComponentType<P> {
-  const Implementation = lazy(async () => ({ default: await load() }));
+  const Implementation = lazy(async () => ({ default: await load().catch(chunkFallback) }));
   function LazyOnOpen(props: P) {
     if (!useEver(isOpen(props))) return null;
     return (

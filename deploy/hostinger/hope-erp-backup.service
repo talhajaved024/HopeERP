@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up the HOPE Club ERP database
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/hope-erp
+ExecStart=/usr/local/sbin/hope-erp-backup
+UMask=0077
+TimeoutStartSec=1h

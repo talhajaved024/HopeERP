@@ -1,5 +1,7 @@
 # HOPE Club ERP — secure deployment on a Hostinger VPS
 
+> **Superseded on 2026-12-16 by [`deployment-hostinger.md`](deployment-hostinger.md)** for the shared Hostinger VPS (push → GitHub checks → `production` → VPS timer). This file is kept for its background on sizing and hardening.
+
 Instructions for the coding agent (Codex) that deploys HOPE Club ERP to a single Hostinger VPS. The owner is the HOPE Club administrator who commissions the work.
 
 Version 3 · 2026-11-26 · Sizing from the 1,000-user load test (document 6, `HOPE-ERP_6_Load_Test_Report.pdf`); security-audit fixes (`security-audit-report.pdf`): Valkey password built in (G3 done), database roles bootstrapped without passwords (§7). Source: `hope-erp/docs/deployment-vps.md`. The PDF is generated from this file with `npm run docs:pdf`. Edit the Markdown, then regenerate; never edit the PDF.

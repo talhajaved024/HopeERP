@@ -75,7 +75,7 @@ export const storageUnavailable = () =>
     detail: "Object storage is not configured on this server",
   });
 
-class S3Storage implements ObjectStorage {
+export class S3Storage implements ObjectStorage {
   private readonly client: S3Client;
 
   constructor(private readonly config: S3Config) {
@@ -204,7 +204,7 @@ class S3Storage implements ObjectStorage {
     return getSignedUrl(this.client, command, { expiresIn: expiresSeconds });
   }
 
-  /** Development convenience: MinIO starts empty. Production buckets are provisioned, never created here. */
+  /** Development convenience (the store starts empty), and scripts/prepare-storage.ts for a self-hosted production store. */
   async ensureBucket(allowedOrigins: string[]): Promise<void> {
     try {
       await this.client.send(new HeadBucketCommand({ Bucket: this.config.bucket }));

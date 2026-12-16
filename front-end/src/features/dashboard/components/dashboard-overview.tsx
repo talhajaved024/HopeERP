@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import { chunkFallback } from "@/components/app-update";
 import Link from "@/components/shell/portal-link";
 import { ArrowDownRight, ArrowUpRight, FolderKanban, HandCoins, Hourglass, UsersRound, type LucideIcon } from "lucide-react";
 import type { DashboardSummary } from "@hope/shared";
@@ -18,11 +19,11 @@ import { TONE_COLORS } from "@/features/dashboard/pipeline-colors";
 import { percentChange } from "@/features/dashboard/trend";
 
 // Recharts is heavy: it loads after the figures are already on screen.
-const CollectionsChart = dynamic(() => import("@/features/dashboard/components/dashboard-charts").then((m) => m.CollectionsChart), {
+const CollectionsChart = dynamic(() => import("@/features/dashboard/components/dashboard-charts").then((m) => m.CollectionsChart).catch(chunkFallback), {
   ssr: false,
   loading: () => <BarChartSkeleton />,
 });
-const PipelineDonut = dynamic(() => import("@/features/dashboard/components/dashboard-charts").then((m) => m.PipelineDonut), {
+const PipelineDonut = dynamic(() => import("@/features/dashboard/components/dashboard-charts").then((m) => m.PipelineDonut).catch(chunkFallback), {
   ssr: false,
   loading: () => <DonutSkeleton />,
 });

@@ -118,7 +118,6 @@
 
   --primary-solid: var(--color-sky-400); --primary-solid-hover: var(--color-sky-300);
   --primary-solid-fg: var(--color-brand-950); --primary-text: var(--color-sky-300);
-  --danger-solid: var(--color-coral-500);
   --sidebar-active: color-mix(in oklab, var(--color-sky-400) 22%, transparent);
   --overlay: rgb(2 8 20 / .7);
   color-scheme: dark;

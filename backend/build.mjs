@@ -25,7 +25,14 @@ const externalPackages = {
 
 await rm("dist", { recursive: true, force: true });
 await build({
-  entryPoints: { server: "src/server.ts", worker: "src/worker.ts", migrate: "scripts/migrate.ts" },
+  entryPoints: {
+    server: "src/server.ts",
+    worker: "src/worker.ts",
+    migrate: "scripts/migrate.ts",
+    // One-time bootstrap of a fresh installation (hope-erp/docs/deployment-hostinger.md).
+    "create-super-admin": "scripts/create-super-admin.ts",
+    "prepare-storage": "scripts/prepare-storage.ts",
+  },
   outdir: "dist",
   bundle: true,
   platform: "node",

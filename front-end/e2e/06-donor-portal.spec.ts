@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { expectAccessible, signIn } from "./helpers";
+import { bffPost, donorSignIn, expectAccessible, identityFixtures, signIn } from "./helpers";
 
 /**
  * Donor portal: the sign-in page's Staff / Donor switch, a donor's own area, and the wall
@@ -20,7 +20,7 @@ function donorAccount(): SeededDonor {
   return (JSON.parse(readFileSync(file, "utf8")) as { donor: SeededDonor }).donor;
 }
 
-// Donation setup and announcement publishing share one Manager Operations session.
+// Donation setup, announcement publishing and donor confirmation share one Manager Operations session.
 // Start it on demand so either test can also run by itself.
 let manager: Page | undefined;
 async function staffPage(browser: Browser): Promise<Page> {
@@ -209,4 +209,68 @@ test("registering shows what to do next, and a wrong password is refused with on
   await form.getByLabel("Password", { exact: true }).fill("not the right password");
   await form.getByRole("button", { name: "Sign in" }).click();
   await expect(form.getByRole("alert")).toHaveText("Invalid email, Donor ID or password");
+});
+
+// Keep the scan and confirmation together. Confirming permanently links donorNeedsPhone,
+// so the phone and waiting screens are only available before that step.
+test("donor setup, phone and waiting screens pass axe in both themes", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { donorNeedsPhone: account, donorLinkTarget } = identityFixtures();
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const donor = await context.newPage();
+  async function scan(label: string) {
+    for (const theme of ["light", "dark"] as const) {
+      await donor.emulateMedia({ colorScheme: theme });
+      await donor.setViewportSize({ width: theme === "light" ? 1280 : 360, height: 800 });
+      await expectAccessible(donor, label + " " + theme);
+    }
+  }
+  try {
+    await donor.goto("/donor/setup");
+    await expect(donor.getByLabel("Setup code")).toBeVisible();
+    await scan("/donor/setup");
+    await donorSignIn(donor, account.email, account.password);
+    const dialog = donor.getByRole("dialog", { name: "Add your phone number" });
+    await expect(dialog).toBeVisible();
+    await scan("Phone step");
+    await dialog.getByLabel("Phone").fill(donorLinkTarget.phone);
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    await expect(donor.getByRole("heading", { name: "We're confirming your record" })).toBeVisible();
+    await scan("Waiting for confirmation");
+    // Cancel the scan request before the next test requests the same record for confirmation.
+    await donor.getByRole("button", { name: "Use a different number" }).click();
+    await expect(dialog).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("a staff-added number reveals donations only after staff confirm", async ({ page, browser }) => {
+  const { donorNeedsPhone: account, donorLinkTarget: target } = identityFixtures();
+  const staff = await staffPage(browser);
+  const gift = await bffPost(staff, "/donations", {
+    donorId: target.donorId,
+    donationDate: new Date().toISOString().slice(0, 10),
+    amount: "40000.00",
+    purpose: "Identity test well",
+  }, { idempotencyKey: randomUUID() });
+  expect(gift.status()).toBe(201);
+  await donorSignIn(page, account.email, account.password);
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").getByLabel("Phone").fill(target.phone);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "We're confirming your record" })).toBeVisible();
+  await expect(page.getByText(/Identity test well/)).toHaveCount(0);
+  await staff.goto("/donors");
+  await staff.getByRole("link", { name: /Portal requests/ }).click();
+  await staff.getByRole("link", { name: new RegExp(target.donorCode) }).click();
+  await staff.getByRole("button", { name: "Confirm", exact: true }).click();
+  await staff.getByRole("dialog").getByRole("button", { name: "Confirm" }).click();
+  await expect(staff.getByRole("button", { name: "Confirm", exact: true })).toHaveCount(0);
+  await page.reload();
+  const card = page.getByRole("article").filter({ hasText: "Identity test well" });
+  await expect(card.getByText("Donation received")).toBeVisible();
+  await card.getByRole("link", { name: /40,000/ }).click();
+  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+  await expect(page.getByText(/Donation of PKR 40,000.00 received/)).toBeVisible();
 });

@@ -5,7 +5,7 @@
 - Budgets (CI-enforced): LCP < 2.0 s (p75, 4G), INP < 200 ms, CLS < 0.05, initial JS ≤ 170 KB gzip per route, Lighthouse ≥ 95, WCAG 2.2 AA, zero serious axe violations.
 
 ## 2. Architecture
-- **Backend-for-Frontend:** the browser only calls the portal's own origin. Server Components call the API at `API_INTERNAL_URL`; client islands call `/bff/*` route handlers, which forward cookies + CSRF header to the API.
+- **Backend-for-Frontend:** the browser only calls the portal's own origin. Server Components call the API at `API_INTERNAL_URL`; client islands call `/bff/*` route handlers, which forward cookies + CSRF header to the API. The public `/bff/version` route reads only the local release ID and sets `Cache-Control: no-store`.
 - Server Components by default; `"use client"` only on interactive leaves (forms, tables with row actions, charts, dialogs).
 - The API is the authority for permissions. Portal role checks only hide UI.
 
@@ -23,6 +23,7 @@ apps/portal/src/
 │  ├─ (portal)/receipts/page.tsx
 │  ├─ (portal)/reports/page.tsx
 │  ├─ (portal)/admin/users/page.tsx, admin/audit/page.tsx, admin/import/page.tsx
+│  ├─ bff/version/route.ts
 │  └─ bff/[...path]/route.ts
 ├─ features/<feature>/{api.ts, components/, hooks/}
 ├─ components/ui/          # shadcn/ui, themed
@@ -153,6 +154,7 @@ Also as built:
 - **"Busy" screen** (`components/shell/service-busy.tsx`): shown by the portal layout when the API answers 429 or 502–504; it retries by itself.
 - **Lookups from the database:** roles, payment methods and every status label come from `GET /v1/lookups` (`useLookups()`); ESLint forbids constant lists in the portal. The status table in §3 gives the seeded tones.
 - **Receipt delivery on WhatsApp (FE-003).** Staff with `receipts:issue` outside a read-only view can open the send window from a receipt menu or the PDF-ready toast. The window at `/receipts?whatsapp=<receiptId>` shows the API-supplied number (masked where required), PDF name, service availability and previous send time. Staff can edit or clear the suggested message (1,024 characters). Pending PDFs are checked every three seconds. The send respects Retry-After and reuses the send ID for safe retries. An unconfirmed delivery requires an explicit “Send again anyway”. Successful sends update the WhatsApp timestamp separately from email status.
+- **Release updates (FE-005).** A release build embeds `APP_VERSION` and uses it as the Next.js deployment ID. Visible tabs check `/bff/version` on startup, on returning to the tab, on reconnect and every five minutes with up to 30 seconds of jitter either way. A different release or failed lazy import shows a polite, sticky info bar under the staff or donor header, or above signed-out content. Later hides it for that release in the tab. Reload refreshes the page only on request. Failed checks stay quiet. Unset and `dev` builds skip the feature.
 - **Staff two-step verification (FE-004).** First setup displays the server-issued QR on a white tile in both themes. A disclosure offers the grouped key, copy action and authenticator link. The six boxes accept keyboard input, paste and phone autofill. The sixth digit triggers a single verification. A failed attempt clears the boxes and returns focus to the first digit. Rate-limited attempts wait for Retry-After. First setup shows recovery codes once before continuing. At sign-in, staff can switch to manual recovery-code entry or continue directly to their destination after a valid authenticator code.
 - **Staff invitations (FE-002).** Invite user and row menus stay disabled until the page is interactive (FE-002b). Invite user offers the roles returned by lookups. The recipient chooses their password. Invited and Invitation expired badges show local expiry on hover. Resend invitation replaces the link for active invitees. Until acceptance, session controls, impersonation and resets stay hidden. For an active colleague who accepted, Reset password asks for confirmation, signs them out everywhere and sends a five-minute reset link. Read-only views hide these actions.
 - **Returning donors (FE-002).** On `/` and ordinary `/login`, a donor-only session resumes at `/my`, renewing access when needed. Staff sessions take precedence. The explicit donor sign-in page stays at `/login?as=donor`.

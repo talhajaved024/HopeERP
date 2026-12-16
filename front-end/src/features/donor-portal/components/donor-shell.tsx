@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { LogOut } from "lucide-react";
 import type { DonorAnnouncementList, DonorSession } from "@hope/shared";
+import { UpdateBanner } from "@/components/app-update";
 import { Brand } from "@/components/brand";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,7 @@ export function DonorShell({ donor, announcements, children }: { donor: DonorSes
             <SignOutButton />
           </div>
         </div>
+        <UpdateBanner />
       </header>
       <main id="main" className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
         {children}

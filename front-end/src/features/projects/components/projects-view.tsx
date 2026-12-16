@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "@/components/shell/portal-link";
 import type { ColumnDef } from "@tanstack/react-table";
 import dynamic from "next/dynamic";
+import { chunkFallback } from "@/components/app-update";
 import {
   Columns3,
   FolderKanban,
@@ -140,7 +141,7 @@ const VIEWS: { value: ProjectView; label: string; icon: typeof Columns3 }[] = [
 ];
 
 // MapLibre is heavy and browser-only: load it when the map view is first opened.
-const ProjectMap = dynamic(() => import("@/features/projects/components/project-map"), {
+const ProjectMap = dynamic(() => import("@/features/projects/components/project-map").catch(chunkFallback), {
   ssr: false,
   loading: () => <MapSkeleton />,
 });

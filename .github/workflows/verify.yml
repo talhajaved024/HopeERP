@@ -1,0 +1,111 @@
+name: Verify
+# Every push and pull request is verified. A push to main that passes every job moves the `production` branch, which
+# the VPS deploys within about two minutes (hope-erp/docs/deployment-hostinger.md, "How a change reaches production").
+# Modelled on the owner's MileNVia pipeline (E:\Project_Management\.github\workflows\verify.yml).
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  NODE_VERSION: 26.13.0
+jobs:
+  verify:
+    name: Lint, typecheck, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      # Settings files, keys, test accounts, real donor data and security reports must never be in the repository
+      # (.gitignore keeps them out locally; this catches a forced add or a commit made elsewhere).
+      - name: No secrets or private files in the repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          bad=$(git ls-files | grep -iE '(^|/)\.env($|\.)|(^|/)secrets/|\.pem$|\.key$|\.p12$|\.pfx$|id_(rsa|ed25519)|(^|/)e2e/\.auth/|^pdf_reciept/|^SECURITY_|^security-audit|Cybersecurity_Assessment|^RELATED DOCS/' | grep -vE '\.env\.example$' || true)
+          if [[ -n $bad ]]; then echo "::error::Files that must never be committed:"; echo "$bad"; exit 1; fi
+          if git grep -nIE -e '-----BEGIN [A-Z ]*PRIVATE KEY-----' -e 'ghp_[A-Za-z0-9]{30,}' -e 'github_pat_[A-Za-z0-9_]{30,}' -e 'AKIA[0-9A-Z]{16}' -e 'GOCSPX-[A-Za-z0-9_-]{20,}' -- . ':!*.md' ':!.github/workflows/verify.yml'; then
+            echo "::error::A private key or access token is committed."; exit 1
+          fi
+      - run: npm ci
+      # Production dependencies must be free of high or critical advisories.
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run lint
+      - run: npm run typecheck
+      # Backend integration tests start their own PostgreSQL container (Docker is preinstalled on the runner).
+      - run: npm test
+      - run: npm run build -w backend
+      - run: npm run build -w front-end
+        env:
+          NEXT_OUTPUT: standalone
+
+  e2e:
+    name: Browser tests and accessibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npx --no-install playwright install --with-deps chromium
+      # Starts its own disposable API (own PostgreSQL container, fake WhatsApp, Mailpit-free outbox) and portal.
+      - run: npm run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-results
+          path: front-end/test-results
+          retention-days: 7
+
+  deployment:
+    name: Production layout starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # Builds the real images and starts the exact VPS layout on an empty database, creates the first super admin,
+      # and checks health, the sign-in page and /bff/version (deploy/hostinger/smoke.sh).
+      - name: Start the VPS layout and smoke-test it
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n deploy/hostinger/update.sh
+          bash -n deploy/hostinger/backup.sh
+          bash deploy/hostinger/smoke.sh
+
+  # Moves the `production` branch to this main commit once every job above passed. The VPS updater
+  # (deploy/hostinger/update.sh) deploys only `production`, so an unverified commit never reaches users.
+  promote:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [verify, e2e, deployment]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: promote-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Fast-forward production
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git fetch --quiet origin production 2>/dev/null && git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "production already contains $GITHUB_SHA"
+            exit 0
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/production"

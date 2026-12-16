@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Done, in review |
+| **Status** | Accepted (2026-12-16) |
 | **Written by** | Claude Code, 2026-12-16 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "to add a 2factor MFA user also needs to see a qrcode where they can scan that qr … currently the mfa is a plain text input need it more modern like single digit boxes and if last digit entered is correct it takes user to the main dashboard" |

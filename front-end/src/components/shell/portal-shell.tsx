@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { UpdateBanner } from "@/components/app-update";
 import { ImpersonationBanner } from "@/components/shell/impersonation-shell";
 import { SessionGuard } from "@/components/shell/session-guard";
 import { ShellOverlays } from "@/components/shell/shell-overlays";
@@ -26,6 +27,7 @@ export function PortalShell({ children, viewing = false }: { children: ReactNode
         <div className="sticky top-0 z-30">
           {viewing ? <ImpersonationBanner /> : null}
           <Topbar />
+          <UpdateBanner />
         </div>
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 outline-none sm:px-5 lg:px-7 lg:py-6">
           {children}

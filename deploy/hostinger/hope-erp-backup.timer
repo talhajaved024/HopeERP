@@ -1,0 +1,10 @@
+[Unit]
+Description=Nightly HOPE Club ERP database backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+Unit=hope-erp-backup.service
+
+[Install]
+WantedBy=timers.target

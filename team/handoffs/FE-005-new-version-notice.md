@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready (after FE-004) |
+| **Status** | Accepted (2026-12-16) |
 | **Reference** | `E:\Project_Management\apps\web\src\app\app-update.tsx` (owner's app on the same VPS) |
 | **Written by** | Claude Code, 2026-12-16 |
 | **For** | Codex (lead front-end developer) |
@@ -108,18 +108,38 @@ code. Nothing to build here; just don't fight it.
 
 ## Codex report
 
-**Date:** YYYY-MM-DD
+**Date:** 2026-12-16
 
 ### Summary
+
+Staff, donors and signed-out visitors get a sticky info notice when a release changes or a lazy import fails. Later dismisses that release across navigation in the tab. Reload is explicit. The checker leaves drafts and focus alone. Development builds skip the feature.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
+| AC1 | Yes | Mocked A to B, same build, network failures, non-200 and malformed responses, recovery, unset and dev builds. |
+| AC2 | Yes | Keyboard activation calls the reload handler once. Later survives a banner remount and a temporary return to A, hides B and allows C. |
+| AC3 | Yes | Fake timers and visibility events cover startup, reconnect, hiding, resuming, 270–330 second intervals, stale responses and cleanup. |
+| AC4 | Yes | Exercised a rejected lazy form import with the host screen still mounted, an unhandled chunk rejection and the route boundary. Ordinary render errors keep their existing screen. |
+| AC5 | Partial verification | Tested polite status, focus, keyboard activation and draft retention. The bar uses wrapping text and actions in normal layout inside sticky headers. Desktop and 360 px visual checks in both themes are pending. |
+| AC6 | Yes | Config tests cover release-only deploymentId and the embedded version. The public route tests verify the local version, no-store and zero fetch calls. Inspected both Docker stages. |
 
 ### Files changed
 
+- Build and route under `front-end/` — `Dockerfile`, `next.config.ts`, `src/app/bff/version/route.ts`.
+- Checker and UI under `front-end/src/` — `lib/app-version.ts`, `components/app-update.tsx`, `app/providers.tsx`, `app/(auth)/layout.tsx`, `app/(portal)/layout.tsx`, `app/view-as/ended/page.tsx`, `app/not-found.tsx`, `app/error.tsx`, `components/shell/portal-shell.tsx`, `features/donor-portal/components/donor-shell.tsx`.
+- Lazy imports — `lib/lazy-on-open.tsx`, `components/shell/shell-overlays.tsx`, `components/shell/user-menu.tsx`, `features/dashboard/components/dashboard-overview.tsx`, `features/projects/components/projects-view.tsx`.
+- Tests alongside the route, checker and banner. Updated `hope-erp/docs/01-frontend.md`, `app_context.md`, the handoff and index.
+
 ### Tests
+
+- Front-end typecheck and lint passed. All 371 unit tests passed in 52 files, including 19 new tests.
+- Playwright Chromium launch returned `browserType.launch: spawn EPERM`. No browser suite, visual inspection or live two-build rollout was run. The release change was simulated in Vitest.
 
 ### Requests to Claude
 
+Pass the short commit SHA as the Docker build argument `APP_VERSION` in the VPS pipeline as planned. Please check the notice at desktop and 360 px in both themes with a release build.
+
 ### Found along the way
+
+If a chunk fails before the release ID is known, Later applies to the first different release subsequently confirmed. Dismissal stays in tab memory. No dependency, backend or pipeline changes.

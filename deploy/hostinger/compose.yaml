@@ -1,0 +1,236 @@
+# HOPE Club ERP on the shared Hostinger VPS (hope-erp/docs/deployment-hostinger.md).
+#
+#   docker compose --env-file /opt/hope-erp/.env -p hope-erp -f /opt/hope-erp/repo/deploy/hostinger/compose.yaml …
+#
+# Host Nginx terminates TLS for hope.brandmatrix.net and files.hope.brandmatrix.net and forwards to loopback-only
+# ports. Two independent "lanes" (portal-a → api-a, portal-b → api-b) are replaced one at a time by update.sh, and Nginx
+# sends visitors to the other lane meanwhile, so a deployment does not interrupt anyone. PostgreSQL, Valkey and the
+# file store are never published on a host port (the file store only on loopback, for Nginx).
+#
+# Data lives in plain folders under /opt/hope-erp (owner's layout, 16 Dec 2026):
+#   database/  PostgreSQL's data (back it up with backup.sh, never by copying the folder while it runs)
+#   files/     receipts, reports, photos, videos, avatars, as plain files (versitygw posix backend)
+#   backups/   nightly and pre-deployment database dumps
+name: hope-erp
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp"]
+  logging: &logging
+    driver: local
+    options: { max-size: 20m, max-file: "5" }
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://hope_app:${DB_APP_PASSWORD:?Set DB_APP_PASSWORD}@postgres:5432/hope_erp
+  VALKEY_URL: redis://:${VALKEY_PASSWORD:?Set VALKEY_PASSWORD (letters and digits)}@valkey:6379
+  CORS_ORIGINS: https://${DOMAIN:?Set DOMAIN}
+  PORTAL_URL: https://${DOMAIN}
+  SECURITY_ALLOWLIST: ${SECURITY_ALLOWLIST:-}
+  COOKIE_SECRET: ${COOKIE_SECRET:?Set COOKIE_SECRET}
+  PASSWORD_PEPPER: ${PASSWORD_PEPPER:?Set PASSWORD_PEPPER}
+  FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:?Set FIELD_ENCRYPTION_KEY}
+  JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?Set JWT_PRIVATE_KEY}
+  JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?Set JWT_PUBLIC_KEY}
+  # Signed upload and download links must work for the browser and the API alike: both use the public name.
+  S3_ENDPOINT: https://${FILES_DOMAIN:?Set FILES_DOMAIN}
+  S3_BUCKET: hope-erp
+  S3_ACCESS_KEY: ${STORAGE_ACCESS_KEY:?Set STORAGE_ACCESS_KEY}
+  S3_SECRET_KEY: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY}
+  S3_REGION: us-east-1
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  GMAIL_USER: ${GMAIL_USER:-}
+  GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+  SMTP_URL: ${SMTP_URL:-}
+  MAIL_FROM: ${MAIL_FROM:?Set MAIL_FROM}
+  WHATSAPP_API_KEY: ${WHATSAPP_API_KEY:-}
+  ORG_NAME: ${ORG_NAME:-HOPE Club}
+
+x-api: &api
+  <<: *hardening
+  build: { context: ../.., dockerfile: backend/Dockerfile, target: api }
+  image: hope-erp-api:${APP_VERSION:-local}
+  environment:
+    <<: *backend-env
+    PORT: "8080"
+  depends_on:
+    postgres: { condition: service_healthy }
+    valkey: { condition: service_healthy }
+  healthcheck:
+    test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+  # In-flight requests drain on SIGTERM (server.ts) before the container stops.
+  stop_grace_period: 30s
+  networks: [internal, ingress]
+
+x-portal: &portal
+  <<: *hardening
+  build:
+    context: ../..
+    dockerfile: front-end/Dockerfile
+    target: portal
+    args: { APP_VERSION: "${APP_VERSION:-dev}" }
+  image: hope-erp-portal:${APP_VERSION:-local}
+  environment: &portal-env
+    PORTAL_ORIGIN: https://${DOMAIN}
+    STORAGE_PUBLIC_HOST: https://${FILES_DOMAIN}
+    MAP_TILE_URL: ${MAP_TILE_URL:-}
+    NODE_OPTIONS: --max-old-space-size=512
+  deploy: { resources: { limits: { memory: 768m } } }
+  tmpfs: ["/tmp", "/app/front-end/.next/cache"]
+  healthcheck:
+    test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    interval: 10s
+    timeout: 5s
+    retries: 3
+    start_period: 20s
+  stop_grace_period: 20s
+  networks: [internal, ingress]
+
+services:
+  postgres:
+    image: postgres:18@sha256:7b85bf2b98fb1381966cd4ac59b82ac3a23280a76550c77be7e446a20a816394
+    restart: unless-stopped
+    shm_size: 256m
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      # Read once by initdb/hope-erp-init.sh on an EMPTY data folder: creates the roles with these passwords and the
+      # empty hope_erp database. Ignored afterwards.
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+      DB_MIGRATOR_PASSWORD: ${DB_MIGRATOR_PASSWORD:?Set DB_MIGRATOR_PASSWORD}
+    # Sized for a share of a KVM 8 (8 vCPU, 32 GB) next to the other apps; see the guide before raising.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=4GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - max_connections=100
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+    volumes:
+      - ${HOPE_ROOT:-/opt/hope-erp}/database:/var/lib/postgresql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - ../../hope-erp/db/bootstrap:/hope-bootstrap:ro
+      - ${HOPE_ROOT:-/opt/hope-erp}/backups:/backups
+    healthcheck:
+      # Over TCP: during first-time setup the image runs a temporary socket-only server, then restarts.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d hope_erp"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    stop_grace_period: 60s
+    logging: *logging
+    networks: [internal]
+
+  # One-shot: applies hope-erp/db/migrations as the schema owner. update.sh runs it before replacing the lanes.
+  migrate:
+    build: { context: ../.., dockerfile: backend/Dockerfile, target: migrate }
+    image: hope-erp-migrate:${APP_VERSION:-local}
+    profiles: [tools]
+    environment:
+      MIGRATION_DATABASE_URL: postgres://hope_migrator:${DB_MIGRATOR_PASSWORD}@postgres:5432/hope_erp
+    depends_on:
+      postgres: { condition: service_healthy }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    networks: [internal]
+
+  api-a: *api
+  api-b: *api
+
+  portal-a:
+    <<: *portal
+    environment:
+      <<: *portal-env
+      API_INTERNAL_URL: http://api-a:8080/v1
+    depends_on: [api-a]
+    ports: ["127.0.0.1:${PORTAL_A_PORT:-8083}:3000"]
+
+  portal-b:
+    <<: *portal
+    environment:
+      <<: *portal-env
+      API_INTERNAL_URL: http://api-b:8080/v1
+    depends_on: [api-b]
+    ports: ["127.0.0.1:${PORTAL_B_PORT:-8084}:3000"]
+
+  worker:
+    <<: *hardening
+    build: { context: ../.., dockerfile: backend/Dockerfile, target: worker }
+    image: hope-erp-worker:${APP_VERSION:-local}
+    environment: *backend-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    # Chromium (receipt and report PDFs) needs a writable home and shared memory.
+    tmpfs: ["/tmp", "/home/pwuser:uid=1001,gid=1001"]
+    shm_size: 512m
+    # Finishes the jobs in hand on SIGTERM; queued jobs wait in Valkey for the new worker.
+    stop_grace_period: 60s
+    networks: [internal, ingress]
+
+  # Job queue and rate limits. The password is written to a file on the in-memory /tmp, never on a command line.
+  valkey:
+    <<: *hardening
+    image: valkey/valkey:8@sha256:5032c4dd7abe08d6fd9382054608183e2bf1f7e3895ef619b8784698454325f7
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD}
+    command:
+      - sh
+      - -c
+      - umask 077; printf 'requirepass %s\n' "$$VALKEY_PASSWORD" > /tmp/valkey.conf; exec valkey-server /tmp/valkey.conf --appendonly yes --maxmemory 256mb --maxmemory-policy noeviction
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$VALKEY_PASSWORD\" valkey-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes: [valkeydata:/data]
+    networks: [internal]
+
+  # S3-compatible file store over a plain folder: /opt/hope-erp/files/hope-erp/<key> is the file itself.
+  storage:
+    image: versity/versitygw:v1.11.0
+    restart: unless-stopped
+    command: ["--port", ":9000", "posix", "/data"]
+    environment:
+      ROOT_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      ROOT_SECRET_KEY: ${STORAGE_SECRET_KEY}
+    volumes: ["${HOPE_ROOT:-/opt/hope-erp}/files:/data"]
+    ports: ["127.0.0.1:${FILES_PORT:-8085}:9000"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    logging: *logging
+    networks: [internal, ingress]
+
+volumes:
+  valkeydata:
+
+networks:
+  internal:
+    internal: true
+    ipam: { config: [{ subnet: 172.29.66.0/24 }] }
+  # The network with a route out: portals and the file store (Nginx-facing ports), and the API and the worker, which
+  # reach Gmail, Google sign-in, Whatix, the breached-password check and the file store's public name. PostgreSQL and
+  # Valkey are on `internal` only: no route out, no published port.
+  ingress:
+    ipam: { config: [{ subnet: 172.29.67.0/24, gateway: 172.29.67.1 }] }

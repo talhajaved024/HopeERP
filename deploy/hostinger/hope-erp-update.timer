@@ -1,0 +1,10 @@
+[Unit]
+Description=Check HOPE Club ERP production for updates
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+Unit=hope-erp-update.service
+
+[Install]
+WantedBy=timers.target

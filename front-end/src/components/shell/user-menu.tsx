@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import { chunkFallback } from "@/components/app-update";
 import { ChevronDown, Eye, Keyboard, KeyRound, LogOut, MonitorSmartphone, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -20,7 +21,7 @@ import { isApiError } from "@/lib/problem";
 import { getQueryClient } from "@/lib/query-client";
 import { logout, logoutAll } from "@/features/auth/api";
 const ChangePasswordDialog = dynamic(
-  () => import("@/features/auth/components/change-password-dialog").then((m) => m.ChangePasswordDialog),
+  () => import("@/features/auth/components/change-password-dialog").then((m) => m.ChangePasswordDialog).catch(chunkFallback),
   { ssr: false },
 );
 import { endImpersonation } from "@/components/shell/impersonation-shell";

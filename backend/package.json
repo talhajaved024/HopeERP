@@ -21,7 +21,8 @@
     "smoke:documents": "tsx --env-file-if-exists=../.env scripts/smoke-documents.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src scripts test",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:create-super-admin": "tsx --env-file-if-exists=../.env scripts/create-super-admin.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1177.0",

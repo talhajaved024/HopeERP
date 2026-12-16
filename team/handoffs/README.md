@@ -16,5 +16,7 @@ status of its own row to **In progress**, **Blocked** or **Done, in review**.
 | [FE-002b](FE-002b-browser-test-timing.md) | Browser tests click the Users menu before the page is ready | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
 | [FE-003](FE-003-receipt-whatsapp.md) | Send a receipt to the donor on WhatsApp | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
 | [FE-003b](FE-003b-browser-test-fixes.md) | Two browser-test lookups that match twice | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
-| [FE-004](FE-004-mfa-qr-and-code-boxes.md) | Two-step verification: QR code and one box per digit | Done, in review | 2026-12-16 | 2026-12-16 | |
-| [FE-005](FE-005-new-version-notice.md) | "A new version is available" notice after a deployment | Ready (after FE-004) | 2026-12-16 | | |
+| [FE-004](FE-004-mfa-qr-and-code-boxes.md) | Two-step verification: QR code and one box per digit | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
+| [FE-005](FE-005-new-version-notice.md) | "A new version is available" notice after a deployment | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
+| [FE-004b](FE-004b-dark-badge-contrast.md) | Red count badges are too faint in dark theme | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
+| [FE-005b](FE-005b-screens-order.md) | The accessibility file now runs last: make its WhatsApp check order-proof | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
