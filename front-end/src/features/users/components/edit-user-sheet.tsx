@@ -15,6 +15,7 @@ import { toast } from "@/components/ui/toaster";
 import { applyProblemToForm, toastProblem } from "@/lib/form-errors";
 import { useLookups, type LookupHelpers } from "@/components/shell/lookups-context";
 import { AvatarPicker, avatarKeyFor, toastAvatarProblem, type AvatarChoice } from "@/features/users/components/avatar-picker";
+import { ResetPasswordDialog } from "./reset-password-dialog";
 import { useUpdateUser } from "@/features/users/hooks/use-users";
 
 /** Form values = the shared schema's input (every field optional, as in the PATCH body). */
@@ -90,6 +91,7 @@ function EditUserForm({ user, isSelf, onClose }: { user: AdminUser; isSelf: bool
   const roleOptions = lookups.roles.some((r) => r.code === user.role)
     ? lookups.roles
     : [{ code: user.role, label: user.roleLabel, description: "", mfaRequired: false, isSuper: false }, ...lookups.roles];
+  const [resetOpen, setResetOpen] = useState(false);
   const [pending, setPending] = useState<UserUpdate | null>(null);
   const [avatar, setAvatar] = useState<AvatarChoice>({ kind: "keep" });
 
@@ -213,6 +215,16 @@ function EditUserForm({ user, isSelf, onClose }: { user: AdminUser; isSelf: bool
               </label>
             )}
           </Field>
+
+          {user.isActive && !user.invitation && (
+            <section className="space-y-2 border-t border-border pt-4">
+              <h3 className="text-sm font-semibold">Password</h3>
+              <p className="wrap-anywhere text-sm text-muted">Send a link to {user.email} to choose a new password.</p>
+              <Button type="button" variant="secondary" disabled={isSubmitting} onClick={() => setResetOpen(true)}>
+                Send password reset email
+              </Button>
+            </section>
+          )}
         </SheetBody>
 
         <SheetFooter>
@@ -225,6 +237,7 @@ function EditUserForm({ user, isSelf, onClose }: { user: AdminUser; isSelf: bool
         </SheetFooter>
       </form>
 
+      <ResetPasswordDialog user={resetOpen ? user : null} isSelf={isSelf} onOpenChange={setResetOpen} />
       <ConfirmDialog
         open={pending !== null}
         onOpenChange={(open) => !open && setPending(null)}

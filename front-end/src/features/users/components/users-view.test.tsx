@@ -18,7 +18,7 @@ import { UsersView } from "./users-view";
 vi.mock("@/components/ui/toaster", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/features/lazy-forms", async () => ({
   NewUserSheet: () => null,
-  EditUserSheet: () => null,
+  EditUserSheet: (await import("./edit-user-sheet")).EditUserSheet,
   ResetPasswordDialog: (await import("./reset-password-dialog")).ResetPasswordDialog,
 }));
 const endpoint = "https://portal.test/bff/admin/users";
@@ -117,7 +117,7 @@ it.each(["pending", "expired"] as const)(
       "title",
       expect.stringContaining(new Date(at).toLocaleString()),
     );
-    expect(screen.queryByRole("menuitem", { name: /Sessions|Reset|Impersonate|Sign out/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /Sessions|Reset|Impersonate|Sign out/i })).toBeNull();
     expect(screen.getByRole("menuitem", { name: "Edit" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: /Deactivate/ })).toBeVisible();
     await user.click(screen.getByRole("menuitem", { name: "Resend invitation" }));
@@ -136,7 +136,7 @@ it("confirms a reset email for an accepted user without collecting or sending a 
   const user = await actions(null);
   expect(screen.queryByRole("menuitem", { name: "Resend invitation" })).toBeNull();
   expect(screen.getByRole("menuitem", { name: "Sessions" })).toBeVisible();
-  await user.click(screen.getByRole("menuitem", { name: "Reset password" }));
+  await user.click(screen.getByRole("menuitem", { name: resetLabel }));
   const dialog = await screen.findByRole("alertdialog", { name: "Send a password reset email?" });
   expect(dialog).toHaveTextContent(/Sara Ahmed will get an email/);
   expect(dialog.querySelector("input")).toBeNull();
@@ -154,7 +154,7 @@ it.each(["resend-invite", "reset-password"])("surfaces a stale %s conflict", asy
     ),
   );
   const user = await actions(resend ? "pending" : null);
-  await user.click(screen.getByRole("menuitem", { name: resend ? "Resend invitation" : "Reset password" }));
+  await user.click(screen.getByRole("menuitem", { name: resend ? "Resend invitation" : resetLabel }));
   if (!resend) await user.click(await screen.findByRole("button", { name: "Send email" }));
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Conflict", { description: detail }));
 });
@@ -167,4 +167,89 @@ it("hides invitation controls in a read-only view", async () => {
   show("pending", true);
   expect(await screen.findByText("Invited")).toBeVisible();
   expect(screen.queryByRole("button", { name: /Actions for|Invite user/ })).toBeNull();
+});
+
+const resetLabel = "Send password reset email";
+const self = {
+  ...account,
+  id: "s",
+  email: "manager@example.org",
+  fullName: "Manager",
+  role: "admin",
+  roleLabel: "Manager Operations",
+  impersonable: false,
+} satisfies AdminUser;
+
+it.each([
+  { target: self, edit: false },
+  { target: self, edit: true },
+  { target: account, edit: true },
+])("sends a reset link for $target.fullName with the correct session wording (edit=$edit)", async ({ target, edit }) => {
+  const sent = vi.fn();
+  const own = target.id === self.id;
+  server.use(
+    http.get(endpoint, () => HttpResponse.json({ data: [target], nextCursor: null })),
+    http.post(endpoint + "/" + target.id + "/reset-password", async ({ request }) => {
+      sent(await request.text());
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderWithQuery(usersView());
+  const user = userEvent.setup({ delay: null });
+  const trigger = "Actions for " + target.fullName;
+  await user.click(await screen.findByRole("button", { name: trigger }));
+  await user.click(screen.getByRole("menuitem", { name: edit ? "Edit" : resetLabel }));
+  if (edit) {
+    expect(await screen.findByRole("heading", { name: "Password" })).toBeVisible();
+    expect(screen.getByText("Send a link to " + target.email + " to choose a new password.")).toBeVisible();
+    await user.type(screen.getByLabelText(/^Full name/), " Draft");
+    await user.click(screen.getByRole("button", { name: resetLabel }));
+  }
+  const dialog = await screen.findByRole("alertdialog", {
+    name: own ? "Send yourself a password reset email?" : "Send a password reset email?",
+  });
+  expect(dialog).toHaveTextContent(
+    own
+      ? "We'll email a link to manager@example.org. You stay signed in until you use it; choosing a new password signs you out on every device."
+      : "Sara Ahmed will get an email with a link to choose a new password, and will be signed out on every device now.",
+  );
+  expect(dialog.querySelector("input")).toBeNull();
+  expect(sent).not.toHaveBeenCalled();
+  await user.click(within(dialog).getByRole("button", { name: "Send email" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(sent).toHaveBeenCalledExactlyOnceWith("");
+  expect(toast.success).toHaveBeenCalledWith(
+    own ? "Reset link sent to manager@example.org. Check your inbox." : "Password reset email sent to sara@example.org",
+  );
+  if (edit) {
+    expect(screen.getByRole("form", { name: "Edit user" })).toBeVisible();
+    expect(screen.getByLabelText(/^Full name/)).toHaveValue(target.fullName + " Draft");
+  } else {
+    expect(screen.getByRole("button", { name: trigger })).toBeEnabled();
+  }
+});
+
+it.each([
+  { status: "pending", active: true },
+  { status: "expired", active: true },
+  { status: null, active: false },
+] as const)("omits reset from the menu and sheet for invitation=$status, active=$active", async ({ status, active }) => {
+  const user = await actions(status, active);
+  expect(screen.queryByRole("menuitem", { name: resetLabel })).toBeNull();
+  await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+  expect(await screen.findByRole("form", { name: "Edit user" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Password" })).toBeNull();
+  expect(screen.queryByRole("button", { name: resetLabel })).toBeNull();
+});
+
+it.each([
+  { status: 409, type: "invitation-pending", title: "Invitation not accepted yet", detail: "Send the invitation again instead." },
+  { status: 429, type: "rate-limited", title: "Too many requests", detail: "Please wait before sending again." },
+])("surfaces the API message for $type on reset", async (problem) => {
+  server.use(http.post(endpoint + "/u2/reset-password", () => HttpResponse.json(problem, { status: problem.status })));
+  const user = await actions(null);
+  await user.click(screen.getByRole("menuitem", { name: resetLabel }));
+  await user.click(await screen.findByRole("button", { name: "Send email" }));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith(problem.title, { description: problem.detail }));
+  expect(toast.success).not.toHaveBeenCalled();
 });

@@ -9,9 +9,11 @@ import { useResetUserPassword } from "@/features/users/hooks/use-users";
 
 export function ResetPasswordDialog({
   user,
+  isSelf,
   onOpenChange,
 }: {
   user: AdminUser | null;
+  isSelf: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const reset = useResetUserPassword();
@@ -20,19 +22,28 @@ export function ResetPasswordDialog({
     <ConfirmDialog
       open
       onOpenChange={onOpenChange}
-      title="Send a password reset email?"
+      title={isSelf ? "Send yourself a password reset email?" : "Send a password reset email?"}
       description={
-        <>
-          {user.fullName} will get an email with a link to choose a new password, and will be signed out on every device
-          now.
-        </>
+        isSelf ? (
+          <>
+            We&apos;ll email a link to <strong className="wrap-anywhere">{user.email}</strong>. You stay signed in until
+            you use it; choosing a new password signs you out on every device.
+          </>
+        ) : (
+          <>
+            {user.fullName} will get an email with a link to choose a new password, and will be signed out on every
+            device now.
+          </>
+        )
       }
       confirmLabel="Send email"
       loading={reset.isPending}
       onConfirm={() =>
         reset.mutate(user.id, {
           onSuccess: () => {
-            toast.success(`Password reset email sent to ${user.email}`);
+            toast.success(
+              isSelf ? `Reset link sent to ${user.email}. Check your inbox.` : `Password reset email sent to ${user.email}`,
+            );
             onOpenChange(false);
           },
           onError: (error) => {

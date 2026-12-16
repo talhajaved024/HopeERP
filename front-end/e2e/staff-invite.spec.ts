@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { finishMfaSetup, openUserMenu, signIn } from "./helpers";
+import { finishMfaSetup, openUserMenu, signIn, user } from "./helpers";
 import { invitationPath } from "./invitation";
 
 test.use({ trace: "off" });
@@ -14,6 +14,17 @@ test("Manager Operations invites a colleague who sets a password and enrolls wit
   const name = "Invited Colleague";
   await signIn(page, "regular_admin");
   await page.goto("/admin/users");
+  await openUserMenu(page, "E2E regular admin");
+  await page.getByRole("menuitem", { name: "Send password reset email" }).click();
+  const self = page.getByRole("alertdialog", { name: "Send yourself a password reset email?" });
+  const myEmail = user("regular_admin").email;
+  await expect(self).toContainText(myEmail);
+  await self.getByRole("button", { name: "Send email" }).click();
+  await expect(page.getByText("Reset link sent to " + myEmail + ". Check your inbox.")).toBeVisible();
+  // A fresh request to the protected page must still succeed with the same session.
+  await page.reload();
+  await expect(page).toHaveURL(/\/admin\/users$/);
+  await expect(page.getByRole("button", { name: "Invite user" })).toBeEnabled();
   await page.getByRole("button", { name: "Invite user" }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.locator('input[type="password"]')).toHaveCount(0);
@@ -48,7 +59,7 @@ test("Manager Operations invites a colleague who sets a password and enrolls wit
 
     await page.goto("/admin/users?q=" + encodeURIComponent(email));
     await openUserMenu(page, name);
-    await page.getByRole("menuitem", { name: "Reset password" }).click();
+    await page.getByRole("menuitem", { name: "Send password reset email" }).click();
     const confirm = page.getByRole("alertdialog", { name: "Send a password reset email?" });
     await expect(confirm.locator("input")).toHaveCount(0);
     await confirm.getByRole("button", { name: "Send email" }).click();

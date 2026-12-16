@@ -2310,3 +2310,37 @@ Poppins for headings only, Inter for the body, tables and forms. Inter is narrow
   - the row menu offers it on your own row;
   - a "Password" section in the Edit sheet;
   - self wording in the confirmation and toast.
+
+## 2026-12-16 — Send yourself a password reset email (FE-006)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-006-own-password-reset-link.md`.**
+
+### Behaviour
+- Users offers Send password reset email in the row menu and Edit sheet for active accounts with accepted invitations. A self-request keeps the session until the new password is chosen. A colleague is signed out immediately.
+- The dialog uses the address on file. Sending preserves the open sheet and unsaved fields. Pending, expired and inactive accounts have no reset action.
+
+### Files
+- Under `front-end/src/features/users/components/`, updated `users-view.tsx`, `edit-user-sheet.tsx`, `reset-password-dialog.tsx` and `users-view.test.tsx`.
+- Updated `front-end/e2e/staff-invite.spec.ts`, `hope-erp/docs/01-frontend.md` and the handoff records.
+
+### Tests
+- Eight new MSW cases cover the two entry points, recipient-specific copy, draft preservation, eligibility and API errors. All 379 front-end tests passed in 52 files. Front-end and shared typechecks and front-end lint passed.
+- Playwright listed 35 tests in 9 files. Manager Operations now requests a link and reloads Users in the existing invitation test without another sign-in.
+
+### Not verified, and things to know
+- Chromium launch returned `spawn EPERM`. Visual checks and the full browser run remain pending with Claude. No API or dependency changes.
+
+## 2026-12-16 — FE-006 accepted (own password reset link)
+
+**Review by Claude Code.**
+- Codex's changes:
+  - the ⋯ menu offers "Send password reset email" on every active account, your own included;
+  - the Edit sheet has a "Password" section for active accounts whose invitation is accepted;
+  - the confirmation and toast are worded for oneself;
+  - the Edit sheet stays open.
+- **Checks:**
+  - root typecheck and lint clean;
+  - front-end 379 unit tests (52 files);
+  - backend 489;
+  - **full browser suite 35/35 (5.9 minutes)**, including the new step: Manager Operations sends themselves the link and stays signed in, with no extra sign-in.
+- **FE-006 accepted.**

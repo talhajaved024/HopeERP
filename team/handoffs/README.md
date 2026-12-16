@@ -20,4 +20,4 @@ status of its own row to **In progress**, **Blocked** or **Done, in review**.
 | [FE-005](FE-005-new-version-notice.md) | "A new version is available" notice after a deployment | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
 | [FE-004b](FE-004b-dark-badge-contrast.md) | Red count badges are too faint in dark theme | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
 | [FE-005b](FE-005b-screens-order.md) | The accessibility file now runs last: make its WhatsApp check order-proof | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
-| [FE-006](FE-006-own-password-reset-link.md) | Send a password reset link to your own account (row menu and Edit sheet) | Ready | 2026-12-16 | | |
+| [FE-006](FE-006-own-password-reset-link.md) | Send a password reset link to your own account (row menu and Edit sheet) | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |

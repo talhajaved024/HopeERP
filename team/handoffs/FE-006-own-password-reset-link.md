@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-16) |
 | **Written by** | Claude Code, 2026-12-16 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "Inside a user tab and users own account in edit A super admin must have the authority to send a password reset link to himself to change his account password. and send the email to his own account." |
@@ -90,37 +90,47 @@ No change: `POST /v1/admin/users/:id/reset-password` → `204`. Use the existing
 
 ## Codex report
 
-*Filled in by Codex when the work is done. Set the status at the top to "Done, in review" (or
-"Blocked"), and update the row in `team/handoffs/README.md`.*
-
-**Date:** YYYY-MM-DD
+**Date:** 2026-12-16
 
 ### Summary
-What was built, in a few lines.
+
+The Users menu and Edit sheet offer “Send password reset email” for active accounts with accepted invitations, including your own. Both use the same confirmation and existing bodyless request. The self confirmation shows the saved email address and explains when sessions end. Sending closes only the confirmation and preserves unsaved edits.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
-| AC1 | Yes / No / Partly | test name, browser check, … |
+| AC1 | Yes in MSW, browser pending | The own-row test verifies the self title, address, session wording, empty POST body to the session user's ID, inbox toast and continued access to row actions. The browser step reloads Users to check the session. |
+| AC2 | Yes | MSW tests open Edit for self and a colleague, send and check the unsaved name. Pending, expired and inactive cases have no reset action in either location. |
+| AC3 | Yes | Row and Edit tests verify the colleague confirmation, immediate sign-out wording and existing success toast. |
+| AC4 | Yes | MSW verifies the API messages through toastProblem for both 409 cases and 429. |
+| AC5 | Yes | Eight new cases in users-view.test.tsx. The existing Users and Edit tests pass. |
+| AC6 | Partial | Typechecks, lint and unit tests passed. Playwright discovered the updated test. The full run is assigned to Claude. |
 
 ### Files changed
-- `front-end/src/…`
+- Under `front-end/src/features/users/components/` — `users-view.tsx`, `edit-user-sheet.tsx`, `reset-password-dialog.tsx`, `users-view.test.tsx`.
+- `front-end/e2e/staff-invite.spec.ts`, `hope-erp/docs/01-frontend.md`, `app_context.md`, this handoff and the handoff index.
 
 ### Tests
-- Commands run and results (counts): typecheck, lint, `npm test -w front-end`, browser tests (which
-  files, pass/fail, or "not run" and why).
+- `npm run typecheck -w front-end`, `npm run typecheck -w packages/shared` and `npm run lint -w front-end` passed.
+- `npm test -w front-end` passed all 379 tests in 52 files.
+- `npx playwright test --list` discovered 35 tests in 9 files. The self-reset step reuses the existing Manager Operations session before inviting a colleague. No extra sign-ins. Super admin, Manager Operations and finance remain at four attempts each per clean run, all others at three or fewer.
 
 ### Checked in a browser
-Which screens, light/dark, desktop/phone. Or "not checked" and why.
+
+No visual checks in either theme or at desktop or phone widths. Chromium launch returned `browserType.launch: spawn EPERM`. The browser suite was not run here.
 
 ### Deviations from the handoff
-Anything built differently, and why.
+
+None. Eligibility uses the saved account status, so unsaved changes in Edit do not affect email delivery.
 
 ### Requests to Claude
-API, shared schema, seed data or permission changes needed. Say whether each one blocks you.
+
+Please run the browser suite as planned. No API, seed or permission changes needed.
 
 ### Questions for the owner
-Business-rule questions that came up.
+
+None.
 
 ### Found along the way
-Defects or risks noticed outside this handoff (and which ones you fixed).
+
+The reset descriptions in `README.md` and `packages/shared/src/users.ts` still describe immediate sign-out for every request. Please document the self exception there when convenient. Both files were left unchanged.

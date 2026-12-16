@@ -228,7 +228,7 @@ function buildColumns(
                 <MoreHorizontal aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-60">
+            <DropdownMenuContent className="w-64">
               {!user.invitation && user.impersonable && (
                 <DropdownMenuItem onSelect={() => void startImpersonation(user.id)}>
                   Impersonate
@@ -252,11 +252,10 @@ function buildColumns(
                     Sessions
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  {/* Your own password is changed from the account menu (needs the current one). */}
-                  {isSelf || !user.isActive ? null : (
+                  {user.isActive && (
                     <DropdownMenuItem onSelect={() => run({ type: "reset-password", user })}>
                       <KeyRound aria-hidden="true" />
-                      Reset password
+                      Send password reset email
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem
@@ -555,6 +554,7 @@ export function UsersView() {
         onOpenChange={(open) => !open && close()}
       />
       <ResetPasswordDialog
+        isSelf={action?.user.id === me.id}
         user={action?.type === "reset-password" ? action.user : null}
         onOpenChange={(open) => !open && close()}
       />
