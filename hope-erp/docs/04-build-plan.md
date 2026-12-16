@@ -87,10 +87,13 @@ Do not start a milestone until the previous one's tasks are ticked. Milestones f
 - [x] **M8.1 Dockerfiles** (api, worker, portal; non-root) + production compose/IaC.
   - `backend/Dockerfile` (targets api, worker, migrate), `front-end/Dockerfile`, `docker-compose.prod.yml`. All four images were built and started: migrate applied the 5 migrations to a clean PostgreSQL 18, the API ran with `NODE_ENV=production`, the portal served `/login` with the production CSP, the worker rendered a PDF as uid 1001.
   - Not exercised: the compose file's `read_only` / dropped-capabilities settings under real traffic; PgBouncer and TLS are left to the hosting platform. The worker image is 3.9 GB (full Playwright base) and could be slimmed to Chromium only.
-- [ ] **M8.2 CI/CD** pipeline (lint → typecheck → test → build → SBOM → scan → deploy staging → smoke → manual prod).
-  - `.github/workflows/ci.yml` is written but has never run (the project is not in git). The two deploy jobs are placeholders that fail on purpose until the hosting target is known.
+- [x] **M8.2 CI/CD** pipeline (16 Dec 2026, modelled on the owner's MileNVia pipeline).
+  - `.github/workflows/verify.yml`: lint, typecheck, tests, dependency audit, builds, the browser suite, and a start-up of the VPS layout (`deploy/hostinger/smoke.sh`). On `main`, `promote` fast-forwards `production`; the VPS timer deploys it with no downtime.
+  - First green run 16 Dec (`36f87b6`). The old `ci.yml` (GHCR, placeholder deploy jobs) was removed.
+  - Not built: SBOM, image scanning and a separate staging server.
 - [ ] **M8.3 Backups** configured + restore test documented.
-  - Restore drill scripted and run (`db/restore-test.ps1`): dump → restore into a clean server → identical row counts → money check. Policy and procedure in `docs/runbook.md` §6. Production backups themselves cannot be configured until there is a production database.
+  - Restore drill scripted and run (`db/restore-test.ps1`): dump → restore into a clean server → identical row counts → money check. Policy and procedure in `docs/runbook.md` §6.
+  - Production (16 Dec): nightly and pre-deployment `pg_dump`s on the VPS. **Open:** an off-server copy, and a restore rehearsed against a production backup.
 - [x] **M8.4 Runbook & admin guide** in `docs/runbook.md`.
 - [ ] **M8.5 UAT fixes, training, handover.**
 
@@ -111,10 +114,20 @@ Requested by the owner after M8; details and verification are in `app_context.md
 - [x] Logic, load and security test of 29 Nov (`docs/test-report-2026-11-29.md` → `HOPE-ERP_7_Test_Report_2026-11-29.pdf`): four cross-module rules added, one 500 fixed, two accessibility faults fixed.
 - [x] Announcements to donors (30 Nov): super admins and administrators write them in Admin → Announcements; every donor sees the live ones in a bell and, unread, on their home page (migration `0037`). Not built: sending an announcement by email (needs M9).
 - [x] Donor sign-in hardening (30 Nov): one account per mailbox whether the donor uses a password, Google or both (Gmail spellings included, migrations `0038`–`0040`); Google trusted only for Gmail and Workspace addresses; unconfirmed accounts cannot be confirmed by a reset link.
-- [x] VPS deployment guide (`docs/deployment-vps.md`), with code tasks G1–G8 for the deployment. G3 is done; the others are open.
+- [x] VPS deployment guide (`docs/deployment-vps.md`), with code tasks G1–G8 for the deployment. Superseded on 16 Dec 2026 by `docs/deployment-hostinger.md`, which the installation followed.
+
+## Built outside the milestones (December 2026)
+Details in `app_context.md`; front-end work by Codex through `team/handoffs/`.
+
+- [x] Team process (16 Dec): Claude Code (PM, backend, database) and Codex (front end), working through handoffs.
+- [x] Donor identity (FE-001): every portal account linked to one donor record with a Donor ID; phone number required and unique from 16 Dec; staff confirm phone matches; setup codes; donation journey; donor completion report (migrations `0046`–`0049`).
+- [x] Staff invitations by email through Gmail; reset links instead of temporary passwords; Manager Operations can invite (FE-002, migration `0050`).
+- [x] Receipts on WhatsApp through Whatix (FE-003, migration `0051`); receipt redesigned to match the paper receipt.
+- [x] Two-step setup with a QR code and six digit boxes (FE-004); "HOPE Club ERP was updated" notice (FE-005).
+- [x] **Production on the VPS (16 Dec):** `https://hope.brandmatrix.net`, empty database, first super admin, automatic updates and nightly backups.
 
 ## M9 — Live email (planned, before go-live)
-Today email works end to end but only into Mailpit, the local catcher (http://localhost:8025): receipts to donors, with the PDF attached, and password-reset links. Going live means a real provider, plus what production email needs around it. Owner decision first: the provider and sender domain (VPS guide D4).
+**Interim since 16 Dec 2026:** all email (staff invitations and resets, donor confirmations and resets, receipts) goes out through the owner's Gmail account (`GMAIL_USER` / `GMAIL_APP_PASSWORD`), in development and on the VPS. Mailpit is only used by tests. Gmail allows about 500 messages a day from a personal account (about 2,000 on Workspace), so inviting all 700–1,000 staff at once takes two days. M9 is still the plan before heavy use: a transactional provider and a sender on the club's domain.
 
 - [ ] **M9.1 Live SMTP provider.**
   - A transactional provider (Brevo, Resend, Amazon SES or Hostinger mail) and a sender on the club's domain (`no-reply@<club-domain>`).

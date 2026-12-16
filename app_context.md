@@ -2274,3 +2274,20 @@ Poppins for headings only, Inter for the body, tables and forms. Inter is narrow
   - **Rebuild on a new server from backups:** the saved `.env`, a dump and `files/`, then `pg_restore`, skipping step 7. Not rehearsed yet; marked so.
 - **Operations:** the live version, the staff-accounts query and the timers.
 - **Open items:** the public repository and a rehearsed restore added.
+
+## 2026-12-16 — Docs brought in line with production
+
+**By Claude Code**, after the owner asked whether every document is current. No code changed.
+- **`README.md`:**
+  - new "Production" section: the live address, push → checks → `production` → VPS, "add first, remove later" for database changes, and how the super admin was made;
+  - database roles get their production passwords from `initdb`;
+  - donor email confirmation now goes through Gmail;
+  - the old guide is now labelled background only.
+- **`hope-erp/docs/runbook.md`:** §3 and §6 open with the production way: automatic releases, revert to roll back, backups on the VPS.
+- **`hope-erp/docs/02-backend.md`:** the one-off production scripts `dist/create-super-admin.js` and `dist/prepare-storage.js`.
+- **`hope-erp/docs/04-build-plan.md`:**
+  - M8.2 CI/CD ticked;
+  - M8.3 notes the production backups, and that the off-server copy and restore rehearsal are still open;
+  - a December list (team, donor identity, invitations, WhatsApp, QR code, update notice, production);
+  - M9 notes Gmail as the interim provider and its daily limit.
+- **`team/README.md`:** `deploy/` belongs to Claude.

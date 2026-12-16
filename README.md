@@ -49,7 +49,9 @@ The `super_admin` role (`roles.is_super`) sits above administrators:
   the audit log (nor anything a super admin did). Every request about one answers 404.
 - **Only a super admin can grant or remove the role.** It appears in the role list only for a super
   admin, and a database trigger enforces the same rule. Nobody can change their own role, so at least
-  one super admin always remains. `npm run db:seed` creates the first account as super admin.
+  one super admin always remains. `npm run db:seed` creates the first account as super admin on a development
+  machine. In production the first one comes from `dist/create-super-admin.js`: an email, with the password on
+  standard input, refused once any super admin exists (deployment guide, step 7).
 - `admin@hopeclub.local` holds the role locally. A database operator can also grant it as the
   migration owner: `UPDATE app.users SET role = 'super_admin' WHERE email = '…';`
 
@@ -193,7 +195,8 @@ Donors have their own accounts and their own area, separate from staff.
   `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are set (see `.env.example` for the redirect URI to register).
 - **Registering.** `/donor/register` sends a confirmation link (24 hours, single use). Following it asks for the
   password chosen at registration, then signs the donor in. Locally the email lands in Mailpit
-  (http://localhost:8025); real donors need live email (build plan M9) or Google.
+  (http://localhost:8025) only when Gmail isn't configured; with `GMAIL_USER` set (as in production) it is
+  sent through Gmail. Build plan M9 replaces Gmail with a transactional provider later.
 - **Linking.** Once the address is confirmed (the link, a password reset, or Google's verified address), the
   account is linked to the active donor record with that email. If there is none, the portal first asks for the
   donor's phone number (owner's rule, 16 Dec 2026):
@@ -384,10 +387,27 @@ docker run --rm -v "${PWD}\backend\load:/load" grafana/k6 run /load/api.k6.js   
 Operating the system — deploy, rollback, key rotation, backups, troubleshooting and the
 administrator guide — is in `hope-erp/docs/runbook.md`.
 
-Deploying to a single Hostinger VPS (server hardening, TLS, secrets, database, storage, email,
-backups, acceptance checks), written as instructions for the coding agent that will do it:
-`hope-erp/docs/deployment-vps.md`. Its PDF, `HOPE-ERP_5_VPS_Deployment_Guide.pdf`, is generated
-with `npm run docs:pdf`: edit the Markdown, then regenerate.
+## Production (since 16 Dec 2026)
+
+HOPE Club ERP runs at **https://hope.brandmatrix.net** on the owner's shared Hostinger VPS (KVM 8), next to
+Whatix and MileNVia. The installation, operations, troubleshooting and a rebuild from backups are in
+**`hope-erp/docs/deployment-hostinger.md`**.
+
+How a change goes live:
+1. Commit on the PC and push to `main` (GitHub `talhajaved024/HopeERP`). Push only with the owner's go-ahead.
+2. GitHub Actions **Verify** (`.github/workflows/verify.yml`, about 10–15 minutes) runs lint, typecheck, all tests, the
+   browser suite and a start-up of the server layout on an empty database (`deploy/hostinger/smoke.sh`).
+3. Only if all of it passes, `production` moves to that commit.
+4. Within 2 minutes the VPS installs it (`deploy/hostinger/update.sh`):
+   - a database snapshot;
+   - new migrations;
+   - the two app copies replaced one at a time, so nobody is signed out;
+   - open tabs show "HOPE Club ERP was updated. Reload…".
+
+Database changes must work with the previous release too ("add first, remove later"), because the old copy briefly
+runs on the new structure. The first super admin was created on the server with `dist/create-super-admin.js`;
+everyone else is invited. `hope-erp/docs/deployment-vps.md` is the earlier dedicated-server plan, kept for
+background only.
 
 ## Everyday commands
 
@@ -407,4 +427,4 @@ Backend tests start a throwaway `postgres:18` container, so Docker Desktop must 
 | `hope_app` | API | SELECT/INSERT/UPDATE only; cannot delete financial rows or touch the audit log |
 | `hope_readonly` | reporting | SELECT only |
 
-`hope-erp/db/bootstrap/roles.sql` creates the login roles **without passwords**, so no usable credential is ever stored in the repository. Local development gets the development-only passwords `hope_app_dev` / `hope_migrator_dev` from `db/setup-local.sql` (throwaway test databases from `backend/scripts/lib/dev-roles.ts`); production sets real passwords right after the bootstrap (`hope-erp/docs/deployment-vps.md` §7).
+`hope-erp/db/bootstrap/roles.sql` creates the login roles **without passwords**, so no usable credential is ever stored in the repository. Local development gets the development-only passwords `hope_app_dev` / `hope_migrator_dev` from `db/setup-local.sql` (throwaway test databases from `backend/scripts/lib/dev-roles.ts`); production sets real passwords on first start (`deploy/hostinger/initdb/hope-erp-init.sh`, from the server's `.env`).

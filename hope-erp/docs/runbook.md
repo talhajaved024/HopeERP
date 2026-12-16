@@ -47,6 +47,12 @@ from `PORTAL_ORIGIN`, or photo uploads fail in the browser.
 
 ## 3. Deploying a release
 
+> **Production since 16 Dec 2026:** releases are automatic. A push to `main` that passes GitHub's checks reaches
+> `https://hope.brandmatrix.net` within minutes, through `deploy/hostinger/update.sh` (snapshot, migrations, two
+> lanes replaced one at a time). Commands, troubleshooting and rebuilding are in `deployment-hostinger.md`. The rest
+> of §3–§4 describes the earlier `docker-compose.prod.yml` plan and is kept for background. On the VPS, roll back by
+> pushing a revert of the bad commit.
+
 ```bash
 export TAG=<git sha>            # the images that passed staging
 # 1. Migrations first, as their own reviewed step. Safe to re-run: applied files are skipped.
@@ -94,6 +100,10 @@ After a suspected account compromise: Users → the user → *Sign out everywher
 password* and, if the phone may be involved, *Reset authenticator*.
 
 ## 6. Backups and restore
+
+> **Production:** `hope-erp-backup.timer` takes a verified `pg_dump` every night at 02:30 (14 kept), and
+> `update.sh` takes one before every deployment (10 kept), all in `/opt/hope-erp/backups`. They aren't copied off
+> the server yet. Restore: `deployment-hostinger.md`, Operations and "Rebuild on a new server".
 
 **Policy** (docs/03-database.md §8): continuous WAL archiving with pgBackRest, or the managed
 service's point-in-time recovery, to encrypted storage in another region. Full weekly,

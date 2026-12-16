@@ -20,7 +20,7 @@ Context files: Claude reads `hope-erp/CLAUDE.md` and its memory. Codex reads `AG
 |---|---|
 | `backend/`, `hope-erp/db/`, `packages/shared/` | Claude |
 | `hope-erp/docs/02-backend.md`, `03-database.md`, `04-build-plan.md`, deployment, runbook, security and test reports | Claude |
-| `docker-compose*.yml`, `.github/`, root `scripts/`, root `package.json` | Claude |
+| `docker-compose*.yml`, `.github/`, `deploy/` (VPS layout and scripts), root `scripts/`, root `package.json` | Claude |
 | `front-end/` (including `e2e/`) | Codex |
 | `hope-erp/docs/01-frontend.md` | Codex keeps its "as built" notes; Claude may add API-facing notes |
 | `app_context.md` | Both: each appends their own dated entries, never edits the other's |

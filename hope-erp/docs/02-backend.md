@@ -70,7 +70,15 @@ As built (`backend/src/config/env.ts`; the root `.env.example` documents every v
 | `ORG_NAME`, `ORG_ADDRESS`, `ORG_CONTACT`, `ORG_LOGO_FILE` | printed on receipts and reports. `ORG_ADDRESS` defaults to the club's address; the logo defaults to `backend/src/templates/assets/hope-club-logo.png` |
 | `ORG_FULL_NAME`, `ORG_EMAIL`, `ORG_PHONE`, `ORG_WEBSITE` | receipt wording, queries contact, footer and the stamp's number; default to the club's paper receipt (Hope Club Pakistan, Support@hopeclub.pk, +92-326-0666778, www.hopeclub.pk). Empty = default |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | optional, both or neither: Google sign-in for donors; redirect URI `<PORTAL_URL>/bff/donor-portal/auth/google/callback` |
-| `MIGRATION_DATABASE_URL`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | read by the migrate and seed scripts, not by the API |
+| `MIGRATION_DATABASE_URL`, `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | read by the migrate and seed scripts, not by the API (development only) |
+
+**One-off production scripts** (built into the API image by `backend/build.mjs`; run with
+`docker compose … run --rm -T --no-deps api-a <script>`, see `deployment-hostinger.md`):
+
+| Script | Does |
+|---|---|
+| `dist/create-super-admin.js <email>` | The first super admin, password on standard input. Validates the email, applies the password rules (length, breached-password check), and refuses with 409 once an active super admin exists. Source: `backend/scripts/create-super-admin.ts`, `src/modules/users/bootstrap.ts`. |
+| `dist/prepare-storage.js` | Creates the file bucket and its CORS rule (uploads from `CORS_ORIGINS`) on the self-hosted store. Production never creates buckets by itself. `update.sh` runs it on every deployment. |
 
 ## 4. Middleware order (must not change)
 
