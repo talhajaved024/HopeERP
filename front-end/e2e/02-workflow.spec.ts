@@ -1,0 +1,235 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import { bffPost, expectAccessible, signIn } from "./helpers";
+
+/**
+ * The main journey (docs/01-frontend.md §9), each step done by the role that owns it:
+ * donor → donation with a part payment → second payment → receipt → project → allocation →
+ * dashboard and audit trail → spreadsheet import.
+ */
+test.describe.configure({ mode: "serial" });
+
+const stamp = Date.now().toString(36);
+const donorName = `Bilal Ahmed ${stamp}`;
+const projectTitle = `Hand pump ${stamp}`;
+let finance: Page;
+let admin: Page;
+let donationId = "";
+
+test.beforeAll(async ({ browser }) => {
+  finance = await (await browser.newContext()).newPage();
+  await signIn(finance, "finance");
+});
+
+test.afterAll(async () => {
+  await finance.context().close();
+  await admin?.context().close();
+});
+
+test("finance creates a donor", async () => {
+  await finance.goto("/donors");
+  // With no donors yet the empty state offers the same action as the page header.
+  await finance.getByRole("button", { name: "New donor" }).first().click();
+  const sheet = finance.getByRole("dialog");
+  await sheet.getByLabel("Full name").fill(donorName);
+  await sheet.getByLabel("Email").fill(`bilal.${stamp}@example.org`);
+  await sheet.getByLabel("Phone").fill("+92 300 1234567");
+  await sheet.getByLabel("City").fill("Lahore");
+  await sheet.getByRole("button", { name: "Create donor" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(finance.getByRole("link", { name: donorName })).toBeVisible();
+});
+
+test("a 100,000 donation with a 40,000 payment is Partial; paying 60,000 makes it Paid (M3.5)", async () => {
+  await finance.goto("/donations?new=true");
+  const sheet = finance.getByRole("dialog");
+  await sheet.getByRole("combobox").click();
+  await finance.getByPlaceholder("Search donors by name, code or full email").fill(donorName);
+  await finance.getByRole("option", { name: new RegExp(donorName) }).click();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+
+  await sheet.getByLabel("Amount").fill("100000");
+  await sheet.getByRole("button", { name: "Continue" }).click();
+
+  // The sheet's Payment Mode: part now, the rest outstanding.
+  await sheet.getByRole("radio", { name: /^Installment/ }).check();
+  await sheet.getByLabel(/^Amount received now \(PKR\)/).fill("40000");
+  await sheet.getByLabel("Transaction ID").fill(`FT-${stamp}`);
+  await sheet.getByRole("button", { name: "Continue" }).click();
+
+  await expect(sheet.getByText("PKR 60,000", { exact: false })).toBeVisible(); // outstanding after payment
+  await sheet.getByRole("button", { name: "Save donation" }).click();
+  await expect(sheet).toBeHidden();
+
+  const row = finance.getByRole("row", { name: new RegExp(donorName) });
+  await expect(row.getByText("Partial")).toBeVisible();
+
+  const list = await finance.request.get("/bff/donations?limit=1");
+  donationId = ((await list.json()) as { data: { id: string }[] }).data[0]!.id;
+  await finance.goto(`/donations/${donationId}`);
+  await finance.getByRole("button", { name: "Record payment" }).click();
+  const dialog = finance.getByRole("dialog");
+  await dialog.getByLabel(/^Amount/).fill("60000");
+  await dialog.getByRole("button", { name: "Record payment" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(finance.getByRole("heading", { level: 1 }).getByText("Paid")).toBeVisible();
+});
+
+test("an overpayment is refused by the server, not just the form", async () => {
+  const res = await bffPost(finance, `/donations/${donationId}/payments`, {
+    method: "cash",
+    amount: "1",
+    paymentDate: new Date().toISOString().slice(0, 10),
+  }, { idempotencyKey: randomUUID() });
+  expect(res.status()).toBe(422);
+  expect(((await res.json()) as { type: string }).type).toContain("payment-exceeds-donation");
+});
+
+test("finance issues a receipt and previews it", async () => {
+  await finance.goto("/receipts?new=true");
+  const dialog = finance.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: /^Donor\b/ }).click();
+  await finance.getByPlaceholder("Search donors by name, code or full email").fill(donorName);
+  await finance.getByRole("option", { name: new RegExp(donorName) }).click();
+  await dialog.getByLabel("Donation", { exact: true }).selectOption({ index: 1 });
+  await expect(dialog.getByText("Receipt amount")).toBeVisible();
+  await dialog.getByRole("button", { name: "Issue receipt" }).click();
+  await expect(dialog).toBeHidden();
+
+  const row = finance.getByRole("row", { name: new RegExp(donorName) });
+  await expect(row.getByText(/RCPT-\d{4}-\d{6}/)).toBeVisible();
+  await expect(row.getByText("Issued")).toBeVisible(); // the PDF job has finished
+
+  await row.getByRole("button", { name: /^Actions for RCPT-/ }).click();
+  await finance.getByRole("menuitem", { name: "Preview" }).click();
+  const frame = finance.frameLocator("iframe[title^='Preview of receipt']");
+  await expect(frame.getByRole("heading", { name: "Donation Receipt", exact: true })).toBeVisible();
+  await expect(frame.getByRole("cell", { name: donorName, exact: true })).toBeVisible();
+  const payment = frame.getByRole("row").filter({ hasText: "Donation Amount (PKR):" });
+  await expect(payment.getByRole("cell", { name: "100,000", exact: true })).toBeVisible();
+  await finance.keyboard.press("Escape");
+
+  // A second active receipt for the same donation is refused.
+  const again = await bffPost(finance, "/receipts", { donationId });
+  expect(again.status()).toBe(409);
+});
+
+test("an administrator adds a project name and a project type in Admin → Lookups", async ({ browser }) => {
+  // Reuse this session for audit and import, leaving Manager Operations a sign-in for invitations.
+  admin = await (await browser.newContext()).newPage();
+  await signIn(admin, "admin");
+  await admin.goto("/admin/lookups");
+  await expect(admin.getByRole("tab", { name: "Projects" })).toHaveAttribute("aria-selected", "true");
+  // The names from the club's tracking sheet are already there.
+  await expect(admin.getByRole("cell", { name: "Water", exact: true })).toBeVisible();
+  // Scanned before anything is added: a success message that is fading out is not a fair reading.
+  await expectAccessible(admin, "/admin/lookups");
+
+  await admin.getByRole("button", { name: "Add project name" }).click();
+  await admin.getByRole("dialog").getByLabel("Name").fill(projectTitle);
+  await admin.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+  await expect(admin.getByRole("cell", { name: projectTitle, exact: true })).toBeVisible();
+
+  await admin.getByRole("tab", { name: "Project Type" }).click();
+  await admin.getByRole("button", { name: "Add project type" }).click();
+  await admin.getByRole("dialog").getByLabel("Name").fill("Water pump");
+  await admin.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+  await expect(admin.getByRole("cell", { name: "Water pump", exact: true })).toBeVisible();
+
+  // Paid Via carries the receiving account's bank details.
+  await admin.getByRole("tab", { name: "Paid Via" }).click();
+  await expect(admin.getByRole("cell", { name: "HC UBL", exact: true })).toBeVisible();
+});
+
+test("a project manager creates a project and sees it on the board and the map", async ({ browser }) => {
+  const pm = await (await browser.newContext()).newPage();
+  await signIn(pm, "project_manager");
+  await pm.goto("/projects?new=true");
+  const sheet = pm.getByRole("dialog");
+  // Title and Type are picked from the lists the administrator just added to.
+  await sheet.getByLabel("Title").selectOption({ label: projectTitle });
+  await sheet.getByLabel("Type").selectOption({ label: "Water pump" });
+  await sheet.getByLabel("Estimated cost").fill("150000");
+  await sheet.getByLabel("Latitude").fill("24.7461");
+  await sheet.getByLabel("Longitude").fill("69.8");
+  await sheet.getByRole("button", { name: "Create project" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(pm.getByRole("link", { name: projectTitle })).toBeVisible();
+  await expect(pm.getByText(/^HP-\d{4}-\d{4}$/).first()).toBeVisible();
+
+  await pm.getByRole("button", { name: "Board", exact: true }).click();
+  await expect(pm.getByRole("listitem", { name: /^Planned, \d+ project/ }).getByRole("link", { name: projectTitle })).toBeVisible();
+
+  await pm.getByRole("button", { name: "Map", exact: true }).click();
+  await expect(pm.locator(".maplibregl-canvas")).toBeVisible();
+  await expect(pm.locator(`.maplibregl-marker[title*="${projectTitle}"]`)).toBeVisible();
+
+  // No receipts or allocations for this role.
+  await expect(pm.getByRole("link", { name: "Receipts", exact: true })).toHaveCount(0);
+  await pm.context().close();
+});
+
+test("finance allocates the donation to the project", async () => {
+  await finance.goto("/allocations");
+  const donation = finance.getByRole("listitem").filter({ hasText: donorName });
+  await donation.getByRole("button", { name: "Allocate" }).click();
+  const dialog = finance.getByRole("dialog");
+  const projectSelect = dialog.getByLabel("Project");
+  const option = await projectSelect.locator("option", { hasText: projectTitle }).getAttribute("value");
+  await projectSelect.selectOption(option ?? "");
+  await dialog.getByLabel("Amount").fill("60000");
+  await expect(dialog.getByText("PKR 40,000", { exact: false })).toBeVisible(); // left on the donation
+  await dialog.getByRole("button", { name: "Allocate" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(donation.getByText("PKR 40,000", { exact: false })).toBeVisible();
+  const project = finance.getByRole("listitem").filter({ hasText: projectTitle });
+  await expect(project.getByText("40%")).toBeVisible(); // 60,000 of 150,000
+});
+
+test("the administrator sees it all on the dashboard and in the audit log, and imports a spreadsheet", async () => {
+  await admin.goto("/dashboard");
+  await admin.waitForLoadState("networkidle");
+  await expect(admin.getByText("Collected this month")).toBeVisible();
+  await expect(admin.getByText("Project pipeline")).toBeVisible();
+
+  // ⌘K finds the donor.
+  await admin.keyboard.press("Control+k");
+  await admin.getByPlaceholder(/Search donors, projects, receipts/).fill(donorName);
+  await admin.getByRole("option", { name: new RegExp(donorName) }).first().click();
+  await expect(admin).toHaveURL(/\/donors\/[0-9a-f-]{36}/);
+  await expect(admin.getByRole("heading", { level: 1, name: donorName })).toBeVisible();
+  await expect(admin.getByText(projectTitle)).toBeVisible(); // the allocation is on the timeline
+
+  await admin.goto("/admin/audit?table=donation_allocations");
+  await expect(admin.getByRole("row", { name: /E2E finance/ }).first()).toBeVisible();
+  await admin.getByRole("button", { name: /^Details of Created/ }).first().click();
+  await expect(admin.getByRole("dialog").getByText(/^60000(\.00)?$/)).toBeVisible();
+  await admin.keyboard.press("Escape");
+
+  await admin.goto("/admin/import");
+  const csv = [
+    "Donor Name,Email,Date,Amount,Paid,Method",
+    `Imported Person ${stamp},imported.${stamp}@example.org,03/08/2026,"25,000","10,000",Cash`,
+    `,,03/08/2026,500,,`,
+  ].join("\r\n");
+  await admin.getByLabel("Choose a CSV file to import").setInputFiles({ name: "tracking.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(admin.getByText("Rows rejected")).toBeVisible();
+  await expect(admin.getByRole("cell", { name: "Donor name is missing" })).toBeVisible();
+  await admin.getByRole("button", { name: "Import 1 donation" }).click();
+  await expect(admin.getByText("Import complete")).toBeVisible();
+
+  await admin.goto(`/donors?q=${encodeURIComponent(`Imported Person ${stamp}`)}`);
+  await expect(admin.getByRole("link", { name: `Imported Person ${stamp}` })).toBeVisible();
+});
+
+test("the API is the authority: a forged write from the wrong role is refused", async ({ browser }) => {
+  const viewer = await (await browser.newContext()).newPage();
+  await signIn(viewer, "viewer");
+  const res = await bffPost(viewer, "/donors", { fullName: "Should Not Exist" });
+  expect(res.status()).toBe(403);
+  // And without the CSRF token even a permitted role is refused.
+  const noCsrf = await bffPost(finance, "/donors", { fullName: "No Token" }, { csrf: false });
+  expect(noCsrf.status()).toBe(403);
+  await viewer.context().close();
+});

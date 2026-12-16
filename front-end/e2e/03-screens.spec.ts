@@ -1,0 +1,254 @@
+import { randomUUID } from "node:crypto";
+import { invitationPath } from "./invitation";
+import { expect, test, type Page } from "@playwright/test";
+import { accessibilityProblems, bffPost, donorSignIn, enterStaffPassword, expectAccessible, finishMfaSetup, identityFixtures, signIn } from "./helpers";
+
+/**
+ * Accessibility sweep (build plan M7.4): every screen is scanned with axe for WCAG 2.2 A/AA,
+ * in the light and the dark theme, and must have no serious or critical violation.
+ * Runs after workflow.spec.ts, so the lists have real rows in them.
+ */
+const SCREENS: { path: string; heading: string | RegExp }[] = [
+  { path: "/dashboard", heading: /Welcome back/ },
+  { path: "/donors", heading: "Donors" },
+  { path: "/donors/link-requests", heading: "Portal requests" },
+  { path: "/donations", heading: "Donations" },
+  { path: "/payments", heading: "Payments" },
+  { path: "/projects", heading: "Projects" },
+  { path: "/projects?view=board", heading: "Projects" },
+  { path: "/projects?view=map", heading: "Projects" },
+  { path: "/allocations", heading: "Allocations" },
+  { path: "/receipts", heading: "Receipts" },
+  { path: "/reports", heading: "Reports" },
+  { path: "/admin/users", heading: "Users" },
+  { path: "/admin/audit", heading: "Audit log" },
+  { path: "/admin/import", heading: "Import" },
+  { path: "/admin/lookups", heading: "Lookups" },
+  { path: "/admin/announcements", heading: "Announcements" },
+  // The e2e `admin` is the super admin: the only role that has this screen.
+  { path: "/admin/anomalies", heading: "Anomalies" },
+  // Super admins only, like Anomalies (roles:manage).
+  { path: "/admin/roles", heading: "Roles" },
+];
+
+// The setup QR and key must never be included in a trace.
+test.use({ trace: "off" });
+let page: Page;
+
+test.beforeAll(async ({ browser }) => {
+  page = await (await browser.newContext()).newPage();
+  await signIn(page, "admin");
+});
+
+test.afterAll(async () => {
+  await page.context().close();
+});
+
+test("the login screen is accessible", async ({ browser }) => {
+  const anonymous = await (await browser.newContext()).newPage();
+  await anonymous.goto("/login");
+  await expect(anonymous.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expectAccessible(anonymous, "/login");
+  await anonymous.context().close();
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`every signed-in screen passes axe in the ${theme} theme`, async () => {
+    test.setTimeout(300_000);
+    await page.emulateMedia({ colorScheme: theme });
+    // Scan every screen before failing, so one run lists everything there is to fix.
+    const problems: string[] = [];
+    for (const screen of SCREENS) {
+      await page.goto(screen.path);
+      await expect(page.getByRole("heading", { level: 1, name: screen.heading }), screen.path).toBeVisible();
+      // Let streamed widgets, lazy charts and the map settle before scanning.
+      await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => undefined);
+      await expect(page.locator("[aria-busy='true']")).toHaveCount(0);
+      problems.push(...(await accessibilityProblems(page, `${screen.path} (${theme})`)));
+    }
+    // Shell problems repeat on every screen: report each distinct one once, with where it was seen.
+    const distinct = new Map<string, string[]>();
+    for (const problem of problems) {
+      const [where = "", ...rest] = problem.split(": ");
+      const what = rest.join(": ").slice(0, 320);
+      distinct.set(what, [...(distinct.get(what) ?? []), where]);
+    }
+    expect([...distinct].map(([what, where]) => `${what}  [${where.length} screen(s), first: ${where[0]}]`)).toEqual([]);
+  });
+}
+
+test("the WhatsApp receipt window passes axe on desktop and phone", async () => {
+  // The workflow issued a receipt for a donor with a phone. This scan never sends it.
+  const size = page.viewportSize();
+  try {
+    await page.goto("/receipts");
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: /^Actions for RCPT-/ }).first().click();
+    await page.getByRole("menuitem", { name: "Send on WhatsApp", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Send receipt on WhatsApp" });
+    await expect(dialog.getByRole("textbox", { name: "Message" })).toBeVisible();
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      await page.setViewportSize({ width: theme === "light" ? 1280 : 360, height: 800 });
+      await expectAccessible(page, "Send receipt on WhatsApp " + theme);
+    }
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+  } finally {
+    if (size) await page.setViewportSize(size);
+  }
+});
+
+async function openDashboardForShortcuts() {
+  await page.goto("/dashboard");
+  // Wait for the dashboard and its keyboard listeners to replace the loading skeleton.
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Welcome back");
+  await page.waitForLoadState("networkidle");
+}
+
+test("record pages and dialogs are accessible too", async () => {
+  test.setTimeout(180_000);
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await page.goto("/donors");
+  await page.getByRole("table").getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/donors\/[0-9a-f-]{36}/);
+  await expect(page.getByText("Timeline")).toBeVisible();
+  await expectAccessible(page, "donor detail");
+
+  await page.goto("/projects");
+  await page.getByRole("table").getByRole("link").first().click();
+  await expect(page.getByText("Funding and progress")).toBeVisible();
+  await expectAccessible(page, "project detail");
+
+  await page.goto("/donations?new=true");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expectAccessible(page, "new donation sheet");
+
+  await page.goto("/projects?new=true");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expectAccessible(page, "new project sheet");
+
+  await openDashboardForShortcuts();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByPlaceholder(/Search donors, projects, receipts/)).toBeVisible();
+  await expectAccessible(page, "command palette");
+});
+
+test("the main screens work from the keyboard alone", async () => {
+  await openDashboardForShortcuts();
+  // "g d" goes to donors, "?" opens the shortcut help, Escape closes it.
+  await page.keyboard.press("g");
+  await page.keyboard.press("d");
+  await expect(page).toHaveURL(/\/donors/);
+  await page.keyboard.press("?");
+  await expect(page.getByRole("dialog").getByText("Keyboard shortcuts")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Every interactive element shows a visible focus ring when reached with Tab.
+  await page.keyboard.press("Tab");
+  const outlined = await page.evaluate(() => {
+    const el = document.activeElement as HTMLElement | null;
+    if (!el || el === document.body) return false;
+    const style = getComputedStyle(el);
+    return style.outlineStyle !== "none" || style.boxShadow !== "none";
+  });
+  expect(outlined, "focused element has a visible focus indicator").toBe(true);
+});
+
+test("donor setup, phone and waiting screens pass axe in both themes", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const { donorNeedsPhone: account, donorLinkTarget } = identityFixtures();
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const donor = await context.newPage();
+  async function scan(label: string) {
+    for (const theme of ["light", "dark"] as const) {
+      await donor.emulateMedia({ colorScheme: theme });
+      await donor.setViewportSize({ width: theme === "light" ? 1280 : 360, height: 800 });
+      await expectAccessible(donor, label + " " + theme);
+    }
+  }
+  try {
+    await donor.goto("/donor/setup");
+    await expect(donor.getByLabel("Setup code")).toBeVisible();
+    await scan("/donor/setup");
+    await donorSignIn(donor, account.email, account.password);
+    const dialog = donor.getByRole("dialog", { name: "Add your phone number" });
+    await expect(dialog).toBeVisible();
+    await scan("Phone step");
+    await dialog.getByLabel("Phone").fill(donorLinkTarget.phone);
+    await dialog.getByRole("button", { name: "Continue" }).click();
+    await expect(donor.getByRole("heading", { name: "We're confirming your record" })).toBeVisible();
+    await scan("Waiting for confirmation");
+    // Cancel the scan request so donorNeedsPhone can request the same record in the identity test.
+    await donor.getByRole("button", { name: "Use a different number" }).click();
+    await expect(dialog).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("the invite sheet, invitation states and both MFA screens pass axe in both themes", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const email = `scan-${randomUUID()}@hopeclub.test`;
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const visitor = await context.newPage();
+  const originalSize = page.viewportSize();
+  async function scan(target: Page, label: string) {
+    for (const theme of ["light", "dark"] as const) {
+      await target.emulateMedia({ colorScheme: theme });
+      await target.setViewportSize({ width: theme === "light" ? 1280 : 360, height: 800 });
+      if (label === "/mfa setup" || label === "/mfa sign-in") {
+        const boxes = target.getByRole("group", { name: "6-digit code" }).getByRole("textbox");
+        await expect(boxes).toHaveCount(6);
+        const fits = await boxes.evaluateAll((inputs) => {
+          const bounds = inputs.map((input) => input.getBoundingClientRect());
+          return bounds.every((box) => box.width >= 44 && box.height >= 52 && box.top === bounds[0]?.top &&
+            box.left >= 0 && box.right <= window.innerWidth);
+        });
+        expect(fits, "All six digits fit in one row with full touch targets").toBe(true);
+      }
+      await expectAccessible(target, label + " " + theme);
+    }
+  }
+  try {
+    await page.goto("/admin/users");
+    await page.getByRole("button", { name: "Invite user" }).click();
+    await expect(page.getByRole("button", { name: "Send invitation" })).toBeVisible();
+    await scan(page, "Invite user");
+    await page.keyboard.press("Escape");
+
+    const response = await bffPost(page, "/admin/users", { email, fullName: "Invitation Scan", role: "finance" });
+    expect(response.status()).toBe(201);
+    await visitor.goto(await invitationPath(email));
+    await expect(visitor.getByRole("heading", { name: "Welcome, Invitation Scan" })).toBeVisible();
+    await scan(visitor, "/accept-invite");
+    const password = randomUUID() + "Aa!";
+    await visitor.getByLabel("Password", { exact: true }).fill(password);
+    await visitor.getByLabel("Repeat password", { exact: true }).fill(password);
+    await visitor.getByRole("button", { name: "Set password and continue" }).click();
+    await visitor.getByAltText("QR code to add HOPE Club ERP to your authenticator app").waitFor();
+    await scan(visitor, "/mfa setup");
+    await finishMfaSetup(visitor);
+
+    // A fresh browser signs in with the just-enrolled account, leaving seed budgets unchanged.
+    const fresh = await browser.newContext({ reducedMotion: "reduce" });
+    try {
+      const returning = await fresh.newPage();
+      await enterStaffPassword(returning, { email, password });
+      await expect(returning.getByRole("button", { name: "Use a recovery code instead" })).toBeVisible();
+      await scan(returning, "/mfa sign-in");
+      await returning.getByRole("button", { name: "Use a recovery code instead" }).click();
+      await expect(returning.getByLabel("Recovery code")).toBeVisible();
+      await scan(returning, "/mfa recovery");
+    } finally {
+      await fresh.close();
+    }
+    await visitor.goto("/accept-invite?token=" + randomUUID());
+    await expect(visitor.getByRole("heading", { name: "This invitation link has expired" })).toBeVisible();
+    await scan(visitor, "/accept-invite expired");
+  } finally {
+    if (originalSize) await page.setViewportSize(originalSize);
+    await context.close();
+  }
+});

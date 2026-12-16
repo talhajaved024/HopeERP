@@ -1,0 +1,239 @@
+import { isProjectClosed } from "@hope/shared";
+import type {
+  Donation,
+  DonationCreate,
+  DonationDetail,
+  DonationListQuery,
+  DonationUpdate,
+  Paginated,
+} from "@hope/shared";
+import { db } from "../../db/client";
+import { withAuditTx, type Actor } from "../../db/tx";
+import { toIso } from "../../lib/dates";
+import { isLessThan, money, subtractMoney } from "../../lib/money";
+import { assertPayable } from "../payments/service";
+import { decodeCursor, toPage } from "../../lib/pagination";
+import { isUniqueViolation, notFound, unprocessable, validationFailed } from "../../lib/problem";
+import type { Executor } from "../../db/client";
+import * as allocationsRepo from "../allocations/repository";
+import { getCatalog } from "../lookups/catalog";
+import * as projectsRepo from "../projects/repository";
+import * as campaignsRepo from "../campaigns/repository";
+import * as donorsRepo from "../donors/repository";
+import * as paymentsRepo from "../payments/repository";
+import { toPayment } from "../payments/mapper";
+import { notify } from "../notifications/events";
+import type { RecordScope } from "../access/scope";
+import * as repo from "./repository";
+import type { DonationRow } from "./repository";
+
+const CURSOR_SCOPE = "donations";
+const IDEMPOTENCY_CONSTRAINT = "donations_idempotency_key_key";
+
+/**
+ * `viewerIsSuper`: a super admin's name is shown only to a super admin (they are invisible to
+ * everyone else), so by default the Representative of a donation they recorded is left out.
+ */
+export function toDonation(row: DonationRow, viewerIsSuper = false): Donation {
+  return {
+    id: row.id,
+    recordNo: row.recordNo,
+    donorId: row.donorId,
+    donorName: row.donorName,
+    donorCode: row.donorCode,
+    campaignId: row.campaignId,
+    campaignName: row.campaignName,
+    donationDate: row.donationDate,
+    amount: row.amount,
+    currency: row.currency,
+    amountPaid: row.amountPaid,
+    amountRemaining: subtractMoney(row.amount, row.amountPaid),
+    amountAllocated: row.amountAllocated,
+    amountUnallocated: subtractMoney(row.amount, row.amountAllocated),
+    status: row.status,
+    purpose: row.purpose,
+    beneficiaryName: row.beneficiaryName,
+    notes: row.notes,
+    paymentMode: row.paymentMode === "full" || row.paymentMode === "installment" ? row.paymentMode : null,
+    source: row.source,
+    sourceLabel: row.sourceLabel,
+    referenceCode: row.referenceCode,
+    receivedVia: row.receivedVia,
+    projects: row.projects,
+    paidVia: row.paidVia,
+    receiptNo: row.receiptNo,
+    recordedBy: row.recordedBySuper && !viewerIsSuper ? null : row.recordedByName,
+    createdAt: toIso(row.createdAt),
+    updatedAt: toIso(row.updatedAt),
+  };
+}
+
+export async function listDonations(query: DonationListQuery, scope: RecordScope, viewerIsSuper = false): Promise<Paginated<Donation>> {
+  const rows = await repo.list(db, query, decodeCursor(CURSOR_SCOPE, query.cursor), scope);
+  return toPage(rows, query.limit, CURSOR_SCOPE, (r) => [r.donationDate, r.id], (row) => toDonation(row, viewerIsSuper));
+}
+
+export async function getDonation(id: string, viewerIsSuper = false): Promise<DonationDetail> {
+  const row = await repo.findById(db, id);
+  if (!row) throw notFound("Donation");
+  const paymentRows = await paymentsRepo.listByDonation(db, id);
+  return { ...toDonation(row, viewerIsSuper), payments: paymentRows.map(toPayment) };
+}
+
+/** A source must be one an administrator has switched on (Admin → Lookups). */
+async function assertSource(code: string | null | undefined): Promise<void> {
+  if (!code) return;
+  if (!(await getCatalog()).donationSources.some((s) => s.code === code)) {
+    throw validationFailed([{ path: "source", message: "Choose a source from the list" }]);
+  }
+}
+
+/**
+ * Payment mode says how the donation is being paid, so it must agree with the money recorded
+ * with it (owner's rule, 29 Nov 2026):
+ *   full         a first payment equal to the donation;
+ *   installment  a first payment smaller than the donation.
+ * A donation saved with no payment (a pledge) has no payment mode yet.
+ */
+function assertPaymentMode(input: DonationCreate): void {
+  if (!input.paymentMode) return;
+  const fail = (message: string) => validationFailed([{ path: "paymentMode", message }]);
+  if (!input.payment) {
+    throw fail("A payment mode needs a first payment. Record the payment, or leave the payment mode empty for a pledge.");
+  }
+  const paid = money(input.payment.amount);
+  const total = money(input.amount);
+  if (input.paymentMode === "full" && !paid.equals(total)) {
+    throw fail("Full payment means the first payment equals the donation. Choose Installment for a part payment.");
+  }
+  if (input.paymentMode === "installment" && !paid.lessThan(total)) {
+    throw fail("Installment means part of the donation is paid now. Choose Full payment when all of it is paid.");
+  }
+}
+
+/**
+ * The form's Project field: the whole donation goes to that project, in the donation's own
+ * transaction. The same rules as an allocation made on the Allocations screen.
+ */
+async function allocateWhole(tx: Executor, donationId: string, projectId: string, amount: string, currency: string, actorId: string): Promise<void> {
+  const project = await projectsRepo.lockById(tx, projectId);
+  if (!project) throw validationFailed([{ path: "projectId", message: "Project not found" }]);
+  if (isProjectClosed(project.status)) {
+    throw unprocessable("project-closed", "Project is closed", "Completed or cancelled projects cannot receive new allocations", [
+      { path: "projectId", message: "This project is completed or cancelled" },
+    ]);
+  }
+  if (project.currency !== currency) {
+    throw unprocessable("currency-mismatch", "Currency mismatch", `The donation is in ${currency} but the project is budgeted in ${project.currency}`, [
+      { path: "projectId", message: "Donation and project use different currencies" },
+    ]);
+  }
+  await allocationsRepo.insert(tx, { donationId, projectId, amount, allocatedBy: actorId });
+}
+
+export interface CreateDonationResult {
+  donation: Donation;
+  /** True when the Idempotency-Key was seen before and the original donation is returned. */
+  replayed: boolean;
+}
+
+/**
+ * Atomic and idempotent: donation plus optional first payment commit together or not at all,
+ * and a repeated Idempotency-Key returns the donation created the first time.
+ */
+export async function createDonation(
+  input: DonationCreate,
+  idempotencyKey: string,
+  actor: Actor & { id: string },
+  /** Who the donation belongs to: the signed-in user, or the viewed user inside a view. */
+  ownerId: string,
+  viewerIsSuper = false,
+): Promise<CreateDonationResult> {
+  try {
+    return await withAuditTx(actor, async (tx) => {
+      const existing = await repo.findByIdempotencyKey(tx, idempotencyKey);
+      if (existing) {
+        // A key is only ever replayed to the person it was first used for.
+        if (existing.createdBy !== ownerId) throw notFound("Donation");
+        return { donation: toDonation(existing, viewerIsSuper), replayed: true };
+      }
+
+      if (!(await donorsRepo.findActiveById(tx, input.donorId))) throw notFound("Donor");
+      if (input.campaignId && !(await campaignsRepo.findById(tx, input.campaignId))) {
+        throw validationFailed([{ path: "campaignId", message: "Campaign not found" }]);
+      }
+
+      await assertSource(input.source);
+      assertPaymentMode(input);
+      if (input.payment) await assertPayable(input.payment, "payment.");
+
+      const id = await repo.insert(tx, input, idempotencyKey, ownerId);
+      // An overpayment makes the payments trigger raise check_violation → 422, rolling back both.
+      if (input.payment) await paymentsRepo.insert(tx, id, input.payment, actor.id);
+      if (input.projectId) await allocateWhole(tx, id, input.projectId, input.amount, input.currency, actor.id);
+
+      const created = await repo.findById(tx, id);
+      if (!created) throw new Error("Created donation could not be read back");
+      await notify(tx, {
+        kind: "donation_created",
+        actorId: actor.id,
+        entity: { type: "donation", id },
+        summary: { subject: created.donorName, code: created.donorCode, amount: created.amount, currency: created.currency },
+      });
+      return { donation: toDonation(created, viewerIsSuper), replayed: false };
+    });
+  } catch (err) {
+    // Two concurrent requests with the same key can both miss the lookup; the loser of the
+    // unique index race returns the winner's row.
+    if (isUniqueViolation(err, IDEMPOTENCY_CONSTRAINT)) {
+      const existing = await repo.findByIdempotencyKey(db, idempotencyKey);
+      if (existing && existing.createdBy === ownerId) return { donation: toDonation(existing, viewerIsSuper), replayed: true };
+    }
+    throw err;
+  }
+}
+
+export async function updateDonation(
+  id: string,
+  patch: DonationUpdate,
+  actor: Actor,
+  viewerIsSuper = false,
+): Promise<Donation> {
+  return withAuditTx(actor, async (tx) => {
+    const current = await repo.lockById(tx, id);
+    if (!current) throw notFound("Donation");
+
+    if (patch.amount !== undefined) {
+      if (isLessThan(patch.amount, current.amountPaid)) {
+        throw validationFailed([
+          {
+            path: "amount",
+            message: `Amount cannot be less than the amount already paid (${current.amountPaid})`,
+          },
+        ]);
+      }
+      const allocated = await repo.allocatedTotal(tx, id);
+      if (isLessThan(patch.amount, allocated)) {
+        throw validationFailed([
+          {
+            path: "amount",
+            message: `Amount cannot be less than the amount already allocated (${allocated})`,
+          },
+        ]);
+      }
+    }
+    if (patch.campaignId && !(await campaignsRepo.findById(tx, patch.campaignId))) {
+      throw validationFailed([{ path: "campaignId", message: "Campaign not found" }]);
+    }
+    await assertSource(patch.source);
+    // "Full payment" can only be said of a donation that is paid in full (after this change).
+    if (patch.paymentMode === "full" && isLessThan(current.amountPaid, patch.amount ?? current.amount)) {
+      throw validationFailed([{ path: "paymentMode", message: "This donation is not paid in full yet, so it cannot be marked Full payment" }]);
+    }
+
+    await repo.update(tx, id, patch);
+    const updated = await repo.findById(tx, id);
+    if (!updated) throw new Error("Updated donation could not be read back");
+    return toDonation(updated, viewerIsSuper);
+  });
+}

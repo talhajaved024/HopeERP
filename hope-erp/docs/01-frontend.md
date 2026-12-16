@@ -1,0 +1,234 @@
+# 01 — Frontend specification (Next.js 16 + React 19)
+
+## 1. Goals & budgets
+- Staff portal; desktop-first, fully responsive down to 360 px.
+- Budgets (CI-enforced): LCP < 2.0 s (p75, 4G), INP < 200 ms, CLS < 0.05, initial JS ≤ 170 KB gzip per route, Lighthouse ≥ 95, WCAG 2.2 AA, zero serious axe violations.
+
+## 2. Architecture
+- **Backend-for-Frontend:** the browser only calls the portal's own origin. Server Components call the API at `API_INTERNAL_URL`; client islands call `/bff/*` route handlers, which forward cookies + CSRF header to the API.
+- Server Components by default; `"use client"` only on interactive leaves (forms, tables with row actions, charts, dialogs).
+- The API is the authority for permissions. Portal role checks only hide UI.
+
+```
+apps/portal/src/
+├─ app/
+│  ├─ (auth)/login/page.tsx, (auth)/mfa/page.tsx, (auth)/reset-password/page.tsx, (auth)/accept-invite/page.tsx
+│  ├─ (portal)/layout.tsx                      # sidebar, topbar, ⌘K, theme toggle
+│  ├─ (portal)/dashboard/page.tsx
+│  ├─ (portal)/donors/page.tsx, donors/[id]/page.tsx
+│  ├─ (portal)/donations/page.tsx
+│  ├─ (portal)/payments/page.tsx
+│  ├─ (portal)/projects/page.tsx, projects/[id]/page.tsx, projects/@panel/(.)[id]/page.tsx
+│  ├─ (portal)/allocations/page.tsx
+│  ├─ (portal)/receipts/page.tsx
+│  ├─ (portal)/reports/page.tsx
+│  ├─ (portal)/admin/users/page.tsx, admin/audit/page.tsx, admin/import/page.tsx
+│  └─ bff/[...path]/route.ts
+├─ features/<feature>/{api.ts, components/, hooks/}
+├─ components/ui/          # shadcn/ui, themed
+├─ lib/{api-client.ts (server-only), bff-client.ts, auth.ts, csrf.ts, format.ts, rbac.ts, query-client.ts}
+├─ styles/globals.css
+└─ proxy.ts                # Next.js 16 request proxy (formerly middleware.ts)
+```
+
+Zod schemas and API types are imported from `@hope/shared` — never redeclared in the portal.
+
+## 3. Design system — "Aurora Trust"
+
+> **As built (4 Dec 2026): HOPE Club brand.** The teal-and-navy tokens below are the original spec. The portal now uses the colours of hopeclub.pk, in `front-end/src/styles/globals.css`:
+> - **Palette:** `--color-brand-*` (royal blue `#046BD2` / `#045CB4`, navy `#013F8A`, deep navy `#0A2A5C`) and `--color-sky-*` (`#2FA8DF`). Primary `#046BD2`, solid buttons `#045CB4` (hover `#013F8A`), headings `--heading` `#0A2A5C`, background `#F3F7FB`, navy sidebar. Dark theme: sky-blue primary on deep navy.
+> - **Fonts:** headings (`font-display`: page, card, dialog and sheet titles, dashboard figures) use Poppins, the site's typeface (`@fontsource/poppins`, weights 500–700). Body, tables and forms stay in Inter.
+> - **Compact sizing:** fields and buttons are 36 px (`h-9`; small 28 px); table cells `px-3 py-2`; card padding 16 px; page titles `text-xl`; top bar 56 px; sidebar 240 px; content up to 1600 px wide.
+> - **Interactive touches:** `.lift` on clickable tiles, the brand gradient (`.brand-gradient`), the sidebar glow (`.sidebar-surface`), and a blue hover on table rows and buttons.
+
+**As built (16 Dec 2026, FE-001b).** Table headers use `text-fg/75` on their tinted background. Warning badges such as Partial blend equal parts of the warning and text tokens in OKLab for contrast. The status icon and label stay visible in both themes.
+
+### Tokens (paste into `src/styles/globals.css`)
+```css
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui;
+  --font-display: "Inter Display", var(--font-sans);
+  --font-mono: "JetBrains Mono", ui-monospace;
+
+  --color-navy-900: #0B1B2E;  --color-navy-700: #0F2A44;
+  --color-teal-50: #F0FDFA; --color-teal-100: #CCFBF1; --color-teal-200: #99F6E4; --color-teal-300: #5EEAD4;
+  --color-teal-400: #2DD4BF; --color-teal-500: #14B8A6; --color-teal-600: #0D9488; --color-teal-700: #0F766E;
+  --color-teal-800: #115E59; --color-teal-900: #134E4A;
+  --color-violet-600: #7C3AED; --color-amber-500: #F59E0B; --color-coral-500: #F43F5E; --color-emerald-500: #10B981;
+
+  --radius-input: 8px; --radius-card: 12px; --radius-dialog: 16px;
+  --shadow-soft: 0 1px 2px rgb(15 42 68 / .06), 0 8px 24px -8px rgb(15 42 68 / .18);
+  --ease-spring: cubic-bezier(.22, 1.2, .36, 1);
+}
+
+:root {
+  --bg: #F8FAFC; --surface: #FFFFFF; --muted: #F1F5F9; --border: #E2E8F0;
+  --text: #0F172A; --text-muted: #64748B;
+  --primary: var(--color-teal-500); --primary-fg: #FFFFFF;
+  --success: var(--color-emerald-500); --warning: var(--color-amber-500);
+  --danger: var(--color-coral-500); --info: var(--color-violet-600);
+  --sidebar: var(--color-navy-900);
+  --ring: color-mix(in oklab, var(--primary) 45%, transparent);
+}
+.dark {
+  --bg: #0B1220; --surface: #111A2E; --muted: #16213A; --border: #1E2A44;
+  --text: #E2E8F0; --text-muted: #94A3B8; --primary: var(--color-teal-400);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+```
+
+Rules:
+- Components reference **semantic** variables (`--primary`, `--surface`…), never raw hex.
+- All money uses `tabular-nums`; IDs/codes (`DN-…`, `HP-…`, `RCPT-…`) use the mono font.
+- Status badges always combine colour + icon + label:
+
+| Status | Token | Label |
+|---|---|---|
+| paid / completed | `--success` | Paid / Completed |
+| pending / partially_paid | `--warning` | Pending / Partial |
+| funded / in_progress / allocated | `--info` | Funded / In progress |
+| voided / failed / cancelled | `--danger` | Voided / Failed |
+| planned | neutral | Planned |
+
+- Fonts via `next/font/local` (self-hosted, subset). Icons: `lucide-react`.
+- Light + dark themes (`next-themes`, class strategy); default = system.
+
+## 4. Screens
+
+| Route | Roles (UI) | Must have |
+|---|---|---|
+| `/login`, `/mfa` | public | Email and password, QR setup, six-digit authenticator verification or a recovery code. `?next=` accepts only safe relative paths. |
+| `/dashboard` | all | 4 KPI cards (collected this month, outstanding, active projects, families served) with count-up; collections vs pledges chart (6 months); project pipeline donut; recent donations table; quick actions |
+| `/donors` | admin, finance (+read for others) | server-side search (debounced 250 ms), filters country/city, virtualized table, create/edit sheet, soft delete with confirm |
+| `/donors/[id]` | read | profile + timeline (donations → payments → receipts → allocations) |
+| `/donations` | admin, finance | list with status filters; **New donation** multi-step sheet: donor (combobox + inline create) → amount/currency/date/purpose → optional payment → review. Generates one `Idempotency-Key` per open form |
+| `/payments` | finance | record payment against donation with live "remaining" meter; reverse with reason; duplicate-ref warning |
+| `/projects` | admin, PM | table / kanban (drag between statuses → PATCH) / map (MapLibre, lazy) views |
+| `/projects/[id]` (and slide-over panel) | read, PM edits | details, progress slider, beneficiaries editor, image gallery (drag-drop upload, reorder, before/after compare), funding bar |
+| `/allocations` | admin, finance | donations with unallocated balance (left) → drag onto projects (right); split dialog with amount slider; optimistic update + rollback |
+| `/receipts` | finance | issue, live preview (HTML from `/receipts/:id/preview`), download, email, Send on WhatsApp, void (reason required), job progress toast |
+| `/reports` | admin, PM | completion-report builder for completed projects with preview + generate; exports of any filtered list |
+| `/admin/users` | `users:manage` | invite by email, resend invitations, edit roles, activate/deactivate, email password resets, reset MFA, sessions |
+| `/admin/audit` | admin | filterable virtualized audit log, JSON diff viewer |
+| `/admin/import` | admin | upload CSV → dry-run report → commit |
+
+Added since this table was written (the portal lives in `front-end/`; this spec calls it `apps/portal`):
+
+| Route | Who (UI) | What |
+|---|---|---|
+| `/donations/[id]` | read | donation detail |
+| `/admin/anomalies` | `security:manage` (super admin only) | security anomalies, their events, blocked addresses with manual block and unblock |
+| `/admin/announcements` | `announcements:manage` (super admin, admin) | messages to donors: write, correct, set a last day, withdraw; state, writer and "read by" per announcement (`features/announcements`) |
+| `/view-as/<id>/…` | `users:manage` | another user's full portal under an impersonation banner, opened in a new tab from Users → Impersonate; `/view-as/ended` when it ends |
+| `/accept-invite` | public | checks the one-hour, single-use invitation, accepts the new password, then opens `/mfa` for enrollment or `/dashboard` when MFA is unnecessary |
+| `/reset-password` | public | checks the link on opening; countdown, then "This link has expired" |
+| `/login?reason=two-step` | public | notice shown when a session was ended because two-step verification is now required |
+
+**Donor portal** (separate from the staff portal; its own session, no sidebar or search; its bell holds the club's announcements, `features/donor-portal/components/donor-announcements.tsx`, not the staff notifications):
+
+| Route | Who | What |
+|---|---|---|
+| `/login?as=donor` | public | the donor side of the sign-in page: the Staff / Donor tabs turn the form over (3D flip) and the two halves of the page trade places on one spring (`features/donor-auth`, Motion); instant with reduced motion; the choice lives in the address |
+| `/donor/register`, `/donor/verify`, `/donor/forgot-password`, `/donor/reset-password` | public | create an account, confirm the address (asks for the password), reset a password |
+| `/my` | donor | their donations as cards: amount, received, status, funded projects with progress, a cover photo; unread announcements from the club in full at the top ("Got it" marks one read). The accessible names of "Got it" and the bell panel’s "Mark as read" start with the visible button text and identify the announcement by title |
+| `/my/donations/[id]` | donor | summary, receipts to download, projects and progress, photo and video viewer |
+
+Donor pages are rendered on the server (`lib/donor-auth.ts`); the browser posts account forms, phone updates and announcement read marks (`lib/donor-client.ts`, with the donor's own CSRF cookie). Status wording comes from the database with each record, because donors cannot read `/v1/lookups`. The CSP has `media-src` for videos from storage. Staff share media on the donation page (`features/donations/components/donation-media-card.tsx`).
+
+### Donor identity as built (16 Dec 2026, FE-001)
+
+- Donors sign in with an email or Donor ID. At `/donor/setup` they check their Donor ID and one-time code, then enter a new password twice. Success opens `/my`. Donors without email can ask staff for another code.
+- Both donor pages check `DonorSession.state` on the server before loading donation data. A donor who needs a phone gets a required dialog with sign-out. The phone field displays the API's explanation, including when several older records share one number. While staff check a match, the donor can read announcements or cancel and enter another number. Rejection notes appear above the phone field. Returning focus to the waiting page checks for a decision.
+- Active donors see each donation's current step. Donation detail displays the five steps and dates, chronological history and available donor copies of project completion reports. Labels, events and eligible reports come from the API.
+- Staff with `donors:write` outside read-only views can open **Portal requests** from Donors. The count covers the first page, with a plus when more exist. `/donors/link-requests` defaults to waiting requests, with a status filter and 20-row cursor pages. Each row opens the donor record.
+- **Portal access** on donor detail uses `portal_access` and `donor_link_status` lookups. Only staff with `canManage` outside read-only views see code and request actions. A newly issued code appears once in a dialog with a copyable message. Closing discards it. Duplicate phone errors on donor creation or editing appear beside Phone.
+
+Also as built:
+
+- **Notification bell** in the top bar (`components/shell/notification-bell.tsx`): live through Server-Sent Events, role-based, always the signed-in person's own.
+- **"Busy" screen** (`components/shell/service-busy.tsx`): shown by the portal layout when the API answers 429 or 502–504; it retries by itself.
+- **Lookups from the database:** roles, payment methods and every status label come from `GET /v1/lookups` (`useLookups()`); ESLint forbids constant lists in the portal. The status table in §3 gives the seeded tones.
+- **Receipt delivery on WhatsApp (FE-003).** Staff with `receipts:issue` outside a read-only view can open the send window from a receipt menu or the PDF-ready toast. The window at `/receipts?whatsapp=<receiptId>` shows the API-supplied number (masked where required), PDF name, service availability and previous send time. Staff can edit or clear the suggested message (1,024 characters). Pending PDFs are checked every three seconds. The send respects Retry-After and reuses the send ID for safe retries. An unconfirmed delivery requires an explicit “Send again anyway”. Successful sends update the WhatsApp timestamp separately from email status.
+- **Staff two-step verification (FE-004).** First setup displays the server-issued QR on a white tile in both themes. A disclosure offers the grouped key, copy action and authenticator link. The six boxes accept keyboard input, paste and phone autofill. The sixth digit triggers a single verification. A failed attempt clears the boxes and returns focus to the first digit. Rate-limited attempts wait for Retry-After. First setup shows recovery codes once before continuing. At sign-in, staff can switch to manual recovery-code entry or continue directly to their destination after a valid authenticator code.
+- **Staff invitations (FE-002).** Invite user and row menus stay disabled until the page is interactive (FE-002b). Invite user offers the roles returned by lookups. The recipient chooses their password. Invited and Invitation expired badges show local expiry on hover. Resend invitation replaces the link for active invitees. Until acceptance, session controls, impersonation and resets stay hidden. For an active colleague who accepted, Reset password asks for confirmation, signs them out everywhere and sends a five-minute reset link. Read-only views hide these actions.
+- **Returning donors (FE-002).** On `/` and ordinary `/login`, a donor-only session resumes at `/my`, renewing access when needed. Staff sessions take precedence. The explicit donor sign-in page stays at `/login?as=donor`.
+- **Profile pictures** in the top bar, account menu and Users.
+- **Admin → Roles** (`/admin/roles`, `features/roles`, super admins only through `roles:manage`, shortcut `g e`): what each role sees, all records or own records, changed after a confirmation that spells out the effect. Money screens and the dashboard add one sentence to their description when the signed-in role sees only its own records (`components/own-records-hint.tsx`, from `MeResponse.dataScope`). Donors added by someone else show "Hidden" for email and phone and have no Edit or Remove (`Donor.mine`).
+- **Admin → Lookups** (`/admin/lookups`, `features/lookups`): tabs Projects, Paid Via, Project Type and Source; add, edit, reorder, switch off. The forms read the active entries through `useLookups()` (`projectNames`, `projectTypes`, `donationSources`, `paymentMethods`).
+- **New donation follows the tracking sheet** (`features/donations/components/new-donation-sheet.tsx`): the same four steps, with the sheet's fields and a Payment mode choice (Full payment / Installment / No payment yet). The donations grid shows Record No, Project, Paid via and the receipt number, and filters by Record No and Source; the donation page lists every sheet field.
+- **Checks and balances.** New donation: a warning lists the chosen donor's unpaid donations, with "Record payment" handing over to the payment form (`features/donations/components/outstanding-notice.tsx`). Projects: the board and the project form apply the shared status rules before sending (a refusal is explained in a toast or under the field); completing below the estimated cost asks for a reason (`completion-reason-dialog.tsx`, or a field in the form); the project page shows how much of the allocated money has been received and the completion reason.
+- **Skeletons shaped like the content** (`components/ui/skeleton.tsx`, `components/page-skeletons.tsx`): `DataTable loading` keeps the real headers over placeholder rows on first load, page turns and filter changes; charts, the bell, the timeline, allocation cards, the board, the map and detail pages each have their own; every portal route has a `loading.tsx`. Background refreshes dim the rows instead.
+- **Date filters default to the current month** on Donations, Payments and the Audit log (`lib/date-range.ts`): no `from` / `to` in the URL means the first and last day of the month in the display time zone; `from=any` / `to=any` means no limit on that side. The audit log opened for one record (`recordId`) has no date default.
+- **Not built:** the `projects/@panel/(.)[id]` slide-over route, Storybook, `next-intl`, the OpenAPI client (`openapi-fetch`; `lib/api-client.ts` is a plain `fetch` wrapper), Web Vitals reporting.
+- The UI roles column above is a guide only: sidebar entries follow permissions (`components/shell/nav.ts`).
+
+Global: ⌘K command palette (cmdk) using `GET /v1/search`; keyboard shortcuts (`j/k` move, `Enter` open, `e` edit, `n` new, `?` help); toasts (Sonner); 30-min idle lock screen.
+
+## 5. Data & state
+- **Server state:** Server Components fetch via `lib/api-client.ts`; client islands use TanStack Query seeded with `HydrationBoundary`.
+- **URL state:** filters, sort, cursor, open panel → `nuqs`.
+- **UI state:** Zustand only for sidebar/palette; no global copy of server data.
+- Mutations: TanStack `useMutation`; optimistic for allocations, status drags, image reorder; always `invalidateQueries` on settle.
+- API errors are RFC 9457; show `title`/`detail` in a toast and map `errors[].path` to form fields.
+- Money stays a **string** end-to-end; format with `Intl.NumberFormat(locale, { style: "currency", currency })`; parse inputs via `decimal.js`.
+
+```ts
+// lib/api-client.ts
+import "server-only";
+import { cookies, headers } from "next/headers";
+import createClient from "openapi-fetch";
+import type { paths } from "@hope/shared/api";
+
+export async function api() {
+  const jar = await cookies(); const h = await headers();
+  return createClient<paths>({
+    baseUrl: process.env.API_INTERNAL_URL!,
+    headers: { cookie: jar.toString(), "x-request-id": h.get("x-request-id") ?? crypto.randomUUID() },
+    cache: "no-store",
+  });
+}
+```
+
+## 6. Security (portal)
+- Never store tokens client-side. Cookies are set by the API only.
+- `proxy.ts`: redirect to `/login` when no session cookie on protected routes; set per-request nonce CSP and security headers:
+
+```ts
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
+  `style-src 'self' 'nonce-${nonce}'`,
+  "img-src 'self' blob: data: https://<storage-host>",
+  "connect-src 'self'", "font-src 'self'", "object-src 'none'", "base-uri 'none'",
+  "frame-ancestors 'none'", "form-action 'self'", "upgrade-insecure-requests",
+].join("; ");
+// + Strict-Transport-Security, X-Content-Type-Options: nosniff,
+//   Referrer-Policy: strict-origin-when-cross-origin, Permissions-Policy: camera=(), microphone=(), geolocation=()
+```
+- `bff-client.ts` reads the `__Host-hope_csrf` cookie (deliberately **not** httpOnly — it is a CSRF token, not a credential) and sends it as `x-csrf-token` on POST/PATCH/DELETE. The API sets it at login/refresh.
+- ESLint: `react/no-danger` error; `no-restricted-imports` for `server-only` modules in client files.
+- Uploads: validate type/size client-side, strip EXIF via canvas re-encode, resize to max 2560 px, PUT to presigned URL; server re-validates.
+- On 401 from BFF: attempt one `/auth/refresh`; on failure redirect to `/login`.
+- No PII in analytics or Sentry (enable scrubbing).
+
+## 7. Performance
+- Streaming with `<Suspense>` per dashboard widget; skeletons match final layout.
+- Lazy-load MapLibre, PDF preview, charts, image editor (`next/dynamic`).
+- TanStack Virtual for lists > 100 rows. Server pagination only.
+- Data grids show **20 rows per page** with Previous / Next (`components/pager.tsx`, `lib/use-cursor-pager.ts`): keyset pages, the page's cursor in the URL (`?after=`), the first page rendered on the server. No page numbers or totals (they would need OFFSET and COUNT). Changing a filter returns to the first page. Pick-lists, the projects board and map keep loading in batches ("load more"), because they need every row.
+- `next/image` with responsive `sizes`; blur placeholders.
+- React Compiler enabled; avoid manual memoisation unless profiled.
+- `size-limit` + Lighthouse CI in CI; Web Vitals reported to `POST /v1/metrics/web-vitals`.
+
+## 8. Accessibility & i18n
+- Radix primitives; visible focus ring (`--ring`); targets ≥ 24×24 px; charts have a data-table alternative.
+- `next-intl`, English now; use logical CSS properties (`ms-`, `me-`, `ps-`) so Urdu RTL can be added.
+
+## 9. Testing
+- Vitest + Testing Library + MSW for components/hooks/forms.
+- Storybook for every `components/ui` item in light/dark.
+- Playwright E2E per role: donor → donation → payment → receipt → allocation → project completion → completion report; viewer cannot see write actions; every role must pass MFA.

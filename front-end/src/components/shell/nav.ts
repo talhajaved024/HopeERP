@@ -1,0 +1,94 @@
+import {
+  Banknote,
+  FileText,
+  FileUp,
+  FolderKanban,
+  FolderPlus,
+  HandCoins,
+  ListChecks,
+  LayoutDashboard,
+  Megaphone,
+  Plus,
+  ReceiptText,
+  ScrollText,
+  ShieldAlert,
+  ShieldCheck,
+  Split,
+  UserCog,
+  UserPlus,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
+import type { Permission } from "@hope/shared";
+
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  /** Permission needed to see the entry; omitted = every signed-in user. */
+  permission?: Permission;
+  /** Second key of the `g <key>` go-to shortcut. */
+  shortcut: string;
+  /** Sidebar section; omitted = the main section. */
+  group?: "Admin";
+}
+
+/** Only routes that exist today. Allocations, receipts, reports… are added with their milestones. */
+export const NAV_ITEMS: readonly NavItem[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, shortcut: "h" },
+  { href: "/donors", label: "Donors", icon: Users, permission: "donors:read", shortcut: "d" },
+  { href: "/donations", label: "Donations", icon: HandCoins, permission: "donors:read", shortcut: "o" },
+  { href: "/payments", label: "Payments", icon: Banknote, permission: "donors:read", shortcut: "p" },
+  { href: "/projects", label: "Projects", icon: FolderKanban, permission: "projects:read", shortcut: "r" },
+  { href: "/allocations", label: "Allocations", icon: Split, permission: "allocations:write", shortcut: "a" },
+  { href: "/receipts", label: "Receipts", icon: ReceiptText, permission: "receipts:issue", shortcut: "c" },
+  { href: "/reports", label: "Reports", icon: FileText, permission: "reports:generate", shortcut: "t" },
+  { href: "/admin/users", label: "Users", icon: UserCog, permission: "users:manage", shortcut: "u", group: "Admin" },
+  { href: "/admin/import", label: "Import", icon: FileUp, permission: "users:manage", shortcut: "i", group: "Admin" },
+  { href: "/admin/lookups", label: "Lookups", icon: ListChecks, permission: "users:manage", shortcut: "k", group: "Admin" },
+  { href: "/admin/announcements", label: "Announcements", icon: Megaphone, permission: "announcements:manage", shortcut: "m", group: "Admin" },
+  { href: "/admin/audit", label: "Audit log", icon: ScrollText, permission: "audit:read", shortcut: "l", group: "Admin" },
+  // Super admins only: security:manage is granted to no other role.
+  { href: "/admin/anomalies", label: "Anomalies", icon: ShieldAlert, permission: "security:manage", shortcut: "n", group: "Admin" },
+  // Super admins only: roles:manage is granted to no other role.
+  { href: "/admin/roles", label: "Roles", icon: ShieldCheck, permission: "roles:manage", shortcut: "e", group: "Admin" },
+];
+
+export interface QuickAction {
+  href: string;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+  permission: Permission;
+}
+
+export const QUICK_ACTIONS: readonly QuickAction[] = [
+  {
+    href: "/donors?new=true",
+    label: "New donor",
+    description: "Add a person or organisation",
+    icon: UserPlus,
+    permission: "donors:write",
+  },
+  {
+    href: "/donations?new=true",
+    label: "New donation",
+    description: "Record a pledge or gift",
+    icon: Plus,
+    permission: "donations:write",
+  },
+  {
+    href: "/payments?new=true",
+    label: "Record payment",
+    description: "Log money received",
+    icon: Banknote,
+    permission: "payments:write",
+  },
+  {
+    href: "/projects?new=true",
+    label: "New project",
+    description: "Add a well, solar unit or shelter",
+    icon: FolderPlus,
+    permission: "projects:write",
+  },
+];

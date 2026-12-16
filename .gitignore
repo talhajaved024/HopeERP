@@ -1,0 +1,42 @@
+node_modules/
+.env
+.env.local
+.env.*.local
+secrets/
+dist/
+.next/
+out/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.log
+.DS_Store
+**/e2e/.auth/
+**/load/.sessions.json
+**/load/.summary.json
+**/load/.streams-result.json
+**/load/.api.log*
+**/load/.portal-summary.json
+**/load/.portal.log*
+
+# --- Kept out of Git (2026-12-16) ---------------------------------------------------------------
+# Real donor data: the club's paper receipt and the sample made from it.
+pdf_reciept/
+# Security assessments and their working files: they describe weaknesses, some still open.
+SECURITY_FINDINGS.*
+SECURITY_REMEDIATION_PLAN.md
+SECURITY_TEST_COVERAGE.csv
+security-audit/
+security-audit-report.md
+Cybersecurity_Assessment_Report.*
+rectification_*.pdf
+PROMPT for Cyber security tests.txt
+LOGICAL ERROR AND OPTIMIZATION PROMPT.txt
+# Generated PDFs and client documents (the Markdown sources are in hope-erp/docs).
+RELATED DOCS/
+docs/*.pdf
+hope-erp/docs/pdf/
+# Local tool state
+.claude/
+*.bak

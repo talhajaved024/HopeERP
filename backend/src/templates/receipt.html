@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Receipt {{receiptNo}}</title>
+<!--
+  Laid out like the club's paper receipt (owner's sample, 16 Dec 2026: pdf_reciept/IMAGE.jpeg).
+  One A4 page. Times New Roman on Windows; Liberation Serif (same letter widths) in the PDF worker.
+-->
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html { font-family: "Times New Roman", "Liberation Serif", Tinos, Times, serif; color: #000; font-size: 14pt; line-height: 1.2; }
+  body { margin: 0; }
+  .page { position: relative; width: 210mm; height: 297mm; padding: 15mm 8mm 0 15mm; overflow: hidden; }
+
+  .watermark { position: absolute; left: 58.5mm; top: 104.5mm; width: 99mm; height: 76mm; opacity: .19; z-index: 0; }
+  .content { position: relative; z-index: 1; }
+
+  header { position: relative; height: 26mm; }
+  header .logo { position: absolute; left: 0; top: .5mm; width: 29.4mm; height: 22.6mm; }
+  header h1 { position: absolute; left: 0; right: 7mm; top: 9mm; margin: 0; text-align: center; font-size: 16.5pt; font-weight: 700; color: #34557F; text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+
+  .meta { display: flex; margin-top: -1.2mm; }
+  .meta .no { width: 116.5mm; }
+  .meta .red { color: #C0201E; }
+  .meta .sky { color: #2FA3D3; }
+
+  .thanks { margin: 5.8mm 0 0; line-height: 1.32; word-spacing: -.6px; }
+
+  table { width: 100%; border-collapse: collapse; background: transparent; }
+  td, th { border: 1px solid #000; padding: 0 1.8mm; height: 6mm; line-height: 1; text-align: left; font-weight: 400; vertical-align: middle; }
+  /* Labels never break ("Full Name:"); long values (emails) wrap anywhere instead. */
+  .sponsor td:nth-child(odd), .project td:first-child, .payment td:first-child { white-space: nowrap; }
+  td { overflow-wrap: anywhere; }
+  th.section { text-align: center; color: #4A72B0; font-weight: 700; font-size: 15.5pt; padding: 0; line-height: 1; }
+  .sponsor { margin-top: 10mm; }
+  .sponsor col.a { width: 14.8%; } .sponsor col.b { width: 41.1%; } .sponsor col.c { width: 20.7%; } .sponsor col.d { width: 23.4%; }
+  .project { margin-top: 10mm; }
+  .payment { margin-top: 7mm; }
+  .project col.a, .payment col.a { width: 35.3%; }
+
+  .contact { margin: 6mm 0 0 12.5mm; line-height: 1.3; }
+  .contact .indent { padding-left: 12.5mm; }
+  .contact a { color: #1A1AA6; text-decoration: underline; }
+
+  .sign { position: relative; height: 38.5mm; margin-top: -8.5mm; }
+  .sign .stamp { position: absolute; right: 12mm; top: 0; width: 34mm; height: 34mm; }
+  .sign .received { position: absolute; left: 0; bottom: 0; }
+  .sign .received b { text-decoration: underline; text-underline-offset: 2px; }
+  .sign .label { position: absolute; right: 15mm; bottom: 0; }
+
+  footer { position: absolute; left: 25.5mm; right: 22mm; bottom: 8mm; display: flex; justify-content: space-between; font-size: 12.5pt; font-weight: 700; color: #44597A; }
+
+  .void { position: absolute; left: 0; right: 0; top: 118mm; text-align: center; transform: rotate(-24deg); font: 700 58pt "Times New Roman", "Liberation Serif", serif; color: rgba(192, 32, 30, .28); letter-spacing: .12em; z-index: 2; }
+  .void-note { margin: 3mm 0 0; padding: 1.5mm 3mm; border: 1.5px solid #C0201E; color: #C0201E; font-weight: 700; }
+  .void-note span { font-weight: 400; }
+
+  /*
+   * On screen (the portal's preview window, which is narrower than A4) the page shrinks to fit,
+   * in steps: the preview runs no scripts. The PDF is printed and never sees these rules.
+   */
+  @media screen {
+    body { background: #E2E8F0; padding: 8px 0; }
+    .page { margin: 0 auto; background: #FFF; box-shadow: 0 1px 4px rgba(15, 23, 42, .18); }
+  }
+  @media screen and (max-width: 811px) { .page { zoom: .84; } }
+  @media screen and (max-width: 683px) { .page { zoom: .7; } }
+  @media screen and (max-width: 572px) { .page { zoom: .58; } }
+  @media screen and (max-width: 477px) { .page { zoom: .47; } }
+  @media screen and (max-width: 389px) { .page { zoom: .4; } }
+</style>
+</head>
+<body>
+<div class="page">
+  {{#if logo}}<img class="watermark" src="{{logo}}" alt="">{{/if}}
+  {{#if voidedReason}}<div class="void">VOID</div>{{/if}}
+
+  <div class="content">
+    <header>
+      {{#if logo}}<img class="logo" src="{{logo}}" alt="HOPE Club">{{/if}}
+      <h1>Donation Receipt</h1>
+    </header>
+
+    <div class="meta">
+      <div class="no">Receipt No: <span class="red">{{receiptNo}}</span></div>
+      <div>Date: <span class="sky">{{issuedOn}}</span></div>
+    </div>
+
+    {{#if voidedReason}}<p class="void-note">This receipt has been voided and is not valid. <span>Reason: {{voidedReason}}</span></p>{{/if}}
+
+    <p class="thanks">We sincerely thank {{salutation}}<b>{{donorName}}</b> {{#if sponsored}}for sponsoring <b>{{sponsored}}</b>{{/if}}{{#if notSponsored}}for the generous donation{{/if}} under {{orgFullName}}. Your contribution will bring hope, relief, and blessings to many in need.</p>
+
+    <table class="sponsor">
+      <colgroup><col class="a"><col class="b"><col class="c"><col class="d"></colgroup>
+      <tr><th class="section" colspan="4">Sponsor Details</th></tr>
+      <tr><td>Full Name:</td><td>{{donorName}}</td><td>Contact No:</td><td>{{donorPhone}}</td></tr>
+      <tr><td>E-mail ID:</td><td>{{donorEmail}}</td><td>WhatsApp No:</td><td>{{donorPhone}}</td></tr>
+      <tr><td>Country:</td><td>{{donorCountry}}</td><td>City:</td><td>{{donorCity}}</td></tr>
+    </table>
+
+    <table class="project">
+      <colgroup><col class="a"><col></colgroup>
+      <tr><th class="section" colspan="2">Project Details</th></tr>
+      <tr><td>Project:</td><td>{{projectTitle}}</td></tr>
+      <tr><td>Project Type:</td><td>{{projectType}}</td></tr>
+      <tr><td>Project Assigned ID:</td><td>{{projectCode}}</td></tr>
+      <tr><td>Project Location (if specified):</td><td>{{projectLocation}}</td></tr>
+    </table>
+
+    <table class="payment">
+      <colgroup><col class="a"><col></colgroup>
+      <tr><th class="section" colspan="2">Payment Details</th></tr>
+      <tr><td>Donation Amount ({{currency}}):</td><td>{{amount}}</td></tr>
+      <tr><td>Mode of Payment:</td><td>{{paymentMethod}}</td></tr>
+      <tr><td>Transaction/Reference No:</td><td>{{transactionRef}}</td></tr>
+      <tr><td>Date of Payment:</td><td>{{paymentDate}}</td></tr>
+    </table>
+
+    <div class="contact">
+      <div>For queries regarding your donation, Please contact</div>
+      <div class="indent">Email: <a href="mailto:{{orgEmail}}">{{orgEmail}}</a></div>
+      <div class="indent">Phone: {{orgPhone}}</div>
+      <div>All donations are utilized solely for the designated project.</div>
+    </div>
+
+    <div class="sign">
+      <img class="stamp" src="{{stamp}}" alt="HOPE Club stamp">
+      <div class="received">Received By: <b>{{receivedBy}}</b></div>
+      <div class="label">Signature/Stamp</div>
+    </div>
+  </div>
+
+  <footer>
+    <span>{{orgAddress}}</span>
+    <span>{{orgWebsite}}</span>
+  </footer>
+</div>
+</body>
+</html>

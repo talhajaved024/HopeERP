@@ -1,0 +1,232 @@
+@import "tailwindcss";
+/* Sonner's stylesheet is served from our origin; its runtime <style> injection is
+   suppressed in components/ui/toaster.tsx so the nonce-based CSP stays clean. */
+@import "../../../node_modules/sonner/dist/styles.css" layer(components);
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Self-hosted variable fonts (@fontsource-variable) register as "<Name> Variable". */
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  /* Headings in Poppins, the typeface of hopeclub.pk; tables, forms and figures stay in the narrower Inter. */
+  --font-display: "Poppins", var(--font-sans);
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
+
+  /* HOPE Club brand, taken from hopeclub.pk (4 Dec 2026): navy #013F8A (header, buttons), royal blue
+     #045CB4 / #046BD2 (theme colours), sky #2FA8DF (accents, the blue bands), deep navy #0A2A5C
+     (heading text), pale blue #F0F5FA / #E8F4FB (section backgrounds). */
+  --color-brand-50: #EEF5FC; --color-brand-100: #DCEBF9; --color-brand-200: #B6D5F2; --color-brand-300: #82B7E8;
+  --color-brand-400: #3F8FE0; --color-brand-500: #046BD2; --color-brand-600: #045CB4; --color-brand-700: #013F8A;
+  --color-brand-800: #0A2F66; --color-brand-900: #0A2A5C; --color-brand-950: #051A3A;
+  --color-sky-300: #7CC6EC; --color-sky-400: #3BA7DB; --color-sky-500: #2FA8DF;
+  --color-violet-600: #7C3AED; --color-amber-500: #F59E0B; --color-coral-500: #F43F5E; --color-emerald-500: #10B981;
+
+  --radius-input: 8px; --radius-card: 12px; --radius-dialog: 16px;
+  --shadow-soft: 0 1px 2px rgb(10 42 92 / .05), 0 6px 20px -10px rgb(10 42 92 / .16);
+  --shadow-lift: 0 2px 4px rgb(10 42 92 / .06), 0 14px 32px -12px rgb(10 42 92 / .28);
+  --ease-spring: cubic-bezier(.22, 1.2, .36, 1);
+
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-pop-in: pop-in 200ms var(--ease-spring);
+  --animate-slide-in-end: slide-in-end 260ms cubic-bezier(.22, 1, .36, 1);
+  --animate-slide-in-start: slide-in-start 260ms cubic-bezier(.22, 1, .36, 1);
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  /* The notification bell: one short swing, repeated by the component while there is unread. */
+  --animate-bell-ring: bell-ring 1s ease-in-out;
+  --animate-badge-pulse: badge-pulse 1s ease-out;
+
+  @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes pop-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+  @keyframes slide-in-end { from { transform: translateX(100%); } to { transform: none; } }
+  @keyframes slide-in-start { from { transform: translateX(-100%); } to { transform: none; } }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes bell-ring {
+  0%, 100% { transform: rotate(0); }
+  10% { transform: rotate(16deg); }
+  20% { transform: rotate(-14deg); }
+  30% { transform: rotate(12deg); }
+  40% { transform: rotate(-10deg); }
+  50% { transform: rotate(7deg); }
+  60% { transform: rotate(-4deg); }
+  70% { transform: rotate(2deg); }
+}
+@keyframes badge-pulse {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+}
+
+/* Semantic aliases: bg-surface, text-muted, border-border, bg-primary … */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-fg: var(--text);
+  --color-muted-fg: var(--text-muted);
+  --text-color-muted: var(--text-muted);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-solid: var(--primary-solid);
+  --color-primary-solid-hover: var(--primary-solid-hover);
+  --color-primary-solid-fg: var(--primary-solid-fg);
+  --color-primary-text: var(--primary-text);
+  --color-accent: var(--accent);
+  --color-heading: var(--heading);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-solid: var(--danger-solid);
+  --color-info: var(--info);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-fg: var(--sidebar-fg);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-hover: var(--sidebar-hover);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+}
+
+:root {
+  --bg: #F3F7FB; --surface: #FFFFFF; --muted: #EAF1F8; --border: #DCE5EF;
+  --text: #14223B; --text-muted: #5A6B82; --heading: var(--color-brand-900);
+  --primary: var(--color-brand-500); --primary-fg: #FFFFFF; --accent: var(--color-sky-500);
+  --success: var(--color-emerald-500); --warning: var(--color-amber-500);
+  --danger: var(--color-coral-500); --info: var(--color-violet-600);
+  --sidebar: var(--color-brand-900);
+  --ring: color-mix(in oklab, var(--primary) 40%, transparent);
+
+  /* Derived tokens: WCAG-AA pairs for solid fills and text links, plus sidebar foregrounds.
+     Royal blue on white is 6.5:1, the muted text 5.4:1. */
+  --primary-solid: var(--color-brand-600); --primary-solid-hover: var(--color-brand-700);
+  --primary-solid-fg: #FFFFFF; --primary-text: var(--color-brand-600);
+  --danger-solid: color-mix(in oklab, var(--color-coral-500) 82%, black);
+  --sidebar-fg: #EAF2FB; --sidebar-muted: #A9BEDA;
+  --sidebar-hover: color-mix(in oklab, white 8%, transparent);
+  --sidebar-active: color-mix(in oklab, var(--color-brand-400) 30%, transparent);
+  --sidebar-border: color-mix(in oklab, white 10%, transparent);
+  --overlay: rgb(5 26 58 / .5);
+  color-scheme: light;
+}
+.dark {
+  --bg: #06142A; --surface: #0B1E3A; --muted: #10284A; --border: #1A355C;
+  --text: #E3ECF7; --text-muted: #94A9C6; --heading: #F1F6FC;
+  --primary: var(--color-sky-400); --accent: var(--color-sky-300);
+  --sidebar: #040F22;
+
+  --primary-solid: var(--color-sky-400); --primary-solid-hover: var(--color-sky-300);
+  --primary-solid-fg: var(--color-brand-950); --primary-text: var(--color-sky-300);
+  --danger-solid: var(--color-coral-500);
+  --sidebar-active: color-mix(in oklab, var(--color-sky-400) 22%, transparent);
+  --overlay: rgb(2 8 20 / .7);
+  color-scheme: dark;
+}
+@keyframes otp-shake {
+  0%, 100% { transform: translateX(0); }
+  25%, 75% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100dvh;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 30%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), summary, select {
+    cursor: pointer;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    opacity: .6;
+    cursor: pointer;
+  }
+  .dark input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+  }
+}
+
+@layer components {
+  /* Tone helpers: a single --tone drives badge / alert colours (colour + icon + label rule). */
+  .tone-success { --tone: var(--success); }
+  .tone-warning { --tone: var(--warning); }
+  .tone-info { --tone: var(--info); }
+  .tone-danger { --tone: var(--danger); }
+  .tone-primary { --tone: var(--primary); }
+  .tone-neutral { --tone: var(--text-muted); }
+
+  .tone-soft {
+    background: color-mix(in oklab, var(--tone) 13%, var(--surface));
+    color: color-mix(in oklab, var(--tone) 58%, var(--text));
+    border-color: color-mix(in oklab, var(--tone) 30%, transparent);
+  }
+  .dark .tone-soft {
+    background: color-mix(in oklab, var(--tone) 18%, var(--surface));
+    color: color-mix(in oklab, var(--tone) 55%, white);
+  }
+
+  /* The blue band of hopeclub.pk: navy into royal blue, lit with sky blue. */
+  .auth-backdrop {
+    background:
+      radial-gradient(60rem 30rem at 85% -10%, color-mix(in oklab, var(--color-sky-500) 45%, transparent), transparent 60%),
+      radial-gradient(40rem 26rem at -10% 110%, color-mix(in oklab, var(--color-brand-500) 40%, transparent), transparent 60%),
+      linear-gradient(160deg, var(--color-brand-950), var(--color-brand-700));
+  }
+
+  .brand-gradient {
+    background-image: linear-gradient(120deg, var(--color-brand-700), var(--color-brand-600) 55%, var(--color-sky-500));
+  }
+
+  /* Navy sidebar with a faint sky-blue glow at the top. */
+  .sidebar-surface {
+    background:
+      radial-gradient(22rem 14rem at 0% 0%, color-mix(in oklab, var(--color-sky-500) 16%, transparent), transparent 70%),
+      linear-gradient(180deg, var(--sidebar), color-mix(in oklab, var(--sidebar) 82%, black));
+  }
+
+  /* A card or tile that opens something: rises slightly and its border takes the brand colour. */
+  .lift {
+    transition: transform 160ms var(--ease-spring), box-shadow 160ms ease, border-color 160ms ease;
+  }
+  .lift:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lift);
+    border-color: color-mix(in oklab, var(--primary) 35%, var(--border));
+  }
+
+  .skeleton-shimmer {
+    background-image: linear-gradient(
+      90deg,
+      var(--muted) 0%,
+      color-mix(in oklab, var(--muted) 55%, var(--surface)) 50%,
+      var(--muted) 100%
+    );
+    background-size: 200% 100%;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}

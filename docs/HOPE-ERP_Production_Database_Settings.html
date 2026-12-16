@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HOPE Club ERP — Production Database Settings</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.2pt; line-height: 1.45; color: #0F172A; margin: 0; }
+  h1 { font-size: 23pt; margin: 0 0 4pt; color: #0B1B2E; }
+  h2 { font-size: 14pt; color: #0F766E; border-bottom: 1.5pt solid #99F6E4; padding-bottom: 3pt; margin: 20pt 0 8pt; break-after: avoid; }
+  h3 { font-size: 11pt; color: #0B1B2E; margin: 12pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
+  li { margin-bottom: 2.5pt; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 9pt; background: #F1F5F9; padding: 0 2pt; border-radius: 2pt; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.4pt; line-height: 1.38; background: #0B1B2E; color: #E2E8F0; padding: 8pt 10pt; border-radius: 5pt; margin: 4pt 0 8pt; white-space: pre-wrap; word-break: break-word; break-inside: avoid; }
+  pre .c { color: #94A3B8; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 8pt; font-size: 9.3pt; break-inside: avoid; }
+  th { background: #0F2A44; color: #fff; text-align: left; padding: 4pt 6pt; font-weight: 600; }
+  td { border-bottom: 0.6pt solid #E2E8F0; padding: 4pt 6pt; vertical-align: top; }
+  tr:nth-child(even) td { background: #F8FAFC; }
+  .cover { border-left: 5pt solid #14B8A6; padding: 4pt 0 4pt 12pt; margin-bottom: 10pt; }
+  .sub { color: #64748B; font-size: 10.5pt; margin: 0; }
+  .note, .warn { border-radius: 5pt; padding: 7pt 10pt; margin: 6pt 0 8pt; break-inside: avoid; }
+  .note { background: #F0FDFA; border: 0.8pt solid #5EEAD4; }
+  .warn { background: #FFF7ED; border: 0.8pt solid #F59E0B; }
+  .note b, .warn b { display: block; margin-bottom: 2pt; }
+  .check li { list-style: none; position: relative; }
+  .check li::before { content: "\2610"; position: absolute; left: -14pt; }
+  .pb { break-before: page; }
+  .small { font-size: 8.8pt; color: #64748B; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <h1>Production Database Settings</h1>
+  <p class="sub">HOPE Club ERP &nbsp;·&nbsp; PostgreSQL deployment guide &nbsp;·&nbsp; Version 1.0, 24 November 2026</p>
+</div>
+
+<p>This guide lists the database settings to put in place before HOPE Club ERP goes to production. It follows the project specification (<code>hope-erp/docs/03-database.md</code>) and the code as built. Values marked <i>baseline</i> are starting points to be adjusted to the actual server.</p>
+
+<div class="warn"><b>Before anything else</b>
+The passwords in <code>hope-erp/db/bootstrap/roles.sql</code> and <code>db/setup-local.sql</code> (<code>hope_app_dev</code>, <code>hope_migrator_dev</code>) are for local development only. Production must use new, randomly generated passwords held in a secrets manager. Never reuse the local <code>.env</code> in production.</div>
+
+<h2>1. Target at a glance</h2>
+<table>
+  <tr><th style="width:32%">Item</th><th>Production setting</th></tr>
+  <tr><td>PostgreSQL version</td><td>18 (the schema uses nothing newer than 16, so 16 and 17 also work)</td></tr>
+  <tr><td>Database</td><td>One database, e.g. <code>hope_erp</code>, encoding <code>UTF8</code>, owned by <code>hope_migrator</code></td></tr>
+  <tr><td>Schema</td><td>All application objects live in schema <code>app</code>; <code>public</code> holds only <code>schema_migrations</code></td></tr>
+  <tr><td>Extensions</td><td><code>pgcrypto</code>, <code>pg_trgm</code>, <code>citext</code> (created by migration 0001), plus <code>pg_stat_statements</code> for monitoring</td></tr>
+  <tr><td>Connection pooling</td><td>PgBouncer in transaction mode in front of PostgreSQL; API pool of at most 10 connections per instance</td></tr>
+  <tr><td>Transport</td><td>TLS only, SCRAM-SHA-256 passwords, clients verify the server certificate</td></tr>
+  <tr><td>Recovery targets</td><td>RPO at most 5 minutes, RTO under 1 hour, monthly restore test</td></tr>
+</table>
+
+<h2>2. Roles and privileges</h2>
+<p>The application never connects as a superuser or as the schema owner. Three roles are used:</p>
+<table>
+  <tr><th style="width:18%">Role</th><th style="width:22%">Used by</th><th>Privileges</th></tr>
+  <tr><td><code>hope_migrator</code></td><td>Deployment pipeline only (<code>npm run db:migrate</code>)</td><td>Owns the database and schema <code>app</code>. Can create and alter objects. Not used by the running application.</td></tr>
+  <tr><td><code>hope_app</code></td><td>API and background workers</td><td>SELECT, INSERT, UPDATE on all tables. DELETE only on <code>refresh_sessions</code>, <code>project_images</code>, <code>beneficiaries</code>, <code>password_reset_tokens</code>, <code>mfa_recovery_codes</code>. No UPDATE or DELETE on <code>audit_log</code>. <code>statement_timeout</code> 15 s.</td></tr>
+  <tr><td><code>hope_readonly</code></td><td>Reporting / BI</td><td>SELECT only; every transaction is read-only. Created without login: grant it to named reporting users.</td></tr>
+</table>
+<p>These limits are part of the design: donations, payments, allocations and receipts can never be deleted by the application, and the audit log is append-only. Do not widen them to work around an error.</p>
+
+<h2>3. Provisioning a new production database</h2>
+<p>Run steps 3.1 to 3.3 once, as a database administrator. Replace each <code>&lt;...&gt;</code> with a value from the secrets manager.</p>
+
+<h3>3.1 Create the roles (connected to the <code>postgres</code> database)</h3>
+<pre>CREATE ROLE hope_migrator LOGIN PASSWORD '&lt;strong-random-password-1&gt;';
+CREATE ROLE hope_app      LOGIN PASSWORD '&lt;strong-random-password-2&gt;';
+CREATE ROLE hope_readonly NOLOGIN;</pre>
+
+<h3>3.2 Create the database (run this statement on its own)</h3>
+<pre>CREATE DATABASE hope_erp OWNER hope_migrator ENCODING 'UTF8' TEMPLATE template0;</pre>
+
+<h3>3.3 Lock down and configure (connected to <code>hope_erp</code>)</h3>
+<pre>REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO hope_migrator, hope_app, hope_readonly;
+
+ALTER ROLE hope_app      SET search_path = app, public;
+ALTER ROLE hope_app      SET statement_timeout = '15s';
+ALTER ROLE hope_app      SET idle_in_transaction_session_timeout = '30s';
+ALTER ROLE hope_readonly SET search_path = app, public;
+ALTER ROLE hope_readonly SET default_transaction_read_only = on;
+
+REVOKE CONNECT ON DATABASE hope_erp FROM PUBLIC;
+GRANT  CONNECT ON DATABASE hope_erp TO hope_migrator, hope_app, hope_readonly;
+
+<span class="c">-- Tell the migration runner that the role bootstrap is already done.</span>
+CREATE TABLE IF NOT EXISTS public.schema_migrations (
+  filename   text PRIMARY KEY,
+  applied_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.schema_migrations OWNER TO hope_migrator;
+INSERT INTO public.schema_migrations (filename) VALUES ('bootstrap/roles.sql')
+ON CONFLICT DO NOTHING;</pre>
+
+<div class="note"><b>Why the last block matters</b>
+The migration runner applies <code>bootstrap/roles.sql</code> automatically when that row is missing, and that file contains the development passwords. Recording it as applied (as above) makes the runner skip it, so the production passwords from step 3.1 stay in force.</div>
+
+<h3>3.4 Create the tables</h3>
+<p>From the deployment pipeline, with <code>MIGRATION_DATABASE_URL</code> pointing at the database as <code>hope_migrator</code>:</p>
+<pre>npm ci
+npm run db:migrate     <span class="c"># applies hope-erp/db/migrations/*.sql in order; re-running is a no-op</span>
+npm run db:seed        <span class="c"># creates the first admin from SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD</span></pre>
+<p>Expected result: 17 tables in schema <code>app</code>, one view (<code>v_project_funding</code>), one materialized view (<code>mv_dashboard_monthly</code>) and three rows in <code>public.schema_migrations</code>.</p>
+
+<h3>3.5 Verify</h3>
+<pre><span class="c">-- 17 expected</span>
+SELECT count(*) FROM information_schema.tables
+ WHERE table_schema = 'app' AND table_type = 'BASE TABLE';
+
+<span class="c">-- Connected as hope_app, each of these must fail with "permission denied"</span>
+DELETE FROM app.payments;
+UPDATE app.audit_log SET action = 'x';</pre>
+
+<h2>4. Connection security</h2>
+<h3>4.1 postgresql.conf</h3>
+<pre>listen_addresses = '&lt;private-interface-ip&gt;'   <span class="c"># never a public address</span>
+ssl = on
+ssl_cert_file = '&lt;server.crt&gt;'
+ssl_key_file  = '&lt;server.key&gt;'
+ssl_min_protocol_version = 'TLSv1.2'
+password_encryption = 'scram-sha-256'</pre>
+
+<h3>4.2 pg_hba.conf</h3>
+<p>Allow only encrypted, password-authenticated connections from the application network. Remove any <code>host ... trust</code> or <code>md5</code> lines.</p>
+<pre><span class="c"># TYPE     DATABASE   USER            ADDRESS              METHOD</span>
+hostssl    hope_erp   hope_app        &lt;pgbouncer-ip&gt;/32    scram-sha-256
+hostssl    hope_erp   hope_migrator   &lt;deploy-host-ip&gt;/32  scram-sha-256
+hostssl    hope_erp   +hope_readonly  &lt;reporting-net&gt;/24   scram-sha-256
+local      all        postgres                             peer</pre>
+
+<h3>4.3 Network</h3>
+<ul>
+  <li>Port 5432 reachable only from PgBouncer, the deployment host and the backup host. No internet exposure.</li>
+  <li>Clients connect with <code>sslmode=verify-full</code> and the CA certificate, so they check both encryption and the server's identity.</li>
+</ul>
+
+<h2>5. Application configuration</h2>
+<table>
+  <tr><th style="width:30%">Variable</th><th>Production value</th></tr>
+  <tr><td><code>DATABASE_URL</code></td><td><code>postgres://hope_app:&lt;password&gt;@&lt;pgbouncer-host&gt;:6432/hope_erp?sslmode=verify-full</code><br>Used by the API and workers. Points at PgBouncer, not at PostgreSQL directly.</td></tr>
+  <tr><td><code>MIGRATION_DATABASE_URL</code></td><td><code>postgres://hope_migrator:&lt;password&gt;@&lt;postgres-host&gt;:5432/hope_erp?sslmode=verify-full</code><br>Present only in the deployment pipeline. Connects directly to PostgreSQL, not through PgBouncer. Never set on the application servers.</td></tr>
+  <tr><td><code>FIELD_ENCRYPTION_KEY</code></td><td>32 random bytes, base64. Encrypts authenticator (TOTP) secrets and beneficiary contact data stored in the database.</td></tr>
+  <tr><td><code>PASSWORD_PEPPER</code></td><td>32+ random characters. Mixed into every password hash stored in <code>app.users</code>.</td></tr>
+</table>
+<div class="warn"><b>Two keys are tied to the stored data</b>
+If <code>FIELD_ENCRYPTION_KEY</code> is lost, encrypted columns cannot be read and every admin and finance user must set up their authenticator again. If <code>PASSWORD_PEPPER</code> is lost or changed, no existing password works. Back both up in the secrets manager, separately from the database backups.</div>
+
+<h2>6. PgBouncer</h2>
+<p>The API is written for transaction pooling: it sets the audit actor with transaction-local <code>set_config(..., true)</code> and never uses session-level <code>SET</code>.</p>
+<pre>[databases]
+hope_erp = host=&lt;postgres-host&gt; port=5432 dbname=hope_erp
+
+[pgbouncer]
+listen_port = 6432
+pool_mode = transaction
+auth_type = scram-sha-256
+auth_file = /etc/pgbouncer/userlist.txt
+default_pool_size = 20          <span class="c"># baseline: server connections for hope_app</span>
+max_client_conn = 200           <span class="c"># baseline: API instances x 10, plus workers</span>
+server_tls_sslmode = verify-full
+server_tls_ca_file = &lt;ca.crt&gt;
+client_tls_sslmode = require
+client_tls_cert_file = &lt;pgbouncer.crt&gt;
+client_tls_key_file  = &lt;pgbouncer.key&gt;</pre>
+<p>Keep <code>default_pool_size</code> plus reserved connections below PostgreSQL's <code>max_connections</code>.</p>
+
+<h2>7. Server tuning baseline</h2>
+<p>From the specification, for a server with 4 vCPU and 16 GB RAM. Scale the memory values in proportion on a different machine.</p>
+<table>
+  <tr><th style="width:40%">Setting</th><th style="width:20%">Value</th><th>Purpose</th></tr>
+  <tr><td><code>shared_buffers</code></td><td>4GB</td><td>About 25% of RAM</td></tr>
+  <tr><td><code>effective_cache_size</code></td><td>12GB</td><td>About 75% of RAM; planner hint only</td></tr>
+  <tr><td><code>work_mem</code></td><td>32MB</td><td>Per sort/hash operation</td></tr>
+  <tr><td><code>random_page_cost</code></td><td>1.1</td><td>SSD storage</td></tr>
+  <tr><td><code>shared_preload_libraries</code></td><td>'pg_stat_statements'</td><td>Query statistics (needs a restart)</td></tr>
+  <tr><td><code>log_min_duration_statement</code></td><td>250ms</td><td>Log slow queries</td></tr>
+  <tr><td><code>idle_in_transaction_session_timeout</code></td><td>30s</td><td>Stops abandoned transactions holding locks</td></tr>
+</table>
+<p>Additional settings recommended for a system holding financial records (not in the specification):</p>
+<pre>log_connections = on
+log_disconnections = on
+log_lock_waits = on
+log_checkpoints = on
+log_line_prefix = '%m [%p] %u@%d %r '
+<span class="c"># Keep statement logging at 'none' or 'ddl': 'all' would write donor data into log files.</span>
+log_statement = 'ddl'</pre>
+
+<h2>8. Backups and recovery</h2>
+<ul>
+  <li><b>Tool:</b> pgBackRest, or the provider's managed point-in-time recovery.</li>
+  <li><b>WAL archiving:</b> continuous, shipped to a different region. This is what delivers the 5-minute RPO.</li>
+  <li><b>Schedule (baseline):</b> weekly full backup, daily differential, WAL in between.</li>
+  <li><b>Encryption:</b> backups encrypted at rest; the backup repository is not writable from the application servers.</li>
+  <li><b>Restore test:</b> every month, restore to a separate server, run the consistency check in section 9 and record the time taken. The RTO target is under 1 hour.</li>
+  <li><b>Before every migration:</b> confirm that a recent backup exists and WAL archiving is healthy.</li>
+</ul>
+
+<h2>9. Routine checks</h2>
+<h3>9.1 Financial consistency (must return 0 rows)</h3>
+<pre>SELECT d.id FROM app.donations d
+LEFT JOIN app.payments p ON p.donation_id = d.id AND NOT p.is_reversed
+GROUP BY d.id
+HAVING d.amount_paid &lt;&gt; COALESCE(sum(p.amount), 0);</pre>
+<p>Run daily. Any row means a donation's paid total disagrees with its payments and must be investigated immediately.</p>
+
+<h3>9.2 Monitoring</h3>
+<ul>
+  <li>Connections in use against <code>max_connections</code>, and PgBouncer waiting clients.</li>
+  <li>Replication and WAL-archive lag; age of the last successful backup.</li>
+  <li>Slow queries from <code>pg_stat_statements</code> and the 250 ms log.</li>
+  <li>Disk space, and autovacuum activity on <code>audit_log</code>, <code>payments</code> and <code>refresh_sessions</code>.</li>
+</ul>
+
+<h3>9.3 Housekeeping</h3>
+<ul>
+  <li><code>refresh_sessions</code>, <code>password_reset_tokens</code>: expired rows can be purged periodically (<code>hope_app</code> has DELETE on both). No purge job exists yet.</li>
+  <li><code>audit_log</code> is append-only and grows without limit. Plan storage for it; do not delete from it.</li>
+</ul>
+
+<h2>10. Schema changes after go-live</h2>
+<ol>
+  <li>Add a new numbered file in <code>hope-erp/db/migrations/</code> (for example <code>0003_add_x.sql</code>). Never edit a file that has been applied.</li>
+  <li>Start the file with <code>SET search_path = app, public;</code>.</li>
+  <li>Grant privileges on every new table or sequence explicitly. Migration 0001 granted on the tables that existed then; new objects are not covered automatically.</li>
+  <li>Index every new foreign key. For an index on an existing table use <code>CREATE INDEX CONCURRENTLY</code> and add the line <code>-- migrate:no-transaction</code> to the file, because that statement cannot run inside a transaction.</li>
+  <li>Apply to a staging copy first, then run <code>npm run db:migrate</code> in production from the pipeline.</li>
+  <li>Run <code>npm run db:introspect</code> and commit the regenerated <code>backend/src/db/schema.ts</code>.</li>
+</ol>
+
+<h2>11. Known gaps to close before go-live</h2>
+<table>
+  <tr><th style="width:34%">Gap</th><th>What is needed</th></tr>
+  <tr><td>Dashboard materialized view refresh</td><td><code>mv_dashboard_monthly</code> is meant to be refreshed every 10 minutes by a worker, but <code>hope_app</code> is not its owner and so cannot refresh it today. A migration must grant this (on PostgreSQL 17+: <code>GRANT MAINTAIN ON app.mv_dashboard_monthly TO hope_app</code>) when the dashboard milestone is built.</td></tr>
+  <tr><td>UUID v7 primary keys</td><td>Optional on PostgreSQL 18: a later migration may switch defaults from <code>gen_random_uuid()</code> to <code>uuidv7()</code>.</td></tr>
+  <tr><td>Session and token purge job</td><td>See 9.3.</td></tr>
+  <tr><td>Load-tested pool sizes</td><td>The PgBouncer and tuning numbers here are baselines; confirm them with the planned 200-user load test.</td></tr>
+</table>
+
+<h2>12. Go-live checklist</h2>
+<ul class="check">
+  <li>New random passwords set for <code>hope_migrator</code> and <code>hope_app</code>; development passwords appear nowhere.</li>
+  <li><code>bootstrap/roles.sql</code> recorded in <code>public.schema_migrations</code> before the first migration run.</li>
+  <li><code>npm run db:migrate</code> reports all migrations applied; 17 tables present in schema <code>app</code>.</li>
+  <li><code>hope_app</code> cannot delete payments or modify <code>audit_log</code> (section 3.5).</li>
+  <li><code>pg_hba.conf</code> contains only <code>hostssl ... scram-sha-256</code> lines for network access.</li>
+  <li>Port 5432 closed to the internet; application reaches the database only through PgBouncer.</li>
+  <li>Application connects with <code>sslmode=verify-full</code>.</li>
+  <li><code>MIGRATION_DATABASE_URL</code> absent from the application servers.</li>
+  <li><code>FIELD_ENCRYPTION_KEY</code> and <code>PASSWORD_PEPPER</code> stored and backed up in the secrets manager.</li>
+  <li>Backups and WAL archiving running; one full restore tested and timed.</li>
+  <li>Consistency check (9.1) scheduled daily and alerting on any row.</li>
+  <li>Monitoring and slow-query logging in place.</li>
+  <li>First admin created with <code>npm run db:seed</code>, signed in, authenticator set up, recovery codes stored safely; seed password removed from the environment afterwards.</li>
+</ul>
+
+<p class="small">Sources: hope-erp/docs/03-database.md, hope-erp/docs/02-backend.md, hope-erp/db/bootstrap/roles.sql, hope-erp/db/migrations/0001 and 0002, backend/scripts/lib/migrator.ts. PgBouncer values, logging settings and the backup schedule are recommended starting points, not specification requirements.</p>
+
+</body>
+</html>

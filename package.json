@@ -1,0 +1,49 @@
+{
+  "name": "hope-erp",
+  "private": true,
+  "version": "0.1.0",
+  "description": "HOPE Club ERP — donation & project workflow system",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*",
+    "backend",
+    "front-end"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,portal -c teal,magenta \"npm run dev -w backend\" \"npm run dev -w front-end\"",
+    "dev:api": "npm run dev -w backend",
+    "dev:portal": "npm run dev -w front-end",
+    "dev:worker": "npm run worker:dev -w backend",
+    "worker": "npm run worker -w backend",
+    "db:migrate": "npm run db:migrate -w backend",
+    "db:introspect": "npm run db:introspect -w backend",
+    "db:seed": "npm run db:seed -w backend",
+    "db:encrypt-donor-contacts": "npm run db:encrypt-donor-contacts -w backend",
+    "db:backfill-donor-mailboxes": "npm run db:backfill-donor-mailboxes -w backend",
+    "db:rehash-donor-phones": "npm run db:rehash-donor-phones -w backend",
+    "docs:pdf": "node scripts/build-docs-pdf.mjs",
+    "load:api": "pwsh -NoProfile -File scripts/load-test.ps1",
+    "load:portal": "pwsh -NoProfile -File scripts/load-test-portal.ps1",
+    "keys:generate": "npm run keys:generate -w backend",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "npm run test:e2e -w front-end",
+    "format": "prettier --write ."
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "^11.1.1"
+    },
+    "@esbuild-kit/core-utils": {
+      "esbuild": ">=0.25.0"
+    },
+    "glob@^10.0.0": "^14.0.6"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "prettier": "^3.4.0"
+  }
+}

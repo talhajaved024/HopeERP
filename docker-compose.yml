@@ -1,0 +1,30 @@
+# Local support services for HOPE Club ERP.
+# PostgreSQL is NOT here: local development uses the PostgreSQL 17 Windows service
+# (database `hope_erp`, see db/setup-local.sql).
+# Every port is published on 127.0.0.1 only (security audit L2): these services have no
+# passwords (Valkey) or show every development email, reset links included (Mailpit), so they
+# must not be reachable from the rest of the network.
+name: hope-erp
+services:
+  valkey:
+    image: valkey/valkey:8
+    ports: ["127.0.0.1:6379:6379"]
+
+  # S3-compatible object storage for receipt PDFs and project images.
+  # The specification names MinIO, but its Docker images are no longer published; Versity
+  # Gateway speaks the same S3 API over a plain folder. Dev-only credentials.
+  storage:
+    image: versity/versitygw:latest
+    command: ["--port", ":9000", "posix", "/data"]
+    environment:
+      ROOT_ACCESS_KEY: hope-dev
+      ROOT_SECRET_KEY: hope-dev-secret
+    ports: ["127.0.0.1:9000:9000"]
+    volumes: [storagedata:/data]
+
+  mailpit:
+    image: axllent/mailpit
+    ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
+
+volumes:
+  storagedata:

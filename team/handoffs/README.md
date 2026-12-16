@@ -1,0 +1,20 @@
+# Front-end handoffs (Claude → Codex)
+
+One file per piece of front-end work: `FE-NNN-<short-slug>.md`, numbered in order (`FE-001`, `FE-002`,
+…). A follow-up to a reviewed handoff adds a letter: `FE-004b`. New handoffs start from
+[`_TEMPLATE.md`](_TEMPLATE.md). The process and the statuses are in [`../README.md`](../README.md).
+
+Claude adds a row when a handoff is written and keeps the status column up to date. Codex updates the
+status of its own row to **In progress**, **Blocked** or **Done, in review**.
+
+| ID | Title | Status | Written | Done | Accepted |
+|---|---|---|---|---|---|
+| [FE-001](FE-001-donor-identity.md) | Donor identity: phone step, staff setup codes, link requests, donation journey | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
+| [FE-001b](FE-001b-browser-tests.md) | Make the browser tests pass (FE-001 review) | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
+| [FE-001c](FE-001c-last-browser-failures.md) | The last three browser-test failures | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
+| [FE-002](FE-002-staff-invitations.md) | Staff invitations by email, emailed password resets, donor home redirect | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
+| [FE-002b](FE-002b-browser-test-timing.md) | Browser tests click the Users menu before the page is ready | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
+| [FE-003](FE-003-receipt-whatsapp.md) | Send a receipt to the donor on WhatsApp | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
+| [FE-003b](FE-003b-browser-test-fixes.md) | Two browser-test lookups that match twice | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
+| [FE-004](FE-004-mfa-qr-and-code-boxes.md) | Two-step verification: QR code and one box per digit | Done, in review | 2026-12-16 | 2026-12-16 | |
+| [FE-005](FE-005-new-version-notice.md) | "A new version is available" notice after a deployment | Ready (after FE-004) | 2026-12-16 | | |

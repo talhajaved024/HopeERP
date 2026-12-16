@@ -1,0 +1,67 @@
+"use client";
+
+import { lazyOnOpen } from "@/lib/lazy-on-open";
+
+/**
+ * Every form sheet and dialog used by the list and detail screens, loaded on first open.
+ * Screens import them from here; the real components keep their own files and tests.
+ */
+export const DonorFormSheet = lazyOnOpen(
+  () => import("@/features/donors/components/donor-form-sheet").then((m) => m.DonorFormSheet),
+  (props) => props.open,
+);
+
+export const NewDonationSheet = lazyOnOpen(
+  () => import("@/features/donations/components/new-donation-sheet").then((m) => m.NewDonationSheet),
+  (props) => props.open,
+);
+
+export const RecordPaymentDialog = lazyOnOpen(
+  () => import("@/features/payments/components/record-payment-dialog").then((m) => m.RecordPaymentDialog),
+  (props) => props.open,
+);
+
+export const ReversePaymentDialog = lazyOnOpen(
+  () => import("@/features/payments/components/reverse-payment-dialog").then((m) => m.ReversePaymentDialog),
+  (props) => props.payment !== null,
+);
+
+export const ProjectFormSheet = lazyOnOpen(
+  () => import("@/features/projects/components/project-form-sheet").then((m) => m.ProjectFormSheet),
+  (props) => props.open,
+);
+
+export const IssueReceiptDialog = lazyOnOpen(
+  () => import("@/features/receipts/components/receipt-dialogs").then((m) => m.IssueReceiptDialog),
+  (props) => props.open,
+);
+
+export const ReceiptWhatsappDialog = lazyOnOpen(
+  () => import("@/features/receipts/components/receipt-whatsapp-dialog").then((m) => m.ReceiptWhatsappDialog),
+  (props) => !!props.receiptId,
+);
+
+export const VoidReceiptDialog = lazyOnOpen(
+  () => import("@/features/receipts/components/receipt-dialogs").then((m) => m.VoidReceiptDialog),
+  (props) => props.receipt !== null,
+);
+
+export const ReceiptPreviewDialog = lazyOnOpen(
+  () => import("@/features/receipts/components/receipt-dialogs").then((m) => m.ReceiptPreviewDialog),
+  (props) => props.receipt !== null,
+);
+
+export const NewUserSheet = lazyOnOpen(
+  () => import("@/features/users/components/new-user-sheet").then((m) => m.NewUserSheet),
+  (props) => props.open,
+);
+
+export const EditUserSheet = lazyOnOpen(
+  () => import("@/features/users/components/edit-user-sheet").then((m) => m.EditUserSheet),
+  (props) => props.user !== null,
+);
+
+export const ResetPasswordDialog = lazyOnOpen(
+  () => import("@/features/users/components/reset-password-dialog").then((m) => m.ResetPasswordDialog),
+  (props) => props.user !== null,
+);

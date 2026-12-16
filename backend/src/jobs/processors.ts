@@ -1,0 +1,57 @@
+import { refreshDashboard } from "../modules/dashboard/service";
+import { processImage, type ImageJob, type ImageJobResult } from "../modules/images/service";
+import { processDonationMedia, type DonationMediaJob, type DonationMediaJobResult } from "../modules/donation-media/service";
+import { sweepImpersonations } from "../modules/impersonations/service";
+import { purgeSecurityEvents } from "../modules/security/monitor";
+import { purgeNotifications } from "../modules/notifications/service";
+import { purgeAbandonedUploads } from "../lib/quarantine-sweep";
+import { analyseImport, commitImport, type ImportJob } from "../modules/imports/service";
+import { generateReceiptPdf, type ReceiptJob } from "../modules/receipts/service";
+import { generateReportPdf, type ReportJob } from "../modules/reports/service";
+import { emailProcessor } from "./email.worker";
+import { registerProcessor } from "./queue";
+
+/**
+ * Maintenance: recalculate the dashboard's monthly figures; record the end of stopped
+ * impersonations; purge old security events and notifications; delete abandoned uploads.
+ */
+export interface MaintenanceJob {
+  task: "refresh-dashboard" | "sweep-impersonations" | "security-maintenance" | "purge-notifications" | "purge-uploads";
+}
+
+export const DASHBOARD_REFRESH_MS = 10 * 60_000;
+
+/** Wires every queue to its processor. Loaded by the worker process, or lazily when jobs run in-process. */
+export function registerAllProcessors(): void {
+  registerProcessor<ReceiptJob, { receiptId: string }>("receipts", async (data, ctx) => {
+    await ctx.progress(10);
+    const result = await generateReceiptPdf(data);
+    await ctx.progress(100);
+    return result;
+  });
+  registerProcessor("email", emailProcessor);
+  registerProcessor<MaintenanceJob, unknown>("maintenance", (data) =>
+    data.task === "sweep-impersonations"
+      ? sweepImpersonations()
+      : data.task === "security-maintenance"
+        ? purgeSecurityEvents()
+        : data.task === "purge-notifications"
+          ? purgeNotifications()
+          : data.task === "purge-uploads"
+            ? purgeAbandonedUploads()
+            : refreshDashboard(),
+  );
+  registerProcessor<ImportJob, { importId: string; status: string }>("imports", (data) =>
+    data.kind === "analyse" ? analyseImport(data.importId) : commitImport(data.importId, data.actorId, data.onBehalfOf ?? null),
+  );
+  // One queue for uploads that are checked and published: project photos, and donation media.
+  registerProcessor<ImageJob | DonationMediaJob, ImageJobResult | DonationMediaJobResult>("images", (data) =>
+    "target" in data ? processDonationMedia(data) : processImage(data),
+  );
+  registerProcessor<ReportJob, { projectId: string; reportNo: string }>("reports", async (data, ctx) => {
+    await ctx.progress(10);
+    const result = await generateReportPdf(data);
+    await ctx.progress(100);
+    return result;
+  });
+}

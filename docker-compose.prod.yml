@@ -1,0 +1,150 @@
+# HOPE Club ERP — production topology (reference).
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env.production run --rm migrate
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d
+#
+# What this file does NOT provide, on purpose — they belong to the hosting platform:
+#   * PostgreSQL (managed service or dedicated host, with PITR backups — docs/runbook.md §6)
+#   * PgBouncer in transaction mode in front of it; DATABASE_URL points at PgBouncer
+#   * S3-compatible object storage with a private bucket and a CORS rule for the portal origin
+#   * TLS termination (Nginx / load balancer) in front of `portal`; nothing else is published
+#
+# TAG is required and is the commit SHA of a release whose images CI has scanned and signed; there
+# is no `latest`. Verify before deploying (or deploy the verified digests, as CI's deploy job does):
+#   cosign verify $REGISTRY/api:$TAG --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+#     --certificate-identity https://github.com/<owner>/<repo>/.github/workflows/ci.yml@refs/heads/main
+#
+# Every container runs as a non-root user with a read-only root filesystem and no capabilities.
+name: hope-erp-prod
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp"]
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (hope_app, through PgBouncer)}
+  # Valkey requires a password (security audit L3). Use a URL-safe value (letters and digits).
+  VALKEY_URL: redis://:${VALKEY_PASSWORD:?set VALKEY_PASSWORD (letters and digits)}@valkey:6379
+  CORS_ORIGINS: ${PORTAL_ORIGIN:?set PORTAL_ORIGIN, e.g. https://portal.hopeclub.org}
+  PORTAL_URL: ${PORTAL_ORIGIN}
+  COOKIE_SECRET: ${COOKIE_SECRET:?}
+  PASSWORD_PEPPER: ${PASSWORD_PEPPER:?}
+  FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:?}
+  JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?}
+  JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?}
+  S3_ENDPOINT: ${S3_ENDPOINT:?}
+  S3_BUCKET: ${S3_BUCKET:?}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+  S3_REGION: ${S3_REGION:-us-east-1}
+  # Optional server-side encryption header for files the API writes (AES256 or aws:kms). Leave
+  # empty for R2/B2, which encrypt at rest by default and may not accept the header.
+  S3_SSE: ${S3_SSE:-}
+  # Donor portal: Google sign-in. Optional, both or neither (empty = email and password only).
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  # Gmail (both) or SMTP_URL: the API refuses to start in production without one of them.
+  SMTP_URL: ${SMTP_URL:-}
+  GMAIL_USER: ${GMAIL_USER:-}
+  GMAIL_APP_PASSWORD: ${GMAIL_APP_PASSWORD:-}
+  WHATSAPP_API_KEY: ${WHATSAPP_API_KEY:-}
+  WHATSAPP_API_URL: ${WHATSAPP_API_URL:-}
+  MAIL_FROM: ${MAIL_FROM:?}
+  ORG_NAME: ${ORG_NAME:-HOPE Club}
+  ORG_ADDRESS: ${ORG_ADDRESS:-}
+  ORG_CONTACT: ${ORG_CONTACT:-}
+  ORG_FULL_NAME: ${ORG_FULL_NAME:-}
+  ORG_EMAIL: ${ORG_EMAIL:-}
+  ORG_PHONE: ${ORG_PHONE:-}
+  ORG_WEBSITE: ${ORG_WEBSITE:-}
+
+services:
+  # One-shot: applies db/migrations as the schema owner. Run it, review its output, then `up`.
+  migrate:
+    image: ${REGISTRY:-hope-erp}/migrate:${TAG:?set TAG to the commit SHA of the release (signed images only; there is no latest)}
+    profiles: [migrate]
+    environment:
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL:?set MIGRATION_DATABASE_URL (hope_migrator, direct — not through PgBouncer)}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  api:
+    <<: *hardening
+    image: ${REGISTRY:-hope-erp}/api:${TAG:?set TAG to the commit SHA of the release (signed images only; there is no latest)}
+    environment:
+      <<: *backend-env
+      PORT: "8080"
+    depends_on: [valkey]
+    deploy: { replicas: 2 }
+    healthcheck:
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 30s
+
+  worker:
+    <<: *hardening
+    image: ${REGISTRY:-hope-erp}/worker:${TAG:?set TAG to the commit SHA of the release (signed images only; there is no latest)}
+    environment: *backend-env
+    depends_on: [valkey]
+    deploy: { replicas: 2 }
+    # Chromium needs a writable home and shared memory; neither is the image's filesystem.
+    tmpfs: ["/tmp", "/home/pwuser:uid=1001,gid=1001"]
+    shm_size: 512m
+    stop_grace_period: 60s
+
+  portal:
+    <<: *hardening
+    image: ${REGISTRY:-hope-erp}/portal:${TAG:?set TAG to the commit SHA of the release (signed images only; there is no latest)}
+    environment:
+      API_INTERNAL_URL: http://api:8080/v1
+      PORTAL_ORIGIN: ${PORTAL_ORIGIN}
+      STORAGE_PUBLIC_HOST: ${STORAGE_PUBLIC_HOST:?origin of object storage as the browser sees it}
+      MAP_TILE_URL: ${MAP_TILE_URL:-}
+      # Measured: about 240 MB in normal use, at most about 610 MB when saturated (load test,
+      # docs/load-test-report.md). The heap cap and the container limit turn any future leak into
+      # a quick restart of one replica instead of a slow server.
+      NODE_OPTIONS: --max-old-space-size=512
+    depends_on: [api]
+    # Each replica renders pages on one main thread: replicas add page capacity, and one keeps
+    # serving while the other restarts.
+    deploy: { replicas: 2, resources: { limits: { memory: 768m } } }
+    tmpfs: ["/tmp", "/app/front-end/.next/cache"]
+    # Bind to loopback: the TLS proxy on this host forwards to it. One port per replica (a range),
+    # because two replicas cannot share one host port; the proxy balances across both.
+    ports: ["127.0.0.1:3000-3001:3000"]
+    healthcheck:
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # Rate limits and the job queue. Holds queued jobs, so it keeps an append-only file.
+  # Requires a password (security audit L3). The password is written to a config file on the
+  # in-memory /tmp and never passed on the command line, so it does not appear in `ps`.
+  valkey:
+    <<: *hardening
+    image: valkey/valkey:8@sha256:5032c4dd7abe08d6fd9382054608183e2bf1f7e3895ef619b8784698454325f7
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD (letters and digits)}
+    command:
+      - sh
+      - -c
+      - umask 077; printf 'requirepass %s\n' "$$VALKEY_PASSWORD" > /tmp/valkey.conf; exec valkey-server /tmp/valkey.conf --appendonly yes --maxmemory-policy noeviction
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$VALKEY_PASSWORD\" valkey-cli ping | grep -q PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    volumes: [valkeydata:/data]
+
+volumes:
+  valkeydata:

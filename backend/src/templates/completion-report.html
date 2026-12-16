@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Completion report {{reportNo}}</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  * { box-sizing: border-box; }
+  html { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: #0F172A; font-size: 11pt; line-height: 1.45; }
+  body { margin: 0; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-bottom: 14px; border-bottom: 3px solid #0F2A44; }
+  .org { display: flex; gap: 14px; align-items: center; }
+  .org img { height: 56px; width: auto; }
+  .org h1 { margin: 0; font-size: 18pt; color: #0F2A44; }
+  .org p { margin: 2px 0 0; color: #64748B; font-size: 9.5pt; white-space: pre-line; }
+  .title { text-align: right; }
+  .title h2 { margin: 0; font-size: 14pt; letter-spacing: .08em; text-transform: uppercase; color: #0F766E; }
+  .mono { font-family: Consolas, "Courier New", monospace; }
+  .title .no { font-size: 12pt; font-weight: 700; margin-top: 4px; }
+  .title .date { color: #64748B; font-size: 9.5pt; }
+  .project { margin-top: 20px; }
+  .project h2 { margin: 0; font-size: 17pt; color: #0F2A44; }
+  .project p { margin: 2px 0 0; color: #64748B; }
+  .served { margin-top: 18px; padding: 14px 18px; background: #F0FDFA; border: 1px solid #99F6E4; border-radius: 8px; display: flex; gap: 32px; }
+  .served div b { display: block; font-size: 20pt; font-weight: 800; color: #0F766E; font-variant-numeric: tabular-nums; }
+  .served div span { color: #64748B; font-size: 9.5pt; }
+  section { margin-top: 22px; }
+  h3 { margin: 0 0 8px; font-size: 9pt; letter-spacing: .1em; text-transform: uppercase; color: #64748B; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 0; vertical-align: top; }
+  th { width: 34%; font-weight: 400; color: #64748B; }
+  tr + tr th, tr + tr td { border-top: 1px solid #E2E8F0; }
+  .summary { white-space: pre-wrap; }
+  .photos { display: flex; flex-wrap: wrap; gap: 10px; }
+  figure { margin: 0; width: calc(50% - 5px); break-inside: avoid; }
+  figure img { width: 100%; height: 200px; object-fit: cover; border-radius: 6px; border: 1px solid #E2E8F0; display: block; }
+  figcaption { margin-top: 4px; color: #64748B; font-size: 9pt; }
+  .break { break-inside: avoid; }
+  footer { margin-top: 36px; color: #64748B; font-size: 9pt; border-top: 1px solid #E2E8F0; padding-top: 8px; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="org">
+      {{#if logo}}<img src="{{logo}}" alt="">{{/if}}
+      <div>
+        <h1>{{orgName}}</h1>
+        {{#if orgAddress}}<p>{{orgAddress}}</p>{{/if}}
+        {{#if orgContact}}<p>{{orgContact}}</p>{{/if}}
+      </div>
+    </div>
+    <div class="title">
+      <h2>Completion report</h2>
+      <div class="no mono">{{reportNo}}</div>
+      <div class="date">Generated {{generatedOn}}</div>
+    </div>
+  </header>
+
+  <div class="project">
+    <h2>{{title}}</h2>
+    <p><span class="mono">{{projectCode}}</span> · {{projectType}}</p>
+  </div>
+
+  <div class="served">
+    <div><b>{{familiesServed}}</b><span>families served</span></div>
+    {{#if completionDate}}<div><b>{{completionDate}}</b><span>completed</span></div>{{/if}}
+  </div>
+
+  <section>
+    <h3>Project details</h3>
+    <table>
+      {{#if deploymentArea}}<tr><th>Deployment area</th><td>{{deploymentArea}}</td></tr>{{/if}}
+      {{#if address}}<tr><th>Address</th><td>{{address}}</td></tr>{{/if}}
+      {{#if coordinates}}<tr><th>Latitude, longitude</th><td class="mono">{{coordinates}}</td></tr>{{/if}}
+      {{#if mapsUrl}}<tr><th>Google Maps</th><td>{{mapsUrl}}</td></tr>{{/if}}
+      {{#if representative}}<tr><th>Representative</th><td>{{representative}}</td></tr>{{/if}}
+      {{#if startDate}}<tr><th>Installation date</th><td>{{startDate}}</td></tr>{{/if}}
+      {{#if completionDate}}<tr><th>Completion date</th><td>{{completionDate}}</td></tr>{{/if}}
+      {{#if donors}}<tr><th>Funded by</th><td>{{donors}}</td></tr>{{/if}}
+    </table>
+  </section>
+
+  {{#if summary}}
+  <section class="break">
+    <h3>Summary</h3>
+    <div class="summary">{{summary}}</div>
+  </section>
+  {{/if}}
+
+  {{#if before}}
+  <section>
+    <h3>Before</h3>
+    <div class="photos">
+      {{#each before}}<figure><img src="{{src}}" alt="">{{#if caption}}<figcaption>{{caption}}</figcaption>{{/if}}</figure>{{/each}}
+    </div>
+  </section>
+  {{/if}}
+
+  {{#if after}}
+  <section>
+    <h3>After</h3>
+    <div class="photos">
+      {{#each after}}<figure><img src="{{src}}" alt="">{{#if caption}}<figcaption>{{caption}}</figcaption>{{/if}}</figure>{{/each}}
+    </div>
+  </section>
+  {{/if}}
+
+  <footer>{{orgName}} · {{reportNo}} · {{projectCode}}</footer>
+</body>
+</html>

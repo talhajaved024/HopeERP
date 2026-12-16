@@ -1,0 +1,25 @@
+# Keep build contexts small and secrets out of images.
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+**/*.log
+
+# Never in an image: local configuration, keys, generated test credentials.
+.env
+.env.*
+!.env.example
+**/secrets
+front-end/e2e/.auth
+backend/load/.sessions.json
+front-end/public/vendor
+
+# Not needed to build.
+*.pdf
+docs
+hope-erp/docs
+.git
+.github

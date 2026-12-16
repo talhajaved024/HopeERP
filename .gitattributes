@@ -1,0 +1,9 @@
+# Linux line endings everywhere: the server runs these scripts and builds these images.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
+*.ico binary
+*.woff2 binary

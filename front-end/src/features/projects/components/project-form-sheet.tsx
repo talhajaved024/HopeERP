@@ -1,0 +1,416 @@
+"use client";
+
+import { useForm, useWatch } from "react-hook-form";
+import {
+  COMPLETION_REASON_MAX,
+  DEFAULT_CURRENCY,
+  INITIAL_PROJECT_STATUSES,
+  checkProjectStatus,
+  projectCreateSchema,
+  projectUpdateSchema,
+  type Project,
+  type ProjectCreate,
+  type ProjectUpdate,
+} from "@hope/shared";
+import { Button } from "@/components/ui/button";
+import { CodeText } from "@/components/ui/code-text";
+import { Field } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { useLookups } from "@/components/shell/lookups-context";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toaster";
+import { applyProblemToForm, toastProblem } from "@/lib/form-errors";
+import { schemaResolver } from "@/lib/form-resolver";
+import { useCreateProject, useUpdateProject } from "@/features/projects/hooks/use-projects";
+
+interface ProjectFormValues {
+  title: string;
+  projectType: string;
+  representative: string;
+  deploymentArea: string;
+  address: string;
+  mapsUrl: string;
+  latitude: string;
+  longitude: string;
+  estimatedCost: string;
+  currency: string;
+  status: string;
+  progressPct: string;
+  startDate: string;
+  completionDate: string;
+  completionReason: string;
+}
+
+const FIELDS = [
+  "title",
+  "projectType",
+  "representative",
+  "deploymentArea",
+  "address",
+  "mapsUrl",
+  "latitude",
+  "longitude",
+  "estimatedCost",
+  "currency",
+  "status",
+  "progressPct",
+  "startDate",
+  "completionDate",
+  "completionReason",
+] as const;
+
+function toFormValues(project: Project | null): ProjectFormValues {
+  return {
+    title: project?.title ?? "",
+    projectType: project?.projectType ?? "",
+    representative: project?.representative ?? "",
+    deploymentArea: project?.deploymentArea ?? "",
+    address: project?.address ?? "",
+    mapsUrl: project?.mapsUrl ?? "",
+    latitude: project?.latitude?.toString() ?? "",
+    longitude: project?.longitude?.toString() ?? "",
+    estimatedCost: project?.estimatedCost ?? "",
+    currency: project?.currency ?? DEFAULT_CURRENCY,
+    status: project?.status ?? "planned",
+    progressPct: String(project?.progressPct ?? 0),
+    startDate: project?.startDate ?? "",
+    completionDate: project?.completionDate ?? "",
+    completionReason: "",
+  };
+}
+
+interface ProjectFormSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Present = edit that project; absent = create. */
+  project?: Project | null;
+  onSaved?: (project: Project) => void;
+}
+
+export function ProjectFormSheet({ open, onOpenChange, project, onSaved }: ProjectFormSheetProps) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent>
+        {/* Mounted only while open, so every opening starts from fresh values. */}
+        <ProjectForm
+          project={project ?? null}
+          onSaved={onSaved}
+          onClose={() => onOpenChange(false)}
+        />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function ProjectForm({
+  project,
+  onSaved,
+  onClose,
+}: {
+  project: Project | null;
+  onSaved?: (project: Project) => void;
+  onClose: () => void;
+}) {
+  const isEdit = project !== null;
+  const { statuses, projectNames, projectTypes } = useLookups();
+  // Title and Type are picked from the lists an administrator manages (Admin → Lookups). A
+  // project saved before the lists existed keeps its own wording as an extra option.
+  const withCurrent = (options: readonly { label: string }[], current: string | undefined) => {
+    const labels = options.map((o) => o.label);
+    return current && !labels.includes(current) ? [current, ...labels] : labels;
+  };
+  const titleOptions = withCurrent(projectNames, project?.title);
+  const typeOptions = withCurrent(projectTypes, project?.projectType);
+  const create = useCreateProject();
+  const update = useUpdateProject(project?.id ?? "");
+  // The API refuses a currency change once money is allocated; don't offer it.
+  const currencyLocked = isEdit && project.allocated !== "0.00";
+
+  const {
+    register,
+    handleSubmit,
+    setError,
+    control,
+    formState: { errors, isSubmitting, isDirty },
+  } = useForm<ProjectFormValues, unknown, ProjectCreate | ProjectUpdate>({
+    // "" clears a field on edit (→ null) and means "not provided" on create (→ undefined).
+    resolver: isEdit
+      ? schemaResolver<ProjectFormValues, typeof projectUpdateSchema>(projectUpdateSchema)
+      : schemaResolver<ProjectFormValues, typeof projectCreateSchema>(projectCreateSchema),
+    defaultValues: toFormValues(project),
+  });
+  const status = useWatch({ control, name: "status" });
+  const estimatedCost = useWatch({ control, name: "estimatedCost" });
+  // A new project has no donations allocated yet, so it starts as Planned (or Cancelled).
+  const statusOptions = statuses("project_status").filter(
+    (s) => isEdit || INITIAL_PROJECT_STATUSES.some((code) => code === s.code),
+  );
+  // What moving to the chosen status needs, by the rules the API enforces (shown before saving).
+  const statusCheck =
+    isEdit && status !== project.status
+      ? checkProjectStatus(status as Project["status"], {
+          estimatedCost: estimatedCost.trim() || null,
+          allocated: project.allocated,
+        })
+      : null;
+  const needsReason = statusCheck?.ok === true && statusCheck.shortfall !== null;
+
+  const onSubmit = handleSubmit(async (values) => {
+    try {
+      // The reason only belongs to a completion below the estimate; the create form has no such field.
+      if (!needsReason && "completionReason" in values) delete values.completionReason;
+      const saved = isEdit
+        ? await update.mutateAsync(values as ProjectUpdate)
+        : await create.mutateAsync(values as ProjectCreate);
+      toast.success(isEdit ? "Project updated" : "Project created", {
+        description: `${saved.title} · ${saved.projectCode}`,
+      });
+      onSaved?.(saved);
+      onClose();
+    } catch (error) {
+      if (applyProblemToForm(error, setError, FIELDS) === 0)
+        toastProblem(error, "Couldn't save the project");
+    }
+  });
+
+  return (
+    <form
+      onSubmit={(event) => void onSubmit(event)}
+      noValidate
+      className="flex min-h-0 flex-1 flex-col"
+    >
+      <SheetHeader>
+        <SheetTitle>{isEdit ? "Edit project" : "New project"}</SheetTitle>
+        <SheetDescription>
+          {isEdit ? (
+            <>
+              Editing <CodeText>{project.projectCode}</CodeText>. Changes are recorded in the audit
+              log.
+            </>
+          ) : (
+            "The project code is generated automatically when you save."
+          )}
+        </SheetDescription>
+      </SheetHeader>
+
+      <SheetBody className="flex flex-col gap-4">
+        <Field
+          label="Title"
+          required
+          error={errors.title?.message}
+          hint={titleOptions.length > 0 ? "From the Projects list in Admin → Lookups" : "No project names yet: an administrator adds them in Admin → Lookups"}
+        >
+          {(control) => (
+            <Select {...control} autoFocus {...register("title")}>
+              <option value="">Choose a project…</option>
+              {titleOptions.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Type"
+            required
+            error={errors.projectType?.message}
+            hint={typeOptions.length > 0 ? undefined : "Add project types in Admin → Lookups"}
+          >
+            {(control) => (
+              <Select {...control} {...register("projectType")}>
+                <option value="">Choose a type…</option>
+                {typeOptions.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Deployment area" optional error={errors.deploymentArea?.message}>
+            {(control) => <Input {...control} autoComplete="off" {...register("deploymentArea")} />}
+          </Field>
+        </div>
+        <Field label="Representative" optional error={errors.representative?.message}>
+          {(control) => <Input {...control} autoComplete="off" {...register("representative")} />}
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
+          <Field
+            label="Estimated cost"
+            optional={status !== "funded" && status !== "completed"}
+            error={
+              errors.estimatedCost?.message ??
+              (statusCheck?.ok === false && statusCheck.field === "estimatedCost"
+                ? statusCheck.message
+                : undefined)
+            }
+          >
+            {(control) => (
+              <Input
+                {...control}
+                inputMode="decimal"
+                autoComplete="off"
+                className="tabular"
+                placeholder="250000"
+                {...register("estimatedCost")}
+              />
+            )}
+          </Field>
+          <Field
+            label="Currency"
+            error={errors.currency?.message}
+            hint={currencyLocked ? "Fixed once donations are allocated" : undefined}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                autoComplete="off"
+                maxLength={3}
+                readOnly={currencyLocked}
+                className="uppercase"
+                {...register("currency")}
+              />
+            )}
+          </Field>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
+          <Field
+            label="Status"
+            error={
+              errors.status?.message ??
+              (statusCheck?.ok === false && statusCheck.field === "status"
+                ? statusCheck.message
+                : undefined)
+            }
+            hint={isEdit ? undefined : "Moves on once donations are allocated to it"}
+          >
+            {(control) => (
+              <Select {...control} {...register("status")}>
+                {statusOptions.map(({ code: value, label }) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Progress %" error={errors.progressPct?.message}>
+            {(control) => (
+              <Input
+                {...control}
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={100}
+                step={1}
+                className="tabular"
+                {...register("progressPct")}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Start date" optional error={errors.startDate?.message}>
+            {(control) => <Input {...control} type="date" {...register("startDate")} />}
+          </Field>
+          <Field
+            label="Completion date"
+            optional={status !== "completed"}
+            error={errors.completionDate?.message}
+            hint={status === "completed" ? "Left empty, today's date is used" : undefined}
+          >
+            {(control) => <Input {...control} type="date" {...register("completionDate")} />}
+          </Field>
+        </div>
+
+        {needsReason ? (
+          <Field
+            label="Why is it being completed below its estimated cost?"
+            required
+            error={errors.completionReason?.message}
+            hint="The donations allocated to this project are less than its estimated cost. The reason is kept on the project and in the audit log."
+          >
+            {(control) => (
+              <Textarea
+                {...control}
+                rows={3}
+                maxLength={COMPLETION_REASON_MAX}
+                {...register("completionReason")}
+              />
+            )}
+          </Field>
+        ) : null}
+
+        <Field label="Address" optional error={errors.address?.message}>
+          {(control) => <Textarea {...control} rows={2} {...register("address")} />}
+        </Field>
+        <Field
+          label="Google Maps link"
+          optional
+          error={errors.mapsUrl?.message}
+          hint="Must start with https://"
+        >
+          {(control) => (
+            <Input
+              {...control}
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              spellCheck={false}
+              {...register("mapsUrl")}
+            />
+          )}
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Latitude" optional error={errors.latitude?.message}>
+            {(control) => (
+              <Input
+                {...control}
+                inputMode="decimal"
+                autoComplete="off"
+                className="tabular"
+                placeholder="24.746100"
+                {...register("latitude")}
+              />
+            )}
+          </Field>
+          <Field label="Longitude" optional error={errors.longitude?.message}>
+            {(control) => (
+              <Input
+                {...control}
+                inputMode="decimal"
+                autoComplete="off"
+                className="tabular"
+                placeholder="69.800000"
+                {...register("longitude")}
+              />
+            )}
+          </Field>
+        </div>
+      </SheetBody>
+
+      <SheetFooter>
+        <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
+          Cancel
+        </Button>
+        <Button type="submit" loading={isSubmitting} disabled={isEdit && !isDirty}>
+          {isEdit ? "Save changes" : "Create project"}
+        </Button>
+      </SheetFooter>
+    </form>
+  );
+}
