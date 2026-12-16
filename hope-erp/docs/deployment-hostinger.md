@@ -8,6 +8,12 @@ The VPS (Hostinger, Ubuntu 24.04, `72.62.248.232`) also runs Whatix (`127.0.0.1:
 (`127.0.0.1:8082`) and Frappe, all behind the same host Nginx. HOPE Club ERP has its own folder, Compose project,
 Docker networks and loopback ports, so installing or updating it never touches the other apps.
 
+**Installed 16 Dec 2026** by the owner, guided by Claude, following this guide. First revision `36f87b6`; the
+timer then deployed `0de5862` by itself. Every problem met that day is written into the steps below and into
+[Troubleshooting](#troubleshooting), so a new installation can follow this guide from top to bottom.
+To rebuild on a new server **with the existing data**, read [Rebuild on a new server](#rebuild-on-a-new-server-from-backups)
+first.
+
 | Setting | HOPE Club ERP |
 |---|---|
 | Repository | `https://github.com/talhajaved024/HopeERP` (private recommended: [appendix A](#appendix-a-private-repository-read-only-deploy-key)) |
@@ -58,11 +64,14 @@ as root), **Browser**. Do one step at a time and compare with **Expected** befor
 
 ### Step 0. DNS (hPanel)
 
-Domains → `brandmatrix.net` → DNS records. Add two records, TTL 300:
+Domains → `brandmatrix.net` → DNS / Nameservers → **DNS records**. Add two records, TTL 300:
 - `A hope 72.62.248.232`
 - `A files.hope 72.62.248.232`
 
-Remove any other `A`, `AAAA` or `CNAME` record with those names.
+Type only `hope` and `files.hope` in the Name field; hPanel adds `.brandmatrix.net`. Add them in the DNS records
+list, not under Websites → Subdomains (that points the name at shared hosting, not the VPS). Remove any other `A`,
+`AAAA` or `CNAME` record with those names. On 16 Dec 2026 `hope` already existed; only `files.hope` was added, and
+it took a few minutes to appear.
 
 **Expected** (any machine): `nslookup hope.brandmatrix.net 8.8.8.8` and `nslookup files.hope.brandmatrix.net 8.8.8.8`
 each return only `72.62.248.232`.
@@ -98,6 +107,9 @@ nproc; free -h; df -h /
   stop and tell Claude: the database settings in `compose.yaml` will be lowered first.
 - At least 30 GB free on `/` (images, files, backups).
 
+On 16 Dec 2026: Compose v5.8.0, 8 vCPU, 31 GB memory (20 GB available), 332 GB free disk, **no swap**. Swap is
+optional; adding it affects every app on the server.
+
 ### Step 4. Folders, code and settings (VPS)
 
 ```bash
@@ -115,20 +127,31 @@ ls -l /opt/hope-erp/.env
 
 The code is cloned readable (`umask 022`), because PostgreSQL's container user must read its first-start script. Only `.env`, `database/` and `backups/` are root-only. (First installation, 16 Dec 2026: a clone under `umask 077` made PostgreSQL restart with "Permission denied" on `/docker-entrypoint-initdb.d/`; `update.sh` now resets the code's permissions on every run.)
 
-The script generates every password and key. **Save a copy of the whole file in a password manager** (view it on
-the server only: `cat /opt/hope-erp/.env`). Without it, the encrypted donor contacts and the backups cannot be read.
+The script generates every password and key, on the server; nobody else ever sees them.
+
+**Save a copy of the whole file in a password manager.**
+- On the server: `cat /opt/hope-erp/.env`.
+- Copy all the lines into a secure note, for example "Hope ERP server settings", then `clear`.
+- Never paste it into chat, email or an ordinary document.
+- Why: it holds the key that decrypts donors' phone numbers and emails, and the database passwords. Rebuilding from
+  a backup needs this exact file. Without it, the donor contacts in every backup are lost for good.
 
 **Gmail, WhatsApp and Google sign-in.** Open the file with `nano /opt/hope-erp/.env`. At the end, after each `=`,
 type the value from your PC's `.env`:
 - `GMAIL_USER`, `GMAIL_APP_PASSWORD`;
 - `WHATSAPP_API_KEY` (your PC's `whatsapp_api_key`);
-- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, if donors should sign in with Google. In Google Cloud Console, also add
-  `https://hope.brandmatrix.net/bff/donor-portal/auth/google/callback` as an authorised redirect URI.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, if donors should sign in with Google.
+
+**Google Cloud Console** (needed for "Continue with Google"; otherwise Google answers `redirect_uri_mismatch`):
+1. console.cloud.google.com → the project used for Hope ERP → ☰ → APIs & Services → Credentials.
+2. Under OAuth 2.0 Client IDs, open the client whose ID matches `GOOGLE_CLIENT_ID`.
+3. Authorised redirect URIs → **+ Add URI** → `https://hope.brandmatrix.net/bff/donor-portal/auth/google/callback`
+   → Save. Keep the `localhost` entry for development. It can take a few minutes to apply.
 
 Save with **Ctrl+O**, **Enter**, **Ctrl+X**. Check without showing any value:
 
 ```bash
-for k in DOMAIN FILES_DOMAIN GMAIL_USER GMAIL_APP_PASSWORD WHATSAPP_API_KEY GOOGLE_CLIENT_ID; do grep -q "^$k=." /opt/hope-erp/.env && echo "$k: set" || echo "$k: EMPTY"; done
+for k in DOMAIN FILES_DOMAIN GMAIL_USER GMAIL_APP_PASSWORD WHATSAPP_API_KEY GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET; do grep -q "^$k=." /opt/hope-erp/.env && echo "$k: set" || echo "$k: EMPTY"; done
 ```
 
 ### Step 5. Nginx sites and HTTPS certificates (VPS)
@@ -167,27 +190,81 @@ The first run takes 5–10 minutes. It builds the images, then:
 4. the file bucket is prepared;
 5. both lanes and the worker start.
 
-**Expected:** `Lane a live on <sha>`, `Lane b live on <sha>`, then `Healthy HOPE Club ERP revision <sha>`.
+**Expected** near the end:
+
+```
+Done: 51 applied, 1 already applied.          (more as migrations are added)
+File bucket ready; uploads allowed from https://hope.brandmatrix.net.
+Lane a live on <sha>
+Lane b live on <sha>
+Healthy HOPE Club ERP revision <sha>
+```
+
+From the PC, `https://hope.brandmatrix.net/bff/version` now returns `{"version":"<sha>"}`.
+
+**If it stops with an error, don't simply run it again.** The script records the failed attempt and waits for a fix.
+Read the logs and see [Troubleshooting](#troubleshooting). Once fixed, resume with `hope-erp-update --retry`.
 
 ### Step 7. The super admin (VPS)
 
-The only account the deployment creates. Everyone else is invited from Users. Paste each line unchanged and answer
-at its prompt. The password doesn't appear while you type. Use a new one from a password manager, at least 12
-characters, and never paste it into chat.
+The only account the deployment creates. Everyone else is invited from Users.
+
+**The password:**
+- Make a **new** one in a password manager and save it there first.
+- At least 12 characters. 16 or more random characters, or four or five unrelated words, is best.
+- **It must never have been used anywhere.** The server checks every new password against the "Have I Been Pwned"
+  list of leaked passwords, and refuses a match.
+- Never paste it into chat.
+
+**Paste each line on its own, unchanged, and answer at its prompt before pasting the next.**
+- Type your email only after `Super admin email:` appears. Don't edit `admin_email` in the command: it is the name
+  of the variable that holds what you type. Replacing it gives "not a valid identifier".
+- Pasting several `read` lines at once makes the second line be read as the answer to the first.
+- Passwords don't appear while you type.
 
 ```bash
 read -rp 'Super admin email: ' admin_email
-read -rsp 'Super admin password: ' admin_password; echo
-echo "email: $admin_email  password length: ${#admin_password}"
 ```
+```bash
+read -rsp 'Super admin password: ' admin_password; echo
+```
+```bash
+read -rsp 'Repeat password: ' admin_password2; echo
+```
+```bash
+[ "$admin_password" = "$admin_password2" ] && echo "OK: $admin_email, password length ${#admin_password}" || echo "PASSWORDS DIFFER: run the two password lines again"
+```
+
+Go on only after `OK` with the right email and a length of 12 or more:
 
 ```bash
 cd /opt/hope-erp
+v=$(curl -s http://127.0.0.1:8083/bff/version | grep -o '[0-9a-f]\{12\}'); echo "app version: $v"
 hope=(docker compose --env-file /opt/hope-erp/.env -p hope-erp -f /opt/hope-erp/repo/deploy/hostinger/compose.yaml)
-printf '%s' "$admin_password" | HOPE_ROOT=/opt/hope-erp "${hope[@]}" run --rm -T --no-deps api-a dist/create-super-admin.js "$admin_email"; unset admin_password
+printf '%s' "$admin_password" | HOPE_ROOT=/opt/hope-erp APP_VERSION=$v "${hope[@]}" run --rm -T --no-deps api-a dist/create-super-admin.js "$admin_email"; echo "exit code: $?"
+unset admin_password admin_password2
 ```
 
-**Expected:** `Super admin created: <email>`. Running it again answers "A super admin already exists".
+`APP_VERSION` must name the images that are live now; the line above reads it from the running portal.
+
+**Expected:**
+
+```
+app version: <12 characters>
+Super admin created: <email>. Sign in at the portal to set up two-step verification.
+exit code: 0
+```
+
+**Read the output before going on.** `exit code: 1` means nothing was created; the line above it says why.
+- "This password has appeared in a data breach": choose another, then repeat the two password lines, the check and
+  the block.
+- "A super admin already exists": one was already created; sign in as them.
+
+To confirm the account exists (shows no password):
+
+```bash
+docker exec hope-erp-postgres-1 psql -U postgres -d hope_erp -c "SELECT email, role, is_active, failed_logins, locked_until FROM app.users;"
+```
 
 ### Step 8. Automatic updates and nightly backups (VPS)
 
@@ -196,20 +273,46 @@ install -m 0644 /opt/hope-erp/repo/deploy/hostinger/hope-erp-{update,backup}.{se
 systemctl daemon-reload
 systemctl enable --now hope-erp-update.timer hope-erp-backup.timer
 hope-erp-backup
-systemctl list-timers 'hope-erp-*'
+systemctl list-timers 'hope-erp-*' --no-pager
 ```
 
-**Expected:** `Backup nightly-<date>.dump (…)`, and both timers listed with a next run time.
+**Expected:**
+- `Backup nightly-<date>.dump (…); files folder: …` (176 KB on the first, empty day).
+- Two timers: `hope-erp-backup` with its next 02:30, and `hope-erp-update`. The update timer's NEXT column is blank
+  while its first run is still going; it fires 2 minutes after each run ends.
+- Without `--no-pager`, a wide list opens in the `less` viewer (`~` lines down the screen). Press `q` to leave it.
+
+The first timer run starts at once. If `production` has moved on since step 6, it deploys the new revision by
+itself. That's a free test of the update path: `journalctl -fu hope-erp-update` shows `Lane a live…`,
+`Lane b live…`, `Healthy…`. Press Ctrl+C to stop watching.
 
 ### Step 9. Acceptance (Browser)
 
-1. Open `https://hope.brandmatrix.net`, sign in as the super admin and **scan the QR code** with an authenticator app.
-   Enter the 6 digits, then **save the recovery codes** offline.
+1. Wait until `journalctl -u hope-erp-update --no-pager | tail -3` ends with `Healthy…`. Then open
+   `https://hope.brandmatrix.net` and use the **staff** sign-in, not the donor side.
+   - Sign in as the super admin and **scan the QR code** with Google or Microsoft Authenticator.
+   - Enter the 6 digits, then **save the recovery codes** offline. They're shown only once.
+   - "The email or password is incorrect" can also mean the account doesn't exist, or is locked after 5 failures.
+     Don't keep trying: run the users query from step 7.
 2. Users → Invite: invite one colleague. The invitation email arrives from Gmail within a minute.
 3. Add a donor and a donation, issue a receipt, and download its PDF. Check that `/opt/hope-erp/files/hope-erp/`
    now holds files.
 4. "Send on WhatsApp" to a number you own.
 5. Check that `https://whatix.brandmatrix.net` and `https://pm.brandmatrix.net` still work.
+
+## Troubleshooting
+
+Problems met during the first installation (16 Dec 2026), and how to find others.
+
+| Symptom | Cause and fix |
+|---|---|
+| Step 6: `container hope-erp-postgres-1 is unhealthy` within seconds | Run `docker ps -a --filter name=hope-erp-postgres` and `docker logs --tail 40 hope-erp-postgres-1`. **"Restarting"** plus `ls: cannot open directory '/docker-entrypoint-initdb.d/': Permission denied` means the code was cloned root-only (`umask 077`). Fix, only while the database is still empty: `docker rm -f hope-erp-postgres-1`, `rm -rf /opt/hope-erp/database/*`, `chmod -R u=rwX,go=rX /opt/hope-erp/repo`, `hope-erp-update --retry`. Step 4 now clones under `umask 022`, and `update.sh` resets these permissions on every run. |
+| A rerun of `hope-erp-update --retry` fails the same way in 2 seconds | The broken container from the first attempt is still there ("Created 3 hours ago"). Remove it as above before retrying. |
+| Step 7: `read: '…@…': not a valid identifier` | The email was typed into the command in place of `admin_email`. Paste the line unchanged and type the email at the prompt. |
+| Step 7: `This password has appeared in a data breach` | The password is on the leaked-passwords list. Choose a new one. Change it anywhere else it is used, too. |
+| Sign-in: "The email or password is incorrect" | Run the users query (step 7). `(0 rows)`: the super admin was never created, so redo step 7 and read its output. `failed_logins` 1 or more: wrong password. At 5 failures the account locks for up to 15 minutes, with the same message. |
+| The site answers 502 after a deployment | `cat /opt/hope-erp/.update-status`, then `journalctl -u hope-erp-update --since today --no-pager \| tail -60`. |
+| Any container | `"${hope[@]}" ps` (see Operations), then `docker logs --tail 60 <container>`. |
 
 ## Operations
 
@@ -223,6 +326,9 @@ export HOPE_ROOT=/opt/hope-erp
 |---|---|
 | State of the last deployment | `cat .update-status` and `journalctl -u hope-erp-update --since today` |
 | Containers and health | `"${hope[@]}" ps` |
+| Live version | `curl -s http://127.0.0.1:8083/bff/version` |
+| Staff accounts (no passwords shown) | `docker exec hope-erp-postgres-1 psql -U postgres -d hope_erp -c "SELECT email, role, is_active, failed_logins, locked_until FROM app.users;"` |
+| Timers | `systemctl list-timers 'hope-erp-*' --no-pager` |
 | Logs | `"${hope[@]}" logs --tail 80 api-a portal-a worker` |
 | Deploy now | `systemctl start hope-erp-update.service` |
 | Retry a failed revision | `hope-erp-update --retry` |
@@ -235,10 +341,37 @@ export HOPE_ROOT=/opt/hope-erp
 `pg_restore --clean --if-exists -d hope_erp /backups/<file>.dump` inside the postgres container, and run
 `hope-erp-update --retry`.
 
-**Open items:**
+## Rebuild on a new server from backups
+
+For a server that is lost or replaced, keeping the existing data. **This path has not been rehearsed yet. Do it with
+Claude, and rehearse it once on a spare server before it is needed.**
+
+You need:
+1. the copy of `/opt/hope-erp/.env` from the password manager (step 4). **Not a new one:** `new-env.sh` would make new
+   keys that can't decrypt the old donor contacts;
+2. the newest `backups/nightly-<date>.dump` (or a `pre-…` snapshot);
+3. a copy of `files/`.
+
+Today all three exist only on the VPS disk; see the open items.
+
+Outline:
+1. Steps 0–3 as written. Point DNS at the new server's address.
+2. Step 4, except `new-env.sh`: put the saved file back as `/opt/hope-erp/.env` (`chmod 600`), copy `files/` to
+   `/opt/hope-erp/files/`, and the dump to `/opt/hope-erp/backups/`.
+3. Steps 5 and 6. Step 6 creates an empty database with the same passwords and migrates it.
+4. Stop both lanes and the worker. Restore into the database:
+   `docker exec hope-erp-postgres-1 pg_restore -U postgres --clean --if-exists -d hope_erp /backups/<file>.dump`.
+   Then run `hope-erp-update --retry`.
+5. **Skip step 7.** The super admin and every account come back with the data. Then step 8, and step 9 using the
+   existing accounts.
+
+## Open items
+
 - **Off-server copies.** Backups share the VPS disk, so losing the disk loses everything. Next step: a nightly copy of
   `files/` and `backups/` to Cloudflare R2 or another machine.
 - **GitHub branch rules** for `main` and `production`: block force-push and deletion.
+- **The repository is public.** Private is recommended: see appendix A.
+- **A rehearsed restore.** Run [Rebuild on a new server](#rebuild-on-a-new-server-from-backups) once on a spare server.
 
 ## Appendix A. Private repository: read-only deploy key
 

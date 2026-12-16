@@ -2238,3 +2238,39 @@ Poppins for headings only, Inter for the body, tables and forms. Inter is narrow
   - `files.hope.brandmatrix.net` answers 403 without a signed link.
 - **Fix in the repository:** `update.sh` resets the code's permissions (`chmod -R u=rwX,go=rX repo`) after every checkout. The guide clones under `umask 022`. Only `.env`, `database/` and `backups/` stay root-only.
 - **Next:** step 7 (super admin), step 8 (timers and first nightly backup), step 9 (acceptance).
+
+## 2026-12-16 — VPS: super admin created, timers on, first automatic update
+
+- **Step 7:** the owner created the first super admin on the server (email and a hidden password, via `dist/create-super-admin.js`).
+- **Step 8:**
+  - `hope-erp-update.timer` (2 minutes after the last run) and `hope-erp-backup.timer` (02:30) are enabled;
+  - first backup `nightly-20261216.dump` (176 KB; files folder 16 KB).
+- **First automatic update:** the timer's first run deployed `production` `0de5862` (the permission fix) by itself. `https://hope.brandmatrix.net/bff/version` now returns `0de5862f2441`.
+- `systemctl list-timers` opens a pager on a narrow terminal. The guide's commands are fine; press `q` to leave it, or add `--no-pager`.
+- **Next:** step 9, the owner's first sign-in (QR code and recovery codes) and the acceptance checks.
+
+## 2026-12-16 — Deployment guide brought up to date with the first installation
+
+**By Claude Code.** `hope-erp/docs/deployment-hostinger.md` now covers a from-scratch installation end to end, with everything learnt on 16 Dec:
+- An installation record: revisions `36f87b6` then `0de5862`, and the server's measured size.
+- **Step 0:** where DNS records go in hPanel, and the Name field takes only `files.hope`.
+- **Step 4:**
+  - why and how to keep `.env` in a password manager;
+  - Google Cloud Console redirect URI, click by click;
+  - the check covers `GOOGLE_CLIENT_SECRET`.
+- **Step 6:** the expected output, and "don't re-run blindly, fix then `--retry`".
+- **Step 7, rewritten:**
+  - one line at a time, with a repeat-password check;
+  - `APP_VERSION` read from the live portal;
+  - `exit code` printed;
+  - the leaked-password check explained;
+  - a users query to confirm the account.
+
+  On the day the first attempt failed silently: the password was on the breach list, and the account didn't exist. Sign-in then said "email or password is incorrect".
+- **Step 8:** `--no-pager`, and how the first timer run deploys by itself.
+- **Step 9:** wait for `Healthy`, and use the staff side.
+- **New sections:**
+  - **Troubleshooting:** PostgreSQL "Permission denied", the leftover broken container, `read` "not a valid identifier", the breached password, and the sign-in message;
+  - **Rebuild on a new server from backups:** the saved `.env`, a dump and `files/`, then `pg_restore`, skipping step 7. Not rehearsed yet; marked so.
+- **Operations:** the live version, the staff-accounts query and the timers.
+- **Open items:** the public repository and a rehearsed restore added.
