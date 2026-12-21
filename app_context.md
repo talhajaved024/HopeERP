@@ -2775,3 +2775,9 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - Checked by reading all the code and with a full run of our own, during which no file changed: front-end unit tests 459, browser tests 46 of 46, typecheck and lint clean. The API has not changed since its own full run (558 tests).
 - Staff now see the questions and messages described in the two API entries above.
 - Not checked: a real screen reader.
+
+## 2026-12-21 — GitHub's check failed on the project serial tests: each test file now has its own database
+
+- **What happened:** after the push, 8 serial tests failed on GitHub, so nothing was deployed. The app was not at fault. All backend test files shared one database, and `images-reports.test.ts` stores a project with serial number 700178. On GitHub it ran before `project-serials.test.ts`, which expects no serial to be in use yet. On our computer the files run in another, remembered order, so it never showed.
+- **Fix:** `backend/test/setup.ts` gives every test file its own copy of the migrated database and deletes it afterwards. The order of the files no longer matters. No app code changed.
+- **Checked:** the same 8 failures reproduced by changing the order of the two files. With the fix, that order passes, and so do all 558 backend tests in a shuffled order.
