@@ -17,6 +17,7 @@ import { db } from "../../db/client";
 import { audit, withAuditTx, type Actor } from "../../db/tx";
 import { toIso } from "../../lib/dates";
 import { decodeCursor, toPage } from "../../lib/pagination";
+import { createdBefore, createOnce, type CreateRequest } from "../../lib/once";
 import { notFound, unprocessable, validationFailed } from "../../lib/problem";
 import { getCatalog } from "../lookups/catalog";
 import { notify } from "../notifications/events";
@@ -106,11 +107,17 @@ async function typeForTitle(title: string, type: string | null): Promise<{ label
   return { label: match.label, series: match.serialSeries };
 }
 
-/** The code (a serial such as `FH00178-026`, or `HP-YYYY-NNNN`) is given inside the same transaction. */
+/** The code (a serial such as `FH00178-026`, or `HP-YYYY-NNNN`) is given inside the same transaction.
+ * One project per opened form (`idempotencyKey`), so a form sent twice uses one serial number. */
 export async function createProject(
   input: ProjectCreate,
   actor: Actor & { id: string },
-): Promise<Project> {
+  idempotencyKey?: string,
+): Promise<{ project: Project; replayed: boolean }> {
+  const request: CreateRequest = { key: idempotencyKey, kind: "project", userId: actor.id, body: input };
+  // Before the checks: the form may be sent again after the type or vendor was switched off.
+  const earlier = await createdBefore(db, request);
+  if (earlier) return { project: await getProject(earlier), replayed: true };
   // Nothing can be allocated to a project that does not exist yet, so it cannot start out
   // funded, in progress or completed (see checkProjectStatus).
   if (!INITIAL_PROJECT_STATUSES.includes(input.status)) {
@@ -120,18 +127,21 @@ export async function createProject(
   }
   const type = await typeForTitle(input.title, input.projectType ?? null);
   return withAuditTx(actor, async (tx) => {
-    if (input.vendorId) await assertVendorOffered(tx, input.vendorId);
-    const serial = type.series ? { series: type.series, ...(await takeSerial(tx, type.series)) } : null;
-    const id = await repo.insert(tx, { ...input, projectType: type.label ?? undefined }, actor.id, serial);
+    const { id, replayed } = await createOnce(tx, request, async () => {
+      if (input.vendorId) await assertVendorOffered(tx, input.vendorId);
+      const serial = type.series ? { series: type.series, ...(await takeSerial(tx, type.series)) } : null;
+      return repo.insert(tx, { ...input, projectType: type.label ?? undefined }, actor.id, serial);
+    });
     const created = await repo.findById(tx, id);
     if (!created) throw new Error("Created project could not be read back");
+    if (replayed) return { project: toProject(created), replayed };
     await notify(tx, {
       kind: "project_created",
       actorId: actor.id,
       entity: { type: "project", id },
       summary: { subject: created.title, code: created.projectCode },
     });
-    return toProject(created);
+    return { project: toProject(created), replayed };
   });
 }
 

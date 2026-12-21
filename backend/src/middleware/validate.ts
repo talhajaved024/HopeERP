@@ -1,6 +1,15 @@
 import type { Request, RequestHandler } from "express";
-import type { ZodType } from "zod";
+import { IDEMPOTENCY_HEADER } from "@hope/shared";
+import { z, type ZodType } from "zod";
 import { validationFailed } from "../lib/problem";
+
+/**
+ * One key per opened form. Optional: portals released before 21 Dec 2026 send none with a new
+ * project or vendor.
+ */
+export const optionalIdempotencyHeader = z.object({
+  [IDEMPOTENCY_HEADER]: z.uuid("Idempotency-Key header must be a UUID").optional(),
+});
 
 /** Marker read by the router test: every /v1 route must declare `validate({...})`. */
 export const VALIDATED = Symbol("hope.validated");

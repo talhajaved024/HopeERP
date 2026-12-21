@@ -11,9 +11,9 @@ import type { Permission } from "@hope/shared";
 import { db, type Executor } from "../../db/client";
 import { audit, withAuditTx, type Actor } from "../../db/tx";
 import { decodeCursor, toPage } from "../../lib/pagination";
-import { addDays } from "../../lib/dates";
+import { addDays, longDate } from "../../lib/dates";
 import { money } from "../../lib/money";
-import { conflict, HttpProblem, isUniqueViolation, notFound, validationFailed } from "../../lib/problem";
+import { conflict, HttpProblem, isUniqueViolation, notFound, possibleDuplicate, validationFailed } from "../../lib/problem";
 import { getCatalog } from "../lookups/catalog";
 import * as receiptsRepo from "../receipts/repository";
 import * as donationsRepo from "../donations/repository";
@@ -120,12 +120,20 @@ export async function recordPayment(
 ): Promise<RecordPaymentResult> {
   try {
     return await withAuditTx(actor, async (tx) => {
-      if (!(await donationsRepo.lockById(tx, donationId))) throw notFound("Donation");
+      const donation = await donationsRepo.lockById(tx, donationId);
+      if (!donation) throw notFound("Donation");
       // Looked up under the donation's lock: a concurrent retry waits above, then finds the first.
       const earlier = await repo.findByIdempotencyKey(tx, idempotencyKey);
       if (earlier) return replay(tx, earlier, donationId, input, actor.id);
 
       await assertPayable(input);
+      // Equal installments on one day can be real, so this asks and never blocks. With a Transaction
+      // ID there is nothing to ask: the same ID is refused by the database.
+      if (input.warnIfDuplicate && !input.transactionRef && (await repo.sameDetails(tx, donationId, input)) > 0) {
+        throw possibleDuplicate(
+          `This donation already has a payment of ${donation.currency} ${input.amount} dated ${longDate(input.paymentDate)}, and no Transaction ID was entered to tell them apart.`,
+        );
+      }
       const paymentId = await repo.insert(tx, donationId, input, actor.id, idempotencyKey);
       const recorded = await result(tx, paymentId, donationId);
       await notify(tx, {

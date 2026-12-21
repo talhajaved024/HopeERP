@@ -16,6 +16,11 @@ export function toIsoOrNull(pgTimestamp: string | null): string | null {
   return pgTimestamp === null ? null : toIso(pgTimestamp);
 }
 
+/** "2026-08-03" → "3 August 2026", for messages. */
+export function longDate(isoDate: string): string {
+  return new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
 export function addMinutes(date: Date, minutes: number): Date {
   return new Date(date.getTime() + minutes * 60_000);
 }

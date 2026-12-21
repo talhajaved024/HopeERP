@@ -48,7 +48,7 @@ async function upload(slot: "photo" | "cnic_front" | "cnic_back", file?: Buffer)
   return key;
 }
 async function vendor(extra: Record<string, unknown> = {}): Promise<Vendor> {
-  const res = await admin.post(V, { name: unique("Vendor"), phone: "0300 1234567", ...extra });
+  const res = await admin.post(V, { name: unique("Vendor"), phone: uniquePhone(), ...extra });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return res.body as Vendor;
 }
@@ -57,7 +57,7 @@ const stored = (id: string) => [...objects.keys()].filter((k) => k.startsWith(`v
 
 describe("vendor records", () => {
   it("needs only a name and a phone number, and gets the next vendor ID", async () => {
-    const first = await vendor();
+    const first = await vendor({ phone: "0300 1234567" });
     const second = await superAdmin.post(V, { name: "Second Vendor", phone: "+92 300 7654321" });
     expect(second.status).toBe(201);
     expect(first.vendorCode).toMatch(/^VN-\d{6}$/);

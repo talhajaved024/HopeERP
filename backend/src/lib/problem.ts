@@ -1,4 +1,4 @@
-import { PROBLEM_BASE_URL, type Problem, type ProblemFieldError } from "@hope/shared";
+import { POSSIBLE_DUPLICATE, PROBLEM_BASE_URL, type Problem, type ProblemFieldError } from "@hope/shared";
 
 /** An error that maps to an RFC 9457 problem response. Anything else becomes a 500. */
 export class HttpProblem extends Error {
@@ -62,6 +62,10 @@ export const notFound = (what = "Resource") =>
 
 export const conflict = (detail: string, errors?: ProblemFieldError[]) =>
   new HttpProblem({ status: 409, slug: "conflict", title: "Conflict", detail, errors });
+
+/** Not an error by itself: the form asks, and can be sent again without `warnIfDuplicate`. */
+export const possibleDuplicate = (detail: string) =>
+  new HttpProblem({ status: 409, slug: POSSIBLE_DUPLICATE, title: "This may already be recorded", detail });
 
 export const validationFailed = (errors: ProblemFieldError[], detail = "The request is invalid") =>
   new HttpProblem({
@@ -133,6 +137,7 @@ const UNIQUE_MESSAGES: Record<string, ProblemFieldError> = {
   donors_email_uq: { path: "email", message: "A donor with this email already exists" },
   donors_email_hash_uq: { path: "email", message: "A donor with this email already exists" },
   donors_phone_hash_uq: { path: "phone", message: "This phone number is already on another donor" },
+  vendors_phone_hash_uq: { path: "phone", message: "This phone number is already on another vendor" },
   users_email_key: { path: "email", message: "A user with this email already exists" },
   campaigns_name_key: { path: "name", message: "A campaign with this name already exists" },
   payments_txref_active_uq: {

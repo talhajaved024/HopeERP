@@ -63,6 +63,11 @@ export async function list(
     .limit(query.limit + 1);
 }
 
+/** Held until the donation is saved: a second new donation for this donor waits (see `warnIfDuplicate`). */
+export async function lockForNewDonation(ex: Executor, id: string): Promise<void> {
+  await ex.select({ id: donors.id }).from(donors).where(eq(donors.id, id)).for("no key update");
+}
+
 export async function findActiveById(ex: Executor, id: string): Promise<DonorRow | undefined> {
   const [row] = await ex
     .select()

@@ -9,11 +9,11 @@ import type {
 } from "@hope/shared";
 import { db } from "../../db/client";
 import { withAuditTx, type Actor } from "../../db/tx";
-import { toIso } from "../../lib/dates";
+import { longDate, toIso } from "../../lib/dates";
 import { isLessThan, money, subtractMoney } from "../../lib/money";
 import { assertPayable } from "../payments/service";
 import { decodeCursor, toPage } from "../../lib/pagination";
-import { isUniqueViolation, notFound, unprocessable, validationFailed } from "../../lib/problem";
+import { isUniqueViolation, notFound, possibleDuplicate, unprocessable, validationFailed } from "../../lib/problem";
 import type { Executor } from "../../db/client";
 import * as allocationsRepo from "../allocations/repository";
 import { getCatalog } from "../lookups/catalog";
@@ -172,6 +172,20 @@ export interface CreateDonationResult {
 }
 
 /**
+ * Two people may enter the same donation (owner's rule, 21 Dec 2026: ask, never block). The donor is
+ * locked first, so of two forms saved at the same moment the second one is asked. The answer names
+ * record numbers only: the other donation may belong to someone whose records the reader can't see.
+ */
+async function warnIfRecorded(tx: Executor, input: DonationCreate): Promise<void> {
+  await donorsRepo.lockForNewDonation(tx, input.donorId);
+  const records = await repo.sameDetails(tx, input);
+  if (records.length === 0) return;
+  throw possibleDuplicate(
+    `This donor already has a donation of ${input.currency} ${input.amount} dated ${longDate(input.donationDate)}: Record No ${records.join(", ")}.`,
+  );
+}
+
+/**
  * Atomic and idempotent: donation plus optional first payment commit together or not at all,
  * and a repeated Idempotency-Key returns the donation created the first time.
  */
@@ -193,6 +207,7 @@ export async function createDonation(
       }
 
       if (!(await donorsRepo.findActiveById(tx, input.donorId))) throw notFound("Donor");
+      if (input.warnIfDuplicate) await warnIfRecorded(tx, input);
       if (input.campaignId && !(await campaignsRepo.findById(tx, input.campaignId))) {
         throw validationFailed([{ path: "campaignId", message: "Campaign not found" }]);
       }

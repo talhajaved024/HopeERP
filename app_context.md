@@ -2627,3 +2627,25 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Docs:** `hope-erp/docs/deployment-hostinger.md`, "WhatsApp is refused".
 - **Confirmed by the owner:** a test receipt was sent to WhatsApp from the live site.
 - **Not verified:** that the second API copy (`api-b`) also has the new key.
+
+## 2026-12-21 — No duplicate records (API); handoff FE-012
+
+**Owner's decision:** protect projects and vendors like donations, one vendor per phone number, and ask before saving a donation or payment that may already be recorded. A warning when two people edit the same record comes next.
+
+### Behaviour
+- **Projects and vendors:** the same form sent twice, or several times at once, makes one record. A project sent twice uses one serial number. A used key with other details or from someone else is refused.
+- **Vendors:** a phone number belongs to one vendor, however it is written. The message names the vendor that has it. Switched-off vendors keep their number.
+- **Donations:** the form can ask the API to stop when the donor already has a donation of the same amount, currency and date. The answer gives the record number only, because the reader may not be allowed to see that donation.
+- **Payments:** the same for an equal amount and date on one donation, when no Transaction ID was entered. Reversed payments don't count.
+- These two questions work even when two people save at the same moment.
+
+### Files
+- `hope-erp/db/migrations/0060_no_duplicate_records.sql`, `backend/src/lib/{once,problem,dates}.ts`, `backend/src/middleware/validate.ts`, `backend/src/modules/{projects,vendors,donations,payments,donors}/`, `packages/shared/src/{constants,donations}.ts`.
+- Handoff `team/handoffs/FE-012-no-duplicate-records.md`.
+
+### Tests
+- `backend/test/integration/no-duplicates.test.ts` (11). All pass: backend 550, shared 40, typecheck of all three parts, backend lint.
+
+### Not verified, and things to know
+- Only the vendor phone rule works at once. The rest needs the forms in FE-012. Today's forms keep working unchanged.
+- The browser suite was not run: Codex was changing the front-end at the time. It runs with the review of FE-010 and FE-011.

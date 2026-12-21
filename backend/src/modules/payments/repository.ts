@@ -50,6 +50,22 @@ export async function insert(
   return row.id;
 }
 
+/** Payments of this donation that still count, with the same amount and date. */
+export async function sameDetails(ex: Executor, donationId: string, input: Pick<PaymentCreate, "amount" | "paymentDate">): Promise<number> {
+  const rows = await ex
+    .select({ id: payments.id })
+    .from(payments)
+    .where(
+      and(
+        eq(payments.donationId, donationId),
+        eq(payments.isReversed, false),
+        eq(payments.paymentDate, input.paymentDate),
+        sql`${payments.amount} = ${input.amount}::numeric`,
+      ),
+    );
+  return rows.length;
+}
+
 /** What the request that first used an Idempotency-Key recorded, to compare a repeat against. */
 export async function findByIdempotencyKey(ex: Executor, key: string) {
   const [row] = await ex

@@ -93,6 +93,24 @@ export async function findById(ex: Executor, id: string): Promise<DonationRow | 
   return row;
 }
 
+/** Record numbers of this donor's donations with the same amount and date, newest first (any owner). */
+export async function sameDetails(ex: Executor, input: Pick<DonationCreate, "donorId" | "amount" | "currency" | "donationDate">): Promise<number[]> {
+  const rows = await ex
+    .select({ recordNo: sql<number>`${donations.recordNo}::int` })
+    .from(donations)
+    .where(
+      and(
+        eq(donations.donorId, input.donorId),
+        eq(donations.donationDate, input.donationDate),
+        eq(donations.currency, input.currency),
+        sql`${donations.amount} = ${input.amount}::numeric`,
+      ),
+    )
+    .orderBy(desc(donations.recordNo))
+    .limit(3);
+  return rows.map((r) => r.recordNo);
+}
+
 export async function findByIdempotencyKey(
   ex: Executor,
   key: string,

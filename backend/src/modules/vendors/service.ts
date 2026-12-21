@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type {
   Paginated,
   Vendor,
@@ -17,8 +17,9 @@ import { withAuditTx, type Actor } from "../../db/tx";
 import { decryptField, encryptField } from "../../lib/crypto";
 import { toIso } from "../../lib/dates";
 import { decodeCursor, toPage } from "../../lib/pagination";
-import { notFound, validationFailed } from "../../lib/problem";
-import { openField } from "../donors/contacts";
+import { createdBefore, createOnce, type CreateRequest } from "../../lib/once";
+import { conflict, notFound, validationFailed } from "../../lib/problem";
+import { openField, phoneLookup } from "../donors/contacts";
 import { publishImage, removeImages, removeUploads, signImage } from "./images";
 
 const CURSOR_SCOPE = "vendors";
@@ -160,21 +161,60 @@ async function withImages<T>(vendorId: string, input: ImageKeys, write: (keys: I
 const differs = (next: string | null | undefined, stored: Buffer | null) => next !== undefined && next !== openField(stored);
 const seal = (value: string | null | undefined) => (value ? encryptField(value) : null);
 
-export async function createVendor(input: VendorCreate, actor: Actor & { id: string }): Promise<Vendor> {
+/**
+ * One vendor per phone number, switched-off vendors included (owner's rule, 21 Dec 2026): switch the
+ * old one on again instead. The unique index decides between two saves at the same moment.
+ */
+async function assertPhoneFree(tx: Executor, phone: string, exceptId?: string): Promise<void> {
+  const hash = phoneLookup(phone);
+  const rows = await tx
+    .select({ vendorCode: vendors.vendorCode, name: vendors.name, phoneEnc: vendors.phoneEnc, phoneHash: vendors.phoneHash })
+    .from(vendors)
+    // Vendors saved by an earlier release have no hash yet: their number is read instead.
+    .where(and(or(eq(vendors.phoneHash, hash), isNull(vendors.phoneHash)), exceptId ? ne(vendors.id, exceptId) : undefined));
+  const taken = rows.find((r) => r.phoneHash !== null || phoneLookup(decryptField(r.phoneEnc)).equals(hash));
+  if (!taken) return;
+  const message = `This phone number is already on vendor ${taken.vendorCode} (${taken.name})`;
+  throw conflict(message, [{ path: "phone", message }]);
+}
+
+/** One vendor per opened form (`idempotencyKey`), however often it is sent. */
+export async function createVendor(input: VendorCreate, actor: Actor & { id: string }, idempotencyKey?: string): Promise<{ vendor: Vendor; replayed: boolean }> {
+  const request: CreateRequest = { key: idempotencyKey, kind: "vendor", userId: actor.id, body: input };
+  const earlier = await createdBefore(db, request);
+  if (earlier) return { vendor: await getVendor(earlier), replayed: true };
+  try {
+    return { vendor: await insertVendor(input, actor, request), replayed: false };
+  } catch (err) {
+    // Sent twice at once: the other request saved it and used up the images while this one ran.
+    const saved = await createdBefore(db, request);
+    if (saved) return { vendor: await getVendor(saved), replayed: true };
+    throw err;
+  }
+}
+
+async function insertVendor(input: VendorCreate, actor: Actor & { id: string }, request: CreateRequest): Promise<Vendor> {
   const id = randomUUID();
   await withImages(id, input, (keys) =>
     withAuditTx(actor, async (tx) => {
-      await tx.insert(vendors).values({
-        id,
-        vendorCode: sql`app.next_vendor_code()`,
-        name: input.name,
-        phoneEnc: encryptField(input.phone),
-        bankName: input.bankName ?? null,
-        accountTitleEnc: seal(input.accountTitle),
-        accountNumberEnc: seal(input.accountNumber),
-        ...keys,
-        createdBy: actor.id,
+      const { replayed } = await createOnce(tx, request, async () => {
+        await assertPhoneFree(tx, input.phone);
+        await tx.insert(vendors).values({
+          id,
+          vendorCode: sql`app.next_vendor_code()`,
+          name: input.name,
+          phoneEnc: encryptField(input.phone),
+          phoneHash: phoneLookup(input.phone),
+          bankName: input.bankName ?? null,
+          accountTitleEnc: seal(input.accountTitle),
+          accountNumberEnc: seal(input.accountNumber),
+          ...keys,
+          createdBy: actor.id,
+        });
+        return id;
       });
+      // Thrown so that withImages takes back what it published; createVendor then answers with the saved vendor.
+      if (replayed) throw new Error("This vendor form was saved by another request");
     }),
   );
   return getVendor(id);
@@ -198,12 +238,15 @@ export async function updateVendor(id: string, patch: VendorUpdate, actor: Actor
         .where(eq(vendors.id, id))
         .for("update");
       if (!current) throw notFound("Vendor");
+      const newPhone = patch.phone !== undefined && differs(patch.phone, current.phoneEnc) ? patch.phone : undefined;
+      // The same number written differently is not a new claim on it.
+      if (newPhone && !phoneLookup(newPhone).equals(phoneLookup(decryptField(current.phoneEnc)))) await assertPhoneFree(tx, newPhone, id);
       await tx
         .update(vendors)
         .set({
           updatedAt: sql`now()`,
           ...(patch.name !== undefined ? { name: patch.name } : {}),
-          ...(patch.phone !== undefined && differs(patch.phone, current.phoneEnc) ? { phoneEnc: encryptField(patch.phone) } : {}),
+          ...(newPhone ? { phoneEnc: encryptField(newPhone), phoneHash: phoneLookup(newPhone) } : {}),
           ...(patch.bankName !== undefined ? { bankName: patch.bankName } : {}),
           ...(differs(patch.accountTitle, current.accountTitleEnc) ? { accountTitleEnc: seal(patch.accountTitle) } : {}),
           ...(differs(patch.accountNumber, current.accountNumberEnc) ? { accountNumberEnc: seal(patch.accountNumber) } : {}),

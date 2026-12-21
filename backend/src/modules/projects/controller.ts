@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import type { ProjectCreate, ProjectListQuery, ProjectUpdate } from "@hope/shared";
+import { IDEMPOTENCY_HEADER, type ProjectCreate, type ProjectListQuery, type ProjectUpdate } from "@hope/shared";
 import { actorOf } from "../../middleware/actor";
 import { input } from "../../middleware/validate";
 import * as service from "./service";
@@ -22,8 +22,9 @@ export const funding: RequestHandler = async (req, res) => {
 };
 
 export const create: RequestHandler = async (req, res) => {
-  const { body } = input<ProjectCreate>(req);
-  res.status(201).json(await service.createProject(body, actorOf(req)));
+  const { body, headers } = input<ProjectCreate, unknown, unknown, { [IDEMPOTENCY_HEADER]?: string }>(req);
+  const { project, replayed } = await service.createProject(body, actorOf(req), headers[IDEMPOTENCY_HEADER]);
+  res.status(replayed ? 200 : 201).json(project);
 };
 
 export const update: RequestHandler = async (req, res) => {

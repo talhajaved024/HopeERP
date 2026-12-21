@@ -206,6 +206,15 @@ Date of payment. Outstanding amount is worked out, never typed. A donation can n
 and one of its types (since migration `0059`). Choosing a project record as well allocates the whole donation to it;
 without one, the donation remembers the project and type and is attached later. The person signed in is recorded as the representative. Donors have a Gender field, and a phone number is required when staff add or edit a donor.
 
+## No duplicate records
+
+Since 21 Dec 2026 (migration `0060`). **A form is saved once**, however often it is sent (double click, slow connection):
+donations, payments, projects and vendors carry one `Idempotency-Key` per opened form. **The database refuses** a second donor or
+vendor with the same phone number, a second active receipt for a donation, a second allocation of a donation to the same project,
+and a Transaction ID already used with the same payment method. **The form asks first** (`warnIfDuplicate`, 409
+`possible-duplicate`) when the donor already has a donation of the same amount and date, or the donation already has a payment of
+the same amount and date and no Transaction ID was entered. Both can be genuine, so staff can save them anyway.
+
 ## Project serials
 
 Projects are numbered as in the club's Excel files (since 21 Dec 2026, migrations `0057` and `0058`): `FH01178-026` is series FH, 1 donor,

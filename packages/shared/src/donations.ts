@@ -26,6 +26,11 @@ export const paymentCreateSchema = z.object({
   amount: positiveMoneySchema,
   paymentDate: dateSchema,
   transactionRef: optionalText(120),
+  /**
+   * Ask before saving a payment that may be recorded already: same donation, amount and date, and no
+   * Transaction ID on this one. Answered with 409 `POSSIBLE_DUPLICATE`. Not used inside a donation.
+   */
+  warnIfDuplicate: z.boolean().optional(),
 });
 export type PaymentCreate = z.infer<typeof paymentCreateSchema>;
 export type PaymentCreateInput = z.input<typeof paymentCreateSchema>;
@@ -118,6 +123,8 @@ export const donationCreateSchema = z.object({
   projectId: z.preprocess(emptyToUndefined, idSchema.optional()),
   /** Optional first payment, recorded atomically with the donation. */
   payment: paymentCreateSchema.optional(),
+  /** Ask before saving when this donor has a donation of the same amount and date: 409 `POSSIBLE_DUPLICATE`. */
+  warnIfDuplicate: z.boolean().optional(),
 });
 export type DonationCreate = z.infer<typeof donationCreateSchema>;
 export type DonationCreateInput = z.input<typeof donationCreateSchema>;

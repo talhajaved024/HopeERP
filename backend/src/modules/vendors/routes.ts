@@ -1,6 +1,7 @@
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import {
+  IDEMPOTENCY_HEADER,
   idParamsSchema,
   vendorCreateSchema,
   vendorImagePresignSchema,
@@ -13,7 +14,7 @@ import {
 } from "@hope/shared";
 import { actorOf } from "../../middleware/actor";
 import { authorize } from "../../middleware/authorize";
-import { input, validate } from "../../middleware/validate";
+import { input, optionalIdempotencyHeader, validate } from "../../middleware/validate";
 import { recordVisit } from "../audit/reads";
 import { presignImage } from "./images";
 import * as service from "./service";
@@ -37,7 +38,9 @@ const presign: RequestHandler = async (req, res) => {
   res.status(201).json(await presignImage(input<VendorImagePresign>(req).body));
 };
 const create: RequestHandler = async (req, res) => {
-  res.status(201).set(...NO_STORE).json(await service.createVendor(input<VendorCreate>(req).body, actorOf(req)));
+  const { body, headers } = input<VendorCreate, unknown, unknown, { [IDEMPOTENCY_HEADER]?: string }>(req);
+  const { vendor, replayed } = await service.createVendor(body, actorOf(req), headers[IDEMPOTENCY_HEADER]);
+  res.status(replayed ? 200 : 201).set(...NO_STORE).json(vendor);
 };
 const update: RequestHandler = async (req, res) => {
   const { body, params } = input<VendorUpdate, unknown, IdParams>(req);
@@ -51,6 +54,6 @@ const manage = () => authorize("vendors:manage");
 vendorsRouter.get("/options", authorize("projects:read"), validate({ query: z.object({}) }), options);
 vendorsRouter.get("/", manage(), validate({ query: vendorListQuerySchema }), list);
 vendorsRouter.post("/image-uploads", manage(), validate({ body: vendorImagePresignSchema }), presign);
-vendorsRouter.post("/", manage(), validate({ body: vendorCreateSchema }), create);
+vendorsRouter.post("/", manage(), validate({ headers: optionalIdempotencyHeader, body: vendorCreateSchema }), create);
 vendorsRouter.get("/:id", manage(), validate({ params: idParamsSchema }), get);
 vendorsRouter.patch("/:id", manage(), validate({ params: idParamsSchema, body: vendorUpdateSchema }), update);

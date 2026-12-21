@@ -6,7 +6,7 @@ import {
   projectUpdateSchema,
 } from "@hope/shared";
 import { authorize } from "../../middleware/authorize";
-import { validate } from "../../middleware/validate";
+import { optionalIdempotencyHeader, validate } from "../../middleware/validate";
 import * as controller from "./controller";
 
 export const projectsRouter = Router();
@@ -20,7 +20,7 @@ projectsRouter.get(
 projectsRouter.post(
   "/",
   authorize("projects:write"),
-  validate({ body: projectCreateSchema }),
+  validate({ headers: optionalIdempotencyHeader, body: projectCreateSchema }),
   controller.create,
 );
 projectsRouter.get(

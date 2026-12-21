@@ -970,6 +970,24 @@ export const dataBackfillsInApp = app.table("data_backfills", {
 	completedAt: timestamp("completed_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 });
 
+export const createRequestsInApp = app.table("create_requests", {
+	idempotencyKey: uuid("idempotency_key").primaryKey().notNull(),
+	kind: text().notNull(),
+	userId: uuid("user_id").notNull(),
+	requestHash: bytea("request_hash").notNull(),
+	recordId: uuid("record_id"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("create_requests_user_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [usersInApp.id],
+			name: "create_requests_user_id_fkey"
+		}),
+	check("create_requests_kind_check", sql`kind = ANY (ARRAY['project'::text, 'vendor'::text])`),
+	check("create_requests_request_hash_check", sql`octet_length(request_hash) = 32`),
+]);
+
 export const vendorsInApp = app.table("vendors", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	vendorCode: text("vendor_code").notNull(),
@@ -985,9 +1003,11 @@ export const vendorsInApp = app.table("vendors", {
 	createdBy: uuid("created_by"),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	phoneHash: bytea("phone_hash"),
 }, (table) => [
 	index("vendors_created_by_idx").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
-	index("vendors_list_idx").using("btree", table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("uuid_ops")),
+	index("vendors_list_idx").using("btree", table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")),
+	uniqueIndex("vendors_phone_hash_uq").using("btree", table.phoneHash.asc().nullsLast().op("bytea_ops")).where(sql`(phone_hash IS NOT NULL)`),
 	foreignKey({
 			columns: [table.createdBy],
 			foreignColumns: [usersInApp.id],
@@ -996,6 +1016,7 @@ export const vendorsInApp = app.table("vendors", {
 	unique("vendors_vendor_code_key").on(table.vendorCode),
 	check("vendors_bank_name_check", sql`length(bank_name) <= 120`),
 	check("vendors_name_check", sql`(length(name) >= 2) AND (length(name) <= 160)`),
+	check("vendors_phone_hash_check", sql`octet_length(phone_hash) = 32`),
 	check("vendors_vendor_code_check", sql`vendor_code ~ '^VN-[0-9]{6,}$'::text`),
 ]);
 

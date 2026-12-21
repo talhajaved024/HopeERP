@@ -64,6 +64,10 @@ export const emailLookup = (email: string): Buffer =>
 export const phoneLookup = (phone: string): Buffer =>
   createHmac("sha256", key()).update(`phone:${canonicalPhone(phone)}`).digest();
 
+/** Keyed hash of a submitted form (create_requests): compares two requests without storing either. */
+export const requestLookup = (body: string): Buffer =>
+  createHmac("sha256", key()).update(`request:${body}`).digest();
+
 /** Keyed hash of a portal setup code (donor_access_codes): the code is never stored. */
 export const accessCodeLookup = (code: string): Buffer =>
   createHmac("sha256", key()).update(`access-code:${code}`).digest();

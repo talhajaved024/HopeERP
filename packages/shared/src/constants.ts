@@ -13,6 +13,12 @@ export const COOKIE_REFRESH = "__Host-hope_rt";
 export const COOKIE_CSRF = "__Host-hope_csrf";
 export const CSRF_HEADER = "x-csrf-token";
 export const IDEMPOTENCY_HEADER = "idempotency-key";
+/**
+ * 409 on POST /donations and POST /donations/:id/payments sent with `warnIfDuplicate: true`: a record
+ * with the same details exists. Nothing was saved. `detail` says which one; to save anyway, send the
+ * same form again (same Idempotency-Key) without `warnIfDuplicate`.
+ */
+export const POSSIBLE_DUPLICATE = "possible-duplicate";
 export const PROBLEM_BASE_URL = "https://api.hopeclub.org/problems/";
 
 // Donor portal sessions: separate cookies, so a donor session is never a staff session.
