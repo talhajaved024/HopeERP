@@ -3,9 +3,10 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, Banknote, FolderKanban, ListChecks, Megaphone, Pencil, Plus, Tags, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, Banknote, FolderKanban, ListChecks, Megaphone, Pencil, Plus, type LucideIcon } from "lucide-react";
 import { useQueryState } from "nuqs";
-import { LOOKUP_LABEL_MAX, LOOKUP_LISTS, type LookupItem, type LookupItemUpdate, type LookupList } from "@hope/shared";
+import { LOOKUP_LABEL_MAX, type LookupItem, type LookupItemUpdate, type LookupList } from "@hope/shared";
+import { ProjectGroups } from "./project-groups";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { useReadOnly } from "@/components/shell/session-context";
@@ -43,9 +44,9 @@ const TABS: readonly TabInfo[] = [
     list: "project_names",
     label: "Projects",
     icon: FolderKanban,
-    noun: "project name",
-    description: "The names a project can be given.",
-    usedIn: "Offered as the Title when a project is created on the Projects screen.",
+    noun: "project",
+    description: "These names appear in the Title list on the project form.",
+    usedIn: "Choose a project to see or add its types.",
     placeholder: "e.g. Water",
     bankDetails: false,
   },
@@ -60,16 +61,6 @@ const TABS: readonly TabInfo[] = [
     bankDetails: true,
   },
   {
-    list: "project_types",
-    label: "Project Type",
-    icon: Tags,
-    noun: "project type",
-    description: "The kinds of project the club runs.",
-    usedIn: "Offered as the Type when a project is created.",
-    placeholder: "e.g. Water Bottles",
-    bankDetails: false,
-  },
-  {
     list: "donation_sources",
     label: "Source",
     icon: Megaphone,
@@ -80,8 +71,6 @@ const TABS: readonly TabInfo[] = [
     bankDetails: false,
   },
 ];
-
-const isList = (value: string): value is LookupList => (LOOKUP_LISTS as readonly string[]).includes(value);
 
 interface Draft {
   label: string;
@@ -221,6 +210,12 @@ function ItemsTable({ tab, readOnly }: { tab: TabInfo; readOnly: boolean }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const query = useQuery({ queryKey: lookupItemsKey(tab.list), queryFn: ({ signal }) => fetchLookupItems(tab.list, signal) });
+  const grouped = tab.list === "project_names";
+  const types = useQuery({
+    queryKey: lookupItemsKey("project_types"),
+    queryFn: ({ signal }) => fetchLookupItems("project_types", signal),
+    enabled: grouped,
+  });
   const [editing, setEditing] = useState<LookupItem | null>(null);
   const [adding, setAdding] = useState(false);
   const items = query.data?.data ?? [];
@@ -261,10 +256,14 @@ function ItemsTable({ tab, readOnly }: { tab: TabInfo; readOnly: boolean }) {
         )}
       </CardHeader>
 
-      {query.isPending ? (
+      {query.isPending || (grouped && types.isPending) ? (
         <TableSkeleton rows={5} columns={tab.bankDetails ? 4 : 3} label={tab.label} />
       ) : query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
+      ) : grouped && types.isError ? (
+        <QueryError error={types.error} onRetry={() => void types.refetch()} />
+      ) : grouped && (items.length > 0 || types.data?.data.length) ? (
+        <ProjectGroups projects={items} types={types.data?.data ?? []} readOnly={readOnly} onEdit={setEditing} />
       ) : items.length === 0 ? (
         <EmptyState icon={ListChecks} title="Nothing in this list yet" description={`Add the first ${tab.noun}; it is then offered in the forms.`} />
       ) : (
@@ -343,8 +342,8 @@ function ItemsTable({ tab, readOnly }: { tab: TabInfo; readOnly: boolean }) {
         Entries are switched off, never deleted: records that already use one keep it. A switched-off entry is no longer offered in the forms.
       </p>
 
-      {adding ? <ItemDialog tab={tab} onClose={() => setAdding(false)} /> : null}
-      {editing ? <ItemDialog key={editing.code} tab={tab} item={editing} onClose={() => setEditing(null)} /> : null}
+      {!readOnly && adding ? <ItemDialog tab={tab} onClose={() => setAdding(false)} /> : null}
+      {!readOnly && editing ? <ItemDialog key={editing.code} tab={tab} item={editing} onClose={() => setEditing(null)} /> : null}
     </Card>
   );
 }
@@ -353,12 +352,12 @@ function ItemsTable({ tab, readOnly }: { tab: TabInfo; readOnly: boolean }) {
 export function LookupsView() {
   const readOnly = useReadOnly();
   const [selected, setSelected] = useQueryState("tab", { defaultValue: TABS[0]?.list ?? "project_names", history: "replace" });
-  const tab = TABS.find((t) => t.list === (isList(selected) ? selected : "")) ?? TABS[0];
+  const tab = TABS.find((t) => t.list === selected) ?? TABS[0];
   if (!tab) return null;
 
   return (
     <>
-      <PageHeader title="Lookups" description="The lists behind the dropdowns in the project, payment and donation forms. Changes apply to every form at once." />
+      <PageHeader title="Lookups" description="Manage projects, payment options and donation sources. Each project type belongs to one project." />
       <div role="tablist" aria-label="Lookup lists" className="mb-4 flex gap-1 overflow-x-auto rounded-input border border-border bg-muted p-1 sm:inline-flex">
         {TABS.map(({ list, label, icon: Icon }) => {
           const active = list === tab.list;
@@ -376,7 +375,7 @@ export function LookupsView() {
                 active ? "border border-border bg-surface text-fg shadow-xs" : "text-fg/75 hover:text-fg",
               )}
             >
-              <Icon className="size-4" aria-hidden="true" />
+              <Icon className="hidden size-4 sm:block" aria-hidden="true" />
               {label}
             </button>
           );

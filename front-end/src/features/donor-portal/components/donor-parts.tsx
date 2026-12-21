@@ -54,7 +54,7 @@ export function ProjectProgress({ project, compact = false }: { project: DonorPr
           <p className={cn("font-medium", compact ? "text-sm" : "text-base")}>{project.title}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
             <CodeText className="text-xs">{project.projectCode}</CodeText>
-            <span>{project.projectType}</span>
+            {project.projectType && <span>{project.projectType}</span>}
             {project.deploymentArea ? (
               <span className="inline-flex items-center gap-1">
                 <MapPin className="size-3" aria-hidden="true" />

@@ -121,20 +121,20 @@ test("an administrator adds a project name and a project type in Admin → Looku
   await admin.goto("/admin/lookups");
   await expect(admin.getByRole("tab", { name: "Projects" })).toHaveAttribute("aria-selected", "true");
   // The names from the club's tracking sheet are already there.
-  await expect(admin.getByRole("cell", { name: "Water", exact: true })).toBeVisible();
+  await expect(admin.getByRole("region", { name: "Water", exact: true })).toBeVisible();
   // Scanned before anything is added: a success message that is fading out is not a fair reading.
   await expectAccessible(admin, "/admin/lookups");
 
-  await admin.getByRole("button", { name: "Add project name" }).click();
+  await admin.getByRole("button", { name: "Add project" }).click();
   await admin.getByRole("dialog").getByLabel("Name").fill(projectTitle);
   await admin.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
-  await expect(admin.getByRole("cell", { name: projectTitle, exact: true })).toBeVisible();
-
-  await admin.getByRole("tab", { name: "Project Type" }).click();
-  await admin.getByRole("button", { name: "Add project type" }).click();
+  const parent = admin.getByRole("region", { name: projectTitle, exact: true });
+  await parent.getByRole("button", { name: /No types/ }).click();
+  await parent.getByRole("button", { name: "Add type to " + projectTitle }).click();
+  await expect(admin.getByRole("dialog", { name: "Add a type to " + projectTitle })).toBeVisible();
   await admin.getByRole("dialog").getByLabel("Name").fill("Water pump");
   await admin.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
-  await expect(admin.getByRole("cell", { name: "Water pump", exact: true })).toBeVisible();
+  await expect(parent.getByText("Water pump", { exact: true })).toBeVisible();
 
   // Paid Via carries the receiving account's bank details.
   await admin.getByRole("tab", { name: "Paid Via" }).click();
@@ -149,7 +149,8 @@ test("a project manager creates a project, records a donation, corrects payment 
   const sheet = pm.getByRole("dialog");
   // Title and Type are picked from the lists the administrator just added to.
   await sheet.getByLabel("Title").selectOption({ label: projectTitle });
-  await sheet.getByLabel("Type").selectOption({ label: "Water pump" });
+  await expect(sheet.getByLabel("Type")).toHaveValue("Water pump");
+  await expect(sheet.getByLabel("Type").locator("option")).toHaveText(["Choose a type…", "Water pump"]);
   await sheet.getByLabel("Estimated cost").fill("150000");
   await sheet.getByLabel("Latitude").fill("24.7461");
   await sheet.getByLabel("Longitude").fill("69.8");

@@ -13,7 +13,7 @@ const JS_BUDGET_KB = 170;
 const CLS_BUDGET = 0.05;
 const LCP_BUDGET_MS = 2000;
 
-const ROUTES = ["/dashboard", "/donors", "/donations", "/payments", "/projects", "/allocations", "/receipts", "/reports", "/admin/users", "/admin/audit", "/admin/import"];
+const ROUTES = ["/dashboard", "/donors", "/donations", "/payments", "/projects", "/allocations", "/receipts", "/reports", "/admin/users", "/admin/lookups", "/admin/audit", "/admin/import"];
 
 interface Measurement {
   route: string;

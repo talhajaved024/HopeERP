@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-21) |
 | **Written by** | Claude Code, 2026-12-21 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "One more thing the Project is the parent and Project type will be the child so they are linked we need to redesign this lookup change in Lookup Tab." |
@@ -117,37 +117,64 @@ page and map, and the donor portal (`donor-parts.tsx`).
 
 ## Codex report
 
-*Filled in by Codex when the work is done. Set the status at the top to "Done, in review" (or
-"Blocked"), and update the row in `team/handoffs/README.md`.*
-
-**Date:** YYYY-MM-DD
+**Date:** 2026-12-21
 
 ### Summary
-What was built, in a few lines.
+Administrators manage types under a project name in Projects. They can link a type, move it or change its order within a project. The form uses `projectTypesFor` to decide which types to offer and when one is required. Existing records keep their saved values. Staff and donor views omit missing types.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
-| AC1 | Yes / No / Partly | test name, browser check, … |
+| AC1 | Yes | Lookup tests cover adding, renaming, moving between parents, ordering across gaps, switching off and on, field errors and refresh. Playwright follows a new type into the project manager’s form. |
+| AC2 | Yes | Unit and browser tests open `?tab=project_types` and find the grouped Projects view. |
+| AC3 | Yes | Linked a previously unassigned type in a component test and checked that the empty section disappears. |
+| AC4 | Yes | Form tests cover no title, one or multiple choices, no types, older titles, equal labels under different parents, moved types and saved empty values. MSW verifies the POST and PATCH bodies. |
+| AC5 | Yes | Component tests cover the donation hint and review, grid, board, details, map list and donor progress. The grid already filters missing values and the map uses the project title, code and status. |
+| AC6 | Yes | In the read-only test only the two project disclosure buttons remain, including when there is a type to link. |
+| AC7 | Yes | 15 additional unit tests and the updated administrator and project manager workflow. |
+| AC8 | Yes | Axe checks on Projects and Edit type plus a width check on the Water group in light and dark at 1280 and 360 px. The phone test opens Edit from the row menu. |
+| AC9 | Yes | Both typechecks, lint, the full unit suite and the full browser suite passed. |
 
 ### Files changed
-- `front-end/src/…`
+- Lookup data and lazy loading in `front-end/src/components/shell/lookups-context.tsx` and `front-end/src/features/lazy-forms.ts`.
+- In `front-end/src/features/lookups/components/`, changed `lookups-view.tsx` and `lookups-view.test.tsx`. Added `project-groups.tsx` and `project-type-dialog.tsx`.
+- In `front-end/src/features/projects/components/`, changed `project-form-sheet.tsx`, `project-board.tsx` and `project-detail-view.tsx`. Added `project-form-sheet.test.tsx`.
+- Missing type display in `front-end/src/features/donations/components/new-donation-sheet.tsx` and `front-end/src/features/donor-portal/components/donor-parts.tsx`.
+- Browser and performance checks in `front-end/e2e/02-workflow.spec.ts`, `front-end/e2e/03-screens.spec.ts` and `front-end/perf/budgets.spec.ts`.
+- `hope-erp/docs/01-frontend.md`, `app_context.md`, `team/handoffs/FE-008-project-types-under-projects.md` and `team/handoffs/README.md`.
 
 ### Tests
-- Commands run and results (counts): typecheck, lint, `npm test -w front-end`, browser tests (which
-  files, pass/fail, or "not run" and why).
+- `npm run typecheck -w front-end`, `npm run typecheck -w packages/shared` and `npm run lint -w front-end` passed.
+- `npm test -w front-end` passed all 416 tests in 54 files.
+- From `front-end/`, `npx playwright test --max-failures=1` passed all 37 browser tests on the disposable stack with `NEXT_DIST_DIR=.next/e2e`.
+- Extra check `npm run test:perf` in `front-end/` built locally with `NEXT_DIST_DIR=.next/perf-fe008`. The budget test failed on JavaScript size for all 12 routes. The 11 routes measured in FE-007 already exceeded 170 kB. Added Lookups to measure this screen. All routes passed LCP and CLS.
+
+| Route | Gzipped JS (kB) | LCP (ms) | CLS |
+|---|---:|---:|---:|
+| /dashboard | 309 | 88 | 0.001 |
+| /donors | 343.1 | 108 | 0 |
+| /donations | 343.9 | 44 | 0 |
+| /payments | 342.9 | 40 | 0 |
+| /projects | 350.1 | 48 | 0 |
+| /allocations | 317.8 | 40 | 0 |
+| /receipts | 344.1 | 44 | 0 |
+| /reports | 316.8 | 48 | 0 |
+| /admin/users | 344 | 48 | 0 |
+| /admin/lookups | 317.9 | 44 | 0.006 |
+| /admin/audit | 338.9 | 356 | 0 |
+| /admin/import | 317.1 | 56 | 0 |
 
 ### Checked in a browser
-Which screens, light/dark, desktop/phone. Or "not checked" and why.
+Inspected Chromium screenshots of Projects in Admin → Lookups and Edit type in light and dark at 1280×800 and 360×800. Repeated the automated checks after lazy-loading the dialog. Used the disposable stack. The project manager workflow was automated. Missing-type displays were checked with component tests, including the map list with MapLibre stubbed.
 
 ### Deviations from the handoff
-Anything built differently, and why.
+None. Returning to the original title restores its saved type. When changing to a different project with multiple choices, the form asks again even if the same label exists under both names. The type entries belong to separate projects.
 
 ### Requests to Claude
-API, shared schema, seed data or permission changes needed. Say whether each one blocks you.
+No blockers. A future API operation that swaps two positions in one transaction would prevent a partially applied reorder.
 
 ### Questions for the owner
-Business-rule questions that came up.
+None.
 
 ### Found along the way
-Defects or risks noticed outside this handoff (and which ones you fixed).
+The existing API saves order one entry at a time. A failure between updates can leave a tie. The screen reloads the saved order after errors and gives tied entries distinct positions when they are swapped. No API changes or new dependencies.

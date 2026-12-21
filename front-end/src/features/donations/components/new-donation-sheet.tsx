@@ -450,7 +450,7 @@ function NewDonationForm({
                   error={errors.projectId?.message}
                   hint={
                     project
-                      ? `Type: ${project.projectType}. The whole donation is allocated to this project.`
+                      ? (project.projectType ? `Type: ${project.projectType}. ` : "") + "The whole donation is allocated to this project."
                       : "The whole donation is allocated to the project you choose. Leave empty to allocate later, or to split it."
                   }
                 >
@@ -575,7 +575,9 @@ function NewDonationForm({
                   {project ? (
                     <>
                       {project.title}
-                      <span className="block text-xs font-normal text-muted">{project.projectType} · whole donation allocated</span>
+                      <span className="block text-xs font-normal text-muted">
+                        {project.projectType ? project.projectType + " · whole donation allocated" : "Whole donation allocated"}
+                      </span>
                     </>
                   ) : (
                     "Not allocated yet"

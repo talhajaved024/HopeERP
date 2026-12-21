@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, use, useMemo, type ReactNode } from "react";
-import type { LookupOption, Lookups, LookupTone, RoleOption, StatusKind, StatusOption } from "@hope/shared";
+import type { LookupOption, ProjectTypeOption, Lookups, LookupTone, RoleOption, StatusKind, StatusOption } from "@hope/shared";
 
 /**
  * Every list the portal shows — roles, payment methods, status labels — comes from the database
@@ -25,7 +25,7 @@ export interface LookupHelpers {
   paymentMethods: readonly LookupOption[];
   /** Admin → Lookups: approved project names, project types, and where donations come from. */
   projectNames: readonly LookupOption[];
-  projectTypes: readonly LookupOption[];
+  projectTypes: readonly ProjectTypeOption[];
   donationSources: readonly LookupOption[];
   /** The statuses of one kind, in display order. */
   statuses: (kind: StatusKind) => readonly StatusOption[];

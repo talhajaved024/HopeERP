@@ -313,9 +313,7 @@ export function ProjectDetailView({ id }: { id: string }) {
           </CardHeader>
           <CardContent>
             <dl className="flex flex-col gap-4">
-              <DetailRow icon={Tag} label="Type">
-                {project.projectType}
-              </DetailRow>
+              {project.projectType && <DetailRow icon={Tag} label="Type">{project.projectType}</DetailRow>}
               <DetailRow icon={UserRound} label="Representative">
                 {project.representative ?? none}
               </DetailRow>

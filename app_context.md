@@ -2468,3 +2468,39 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 ### Not verified, and things to know
 - **Not to be pushed before FE-008 is accepted.** Adding a type from today's Lookups screen is refused, because it doesn't send a project, and the browser test that does so fails. The browser suite was not run.
 - The FE-007 release can go out first, on its own: it ends at commit `1b1fcda`.
+
+## 2026-12-21 — Manage project types under their project names (FE-008)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-008-project-types-under-projects.md`.**
+
+### Behaviour
+- Admin → Lookups now has Projects, Paid Via and Source. Old Project Type links open Projects. Each project expands to show its types. Administrators can add, rename, move, reorder and switch types on or off. “Not linked yet” lists the types still needing a project.
+- The project form offers the selected title’s types. It selects the only choice, requires a choice when there are several and saves without a type when there are none. Editing other fields preserves the saved type, even if it was moved or switched off.
+- Staff and donors see no empty type label or stray separator when a project has no type.
+
+### Files
+- Lookup data and lazy loading in `front-end/src/components/shell/lookups-context.tsx` and `front-end/src/features/lazy-forms.ts`.
+- In `front-end/src/features/lookups/components/`, changed `lookups-view.tsx` and `lookups-view.test.tsx`. Added `project-groups.tsx` and `project-type-dialog.tsx`.
+- In `front-end/src/features/projects/components/`, changed `project-form-sheet.tsx`, `project-board.tsx` and `project-detail-view.tsx`. Added `project-form-sheet.test.tsx`.
+- Missing type display in `front-end/src/features/donations/components/new-donation-sheet.tsx` and `front-end/src/features/donor-portal/components/donor-parts.tsx`.
+- Browser and performance checks in `front-end/e2e/02-workflow.spec.ts`, `front-end/e2e/03-screens.spec.ts` and `front-end/perf/budgets.spec.ts`.
+- `hope-erp/docs/01-frontend.md`, `app_context.md`, `team/handoffs/FE-008-project-types-under-projects.md` and `team/handoffs/README.md`.
+
+### Tests
+- Added 15 unit tests covering lookup actions, read-only access, form choices, submitted values and display of projects with no type. All 416 tests in 54 files passed. Both front-end and shared typechecks passed, as did front-end lint.
+- All 37 browser tests passed, including a project manager using a type the administrator just added. Checked the Projects tab and Edit type dialog with axe and inspected screenshots in light and dark at 1280 and 360 px.
+
+### Not verified, and things to know
+- Used the disposable browser stack and test fixtures. The map test uses a MapLibre stub. No live records were checked or changed.
+- Reordering uses separate updates for the two positions. A partial failure can leave tied positions. The screen reloads the server order after an error.
+- The separate performance check failed the 170 kB JavaScript budget on all 12 routes. Lookups measured 317.9 kB. All routes passed the paint and layout shift checks. Per-route results are in the handoff.
+
+## 2026-12-21 — FE-008 accepted (project types under their projects)
+
+**Reviewed by Claude Code.** No changes were needed to Codex's work.
+
+- **Ready for the owner to push.** This replaces the "not to be pushed before FE-008 is accepted" note above. A push also releases FE-007 and migrations `0052`–`0055`.
+- **Checks run in the review:** front-end 416 unit tests, 37 of 37 browser tests, typecheck and lint pass. The backend has not changed since its 510 tests passed.
+- **After the release:** an administrator opens Admin → Lookups → Projects and links anything under "Not linked yet". The live list was not checked.
+- **Known, not blocking:** moving an entry up or down saves two positions one after the other, so a failure in between can leave two entries with the same position. The screen reloads the saved order, and the next move repairs it. The JavaScript size budget is still exceeded on every measured page, as before.
+- **Not verified:** Claude did not look at the new screens by eye; Codex inspected screenshots in light and dark at desktop and phone width.

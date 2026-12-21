@@ -98,6 +98,38 @@ test("the WhatsApp receipt window passes axe on desktop and phone", async () => 
   }
 });
 
+test("project groups and Edit type are accessible on desktop and phone", async () => {
+  test.setTimeout(120_000);
+  const size = page.viewportSize();
+  try {
+    await page.goto("/admin/lookups?tab=project_types");
+    const water = page.getByRole("region", { name: "Water", exact: true });
+    await expect(water.getByText("Water Bottles", { exact: true })).toBeVisible();
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [1280, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        const label = theme + " " + width;
+        await expectAccessible(page, "Project groups " + label);
+        expect(await water.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        if (width === 360) {
+          await water.getByRole("button", { name: "Actions for Water Bottles" }).click();
+          await page.getByRole("menuitem", { name: "Edit" }).click();
+        } else {
+          await water.getByRole("button", { name: "Edit Water Bottles" }).click();
+        }
+        const dialog = page.getByRole("dialog", { name: "Edit type" });
+        await expect(dialog.getByLabel("Project")).toHaveValue("water");
+        await expectAccessible(page, "Edit type " + label);
+        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await expect(dialog).toBeHidden();
+      }
+    }
+  } finally {
+    if (size) await page.setViewportSize(size);
+  }
+});
+
 test("donation, payment and allocation edits are accessible", async () => {
   test.setTimeout(180_000);
   const size = page.viewportSize();

@@ -189,7 +189,7 @@ export function ProjectBoard({ projects, canWrite }: ProjectBoardProps) {
                       ) : null}
                     </div>
                     <p className="mt-1 flex items-center gap-1 truncate text-xs text-muted">
-                      <span>{project.projectType}</span>
+                      {project.projectType && <span>{project.projectType}</span>}
                       {project.deploymentArea ? (
                         <>
                           <MapPin className="ms-1 size-3 shrink-0" aria-hidden="true" />

@@ -41,6 +41,11 @@ export const ReversePaymentDialog = lazyOnOpen(
   (props) => props.payment !== null,
 );
 
+export const ProjectTypeDialog = lazyOnOpen(
+  () => import("@/features/lookups/components/project-type-dialog").then((m) => m.ProjectTypeDialog),
+  (props) => !!props.target,
+);
+
 export const ProjectFormSheet = lazyOnOpen(
   () => import("@/features/projects/components/project-form-sheet").then((m) => m.ProjectFormSheet),
   (props) => props.open,

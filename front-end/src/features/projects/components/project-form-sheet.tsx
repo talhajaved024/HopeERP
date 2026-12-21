@@ -6,6 +6,7 @@ import {
   DEFAULT_CURRENCY,
   INITIAL_PROJECT_STATUSES,
   checkProjectStatus,
+  projectTypesFor,
   projectCreateSchema,
   projectUpdateSchema,
   type Project,
@@ -126,11 +127,10 @@ function ProjectForm({
   // Title and Type are picked from the lists an administrator manages (Admin → Lookups). A
   // project saved before the lists existed keeps its own wording as an extra option.
   const withCurrent = (options: readonly { label: string }[], current: string | undefined) => {
-    const labels = options.map((o) => o.label);
+    const labels = Array.from(new Set(options.map((o) => o.label)));
     return current && !labels.includes(current) ? [current, ...labels] : labels;
   };
   const titleOptions = withCurrent(projectNames, project?.title);
-  const typeOptions = withCurrent(projectTypes, project?.projectType ?? undefined);
   const create = useCreateProject();
   const update = useUpdateProject(project?.id ?? "");
   // The API refuses a currency change once money is allocated; don't offer it.
@@ -139,6 +139,8 @@ function ProjectForm({
   const {
     register,
     handleSubmit,
+    setValue,
+    clearErrors,
     setError,
     control,
     formState: { errors, isSubmitting, isDirty },
@@ -149,6 +151,22 @@ function ProjectForm({
       : schemaResolver<ProjectFormValues, typeof projectCreateSchema>(projectCreateSchema),
     defaultValues: toFormValues(project),
   });
+  const title = useWatch({ control, name: "title" });
+  const type = useWatch({ control, name: "projectType" });
+  const catalog = { projectNames, projectTypes };
+  const available = title ? projectTypesFor(catalog, title) : [];
+  const originalType = title === project?.title ? project.projectType : null;
+  const typeOptions = withCurrent(available ?? projectTypes, originalType ?? undefined);
+  const needsType = (available === undefined || available.length > 0) && !(title === project?.title && !project.projectType);
+  const changeTitle = (next: string) => {
+    const options = next ? projectTypesFor(catalog, next) : [];
+    const allowed = withCurrent(options ?? projectTypes, undefined);
+    // Restore the saved value when returning to the original title.
+    // Equal labels on different parents represent separate types.
+    const value = next === project?.title ? project.projectType : allowed.length === 1 ? allowed[0] : "";
+    setValue("projectType", value ?? "", { shouldDirty: true });
+    clearErrors("projectType");
+  };
   const status = useWatch({ control, name: "status" });
   const estimatedCost = useWatch({ control, name: "estimatedCost" });
   // A new project has no donations allocated yet, so it starts as Planned (or Cancelled).
@@ -166,6 +184,11 @@ function ProjectForm({
   const needsReason = statusCheck?.ok === true && statusCheck.shortfall !== null;
 
   const onSubmit = handleSubmit(async (values) => {
+    // An unchanged older record may have no type even if its title now has types.
+    if (needsType && !values.projectType) {
+      setError("projectType", { message: "Choose a project type" }, { shouldFocus: true });
+      return;
+    }
     try {
       // The reason only belongs to a completion below the estimate; the create form has no such field.
       if (!needsReason && "completionReason" in values) delete values.completionReason;
@@ -211,7 +234,7 @@ function ProjectForm({
           hint={titleOptions.length > 0 ? "From the Projects list in Admin → Lookups" : "No project names yet: an administrator adds them in Admin → Lookups"}
         >
           {(control) => (
-            <Select {...control} autoFocus {...register("title")}>
+            <Select {...control} autoFocus {...register("title", { onChange: (event) => changeTitle(event.target.value) })}>
               <option value="">Choose a project…</option>
               {titleOptions.map((name) => (
                 <option key={name} value={name}>
@@ -224,13 +247,13 @@ function ProjectForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label="Type"
-            required
+            required={needsType}
             error={errors.projectType?.message}
-            hint={typeOptions.length > 0 ? undefined : "Add project types in Admin → Lookups"}
+            hint={title && typeOptions.length === 0 ? title + " has no types" : undefined}
           >
             {(control) => (
-              <Select {...control} {...register("projectType")}>
-                <option value="">Choose a type…</option>
+              <Select {...control} {...register("projectType")} value={type} required={needsType} disabled={!title || typeOptions.length === 0}>
+                <option value="">{!title ? "Choose a project first" : typeOptions.length > 0 ? "Choose a type…" : ""}</option>
                 {typeOptions.map((type) => (
                   <option key={type} value={type}>
                     {type}
