@@ -2648,7 +2648,7 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 
 ### Not verified, and things to know
 - Only the vendor phone rule works at once. The rest needs the forms in FE-012. Today's forms keep working unchanged.
-- The browser suite was not run: Codex was changing the front-end at the time. It runs with the review of FE-010 and FE-011.
+- Today's portal was checked against this API and the next entry's, on a clean copy of the commit without Codex's unfinished work: browser tests 39 of 39, front-end unit tests 432.
 
 ## 2026-12-21 — Two people editing one record (API); handoff FE-013
 
