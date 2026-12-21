@@ -303,8 +303,11 @@ describe("beneficiaries", () => {
     expect(patched.status).toBe(200);
     expect(patched.body).toMatchObject({ familyCount: 5, contact: null, hasContact: false });
 
-    expect((await pm.delete(`${base}/${second.body.id}`)).status).toBe(204);
-    expect((await pm.delete(`${base}/${second.body.id}`)).status).toBe(404);
+    // Removing needs records:remove, which a project manager does not have.
+    expect((await pm.delete(`${base}/${second.body.id}`)).status).toBe(403);
+    const { client: admin } = await clientFor("admin");
+    expect((await admin.delete(`${base}/${second.body.id}`)).status).toBe(204);
+    expect((await admin.delete(`${base}/${second.body.id}`)).status).toBe(404);
     const list = await pm.get(base);
     expect(list.body.data.map((b: Beneficiary) => b.id)).toEqual([first.id]);
 
@@ -354,7 +357,8 @@ describe("beneficiaries", () => {
     // A beneficiary cannot be reached through another project's URL.
     const wrongProject = `/v1/projects/${other.id}/beneficiaries/${created.body.id}`;
     expect((await pm.patch(wrongProject, { familyCount: 9 })).status).toBe(404);
-    expect((await pm.delete(wrongProject)).status).toBe(404);
+    const { client: admin } = await clientFor("admin");
+    expect((await admin.delete(wrongProject)).status).toBe(404);
 
     expect((await viewer.post(base, {})).status).toBe(403);
     expect((await finance.patch(`${base}/${created.body.id}`, { familyCount: 3 })).status).toBe(403);

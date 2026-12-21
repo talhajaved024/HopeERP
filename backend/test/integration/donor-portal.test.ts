@@ -607,7 +607,6 @@ describe("photos and videos for a donation", () => {
 
     expect((await viewer.get(`/v1/donations/${a.id}/media`)).status).toBe(200);
     expect((await viewer.post(`/v1/donations/${a.id}/media/presign`, { mimeType: "image/jpeg", bytes: 10 })).status).toBe(403);
-    expect((await pm.post(`/v1/donations/${a.id}/media/presign`, { mimeType: "image/jpeg", bytes: 10 })).status).toBe(403);
     expect((await new Client().get(`/v1/donations/${a.id}/media`)).status).toBe(401);
     expect((await finance.get(`/v1/donations/${randomUUID()}/media`)).status).toBe(404);
 

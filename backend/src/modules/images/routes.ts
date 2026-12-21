@@ -68,7 +68,7 @@ imagesRouter.patch(
 );
 imagesRouter.delete(
   "/projects/:id/images/:imageId",
-  authorize("projects:write"),
+  authorize("projects:write", "records:remove"),
   validate({ params: imageParamsSchema }),
   remove,
 );

@@ -11,7 +11,7 @@ import { withAuditTx, type Actor } from "../../db/tx";
 import { toIso } from "../../lib/dates";
 import { money } from "../../lib/money";
 import { decodeCursor, toPage } from "../../lib/pagination";
-import { notFound, unprocessable, validationFailed } from "../../lib/problem";
+import { forbidden, notFound, unprocessable, validationFailed } from "../../lib/problem";
 import * as donationsRepo from "../donations/repository";
 import * as projectsRepo from "../projects/repository";
 import type { RecordScope } from "../access/scope";
@@ -86,11 +86,14 @@ export function createAllocation(
  *    its allocations below its estimated cost: those statuses were given because the money was
  *    there (owner's rule, 29 Nov 2026). A project completed below its estimate (with a written
  *    reason) cannot lose any more. To take money out, the project is moved back first.
+ *  - Reducing takes money away from a project, so it needs `allocations:reduce` (`mayReduce`); a
+ *    project manager may only add (owner's rule, 21 Dec 2026).
  */
 export function updateAllocation(
   id: string,
   patch: AllocationUpdate,
   actor: Actor,
+  mayReduce: boolean,
 ): Promise<Allocation> {
   return withAuditTx(actor, async (tx) => {
     const current = await repo.lockById(tx, id);
@@ -100,6 +103,9 @@ export function updateAllocation(
     await donationsRepo.lockById(tx, current.donationId);
     const project = await projectsRepo.lockById(tx, current.projectId);
     const change = money(patch.amount).minus(current.amount);
+    if (change.lessThan(0) && !mayReduce) {
+      throw forbidden("You can add money to this allocation, but not lower it");
+    }
     if (change.greaterThan(0)) {
       if (project && isProjectClosed(project.status)) throw projectClosed();
     }

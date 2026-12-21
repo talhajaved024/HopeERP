@@ -81,7 +81,7 @@ donationMediaRouter.patch(
 );
 donationMediaRouter.delete(
   "/donations/:id/media/:mediaId",
-  authorize("donations:write"),
+  authorize("donations:write", "records:remove"),
   validate({ params: mediaParamsSchema }),
   remove,
 );

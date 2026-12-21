@@ -30,6 +30,25 @@ export const paymentCreateSchema = z.object({
 export type PaymentCreate = z.infer<typeof paymentCreateSchema>;
 export type PaymentCreateInput = z.input<typeof paymentCreateSchema>;
 
+/**
+ * PATCH /payments/:id: corrects how a payment was recorded (owner's rule, 21 Dec 2026). The amount
+ * is never changed: a wrong amount is reversed and recorded again. An `amount` in the request is
+ * refused rather than ignored, so nobody believes it was changed.
+ */
+export const paymentUpdateSchema = z
+  .object({
+    method: paymentMethodSchema.optional(),
+    paymentDate: dateSchema.optional(),
+    transactionRef: nullableText(120),
+    amount: z.undefined("The amount cannot be changed. Reverse the payment and record it again.").optional(),
+  })
+  .refine((v) => v.method !== undefined || v.paymentDate !== undefined || v.transactionRef !== undefined, {
+    message: "Provide at least one field to update",
+  })
+  .transform(({ method, paymentDate, transactionRef }) => ({ method, paymentDate, transactionRef }));
+export type PaymentUpdate = z.infer<typeof paymentUpdateSchema>;
+export type PaymentUpdateInput = z.input<typeof paymentUpdateSchema>;
+
 export const paymentReverseSchema = z.object({
   reason: z.string().trim().min(3, "Give a reason for the reversal").max(500),
 });

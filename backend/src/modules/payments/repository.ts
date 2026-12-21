@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
-import type { PaymentCreate, PaymentListQuery } from "@hope/shared";
+import type { PaymentCreate, PaymentListQuery, PaymentUpdate } from "@hope/shared";
 import type { Executor } from "../../db/client";
 import { donations, donors, payments } from "../../db/tables";
 import type { CursorKey } from "../../lib/pagination";
@@ -85,11 +85,22 @@ export async function lockById(ex: Executor, id: string) {
       id: payments.id,
       donationId: payments.donationId,
       isReversed: payments.isReversed,
+      method: payments.method,
+      paymentDate: payments.paymentDate,
+      transactionRef: payments.transactionRef,
     })
     .from(payments)
     .where(eq(payments.id, id))
     .for("update");
   return row;
+}
+
+/** Corrects how a payment was recorded; never its amount, which only a reversal undoes. */
+export async function updateDetails(ex: Executor, id: string, patch: PaymentUpdate): Promise<void> {
+  await ex
+    .update(payments)
+    .set({ method: patch.method, paymentDate: patch.paymentDate, transactionRef: patch.transactionRef })
+    .where(eq(payments.id, id));
 }
 
 /** Payments are never deleted: reversal flips the flag and the trigger re-derives the donation. */

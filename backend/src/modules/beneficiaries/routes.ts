@@ -32,7 +32,7 @@ beneficiariesRouter.patch(
 );
 beneficiariesRouter.delete(
   "/projects/:id/beneficiaries/:bid",
-  authorize("projects:write"),
+  authorize("projects:write", "records:remove"),
   validate({ params: beneficiaryParamsSchema }),
   controller.remove,
 );

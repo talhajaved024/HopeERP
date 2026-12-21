@@ -5,6 +5,7 @@ import type {
   PaymentListQuery,
   PaymentResult,
   PaymentReverse,
+  PaymentUpdate,
 } from "@hope/shared";
 import type { Permission } from "@hope/shared";
 import { db, type Executor } from "../../db/client";
@@ -53,12 +54,12 @@ async function result(tx: Executor, paymentId: string, donationId: string): Prom
  *  - the date of payment is not in the future: a payment is money already received. One day of
  *    slack covers the difference between the server's clock (UTC) and the user's.
  */
-export async function assertPayable(input: PaymentCreate, path = ""): Promise<void> {
-  if (!(await getCatalog()).paymentMethods.some((m) => m.code === input.method)) {
+export async function assertPayable(input: Partial<Pick<PaymentCreate, "method" | "paymentDate">>, path = ""): Promise<void> {
+  if (input.method !== undefined && !(await getCatalog()).paymentMethods.some((m) => m.code === input.method)) {
     throw validationFailed([{ path: `${path}method`, message: "Choose a payment method from the list" }]);
   }
   const latest = addDays(new Date(), 1).toISOString().slice(0, 10);
-  if (input.paymentDate > latest) {
+  if (input.paymentDate !== undefined && input.paymentDate > latest) {
     throw validationFailed([{ path: `${path}paymentDate`, message: "The date of payment cannot be in the future" }]);
   }
 }
@@ -149,6 +150,39 @@ export async function recordPayment(
     }
     throw err;
   }
+}
+
+/**
+ * Corrects the date, Paid Via or Transaction ID of a payment (owner's rule, 21 Dec 2026). The
+ * amount never changes here: a wrong amount is reversed and recorded again.
+ *
+ * A receipt prints these details, so while the donation's receipt is active they cannot change:
+ * the receipt is voided first, as for a reversal. The audit trigger keeps the old and new values.
+ */
+export function updatePayment(paymentId: string, patch: PaymentUpdate, actor: Actor): Promise<PaymentResult> {
+  return withAuditTx(actor, async (tx) => {
+    const payment = await repo.lockById(tx, paymentId);
+    if (!payment) throw notFound("Payment");
+    if (payment.isReversed) throw conflict("This payment has been reversed, so it cannot be changed");
+    // Only what really changes is checked and written: a payment made through a Paid Via entry
+    // that has since been switched off can still have its date corrected.
+    const changes: PaymentUpdate = {
+      method: patch.method === payment.method ? undefined : patch.method,
+      paymentDate: patch.paymentDate === payment.paymentDate ? undefined : patch.paymentDate,
+      transactionRef: patch.transactionRef === payment.transactionRef ? undefined : patch.transactionRef,
+    };
+    if (Object.values(changes).every((v) => v === undefined)) return result(tx, paymentId, payment.donationId);
+
+    // Locked so a receipt cannot be issued for this donation between the check and the change.
+    await donationsRepo.lockById(tx, payment.donationId);
+    const receiptNo = await receiptsRepo.activeReceiptNo(tx, payment.donationId);
+    if (receiptNo) {
+      throw conflict(`Receipt ${receiptNo} was issued for this donation and shows these payment details. Void the receipt first, then correct the payment.`);
+    }
+    await assertPayable(changes);
+    await repo.updateDetails(tx, paymentId, changes);
+    return result(tx, paymentId, payment.donationId);
+  });
 }
 
 /**

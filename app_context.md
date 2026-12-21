@@ -2348,3 +2348,44 @@ Poppins for headings only, Inter for the body, tables and forms. Inter is narrow
 ## 2026-12-16 — Rule: only the owner pushes
 
 The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted work locally and reports it; the owner pushes. Updated in `AGENTS.md` §7, `team/README.md` and `README.md` (Production). Codex still never commits.
+
+## 2026-12-16 — Front-end session close (Codex)
+
+- The owner confirmed acceptance. All 12 handoffs through FE-006, including follow-ups, are accepted. No front-end handoff remains open.
+- Claude's FE-006 review confirmed 379 front-end unit tests in 52 files and 35 of 35 browser tests. This resolves the pending browser run in my implementation entry. The self-reset check passed without an extra sign-in.
+- Updated `front-end/AGENTS.md` with the local version route, sign-in budget, MFA trace precautions and test ordering. Updated the testing notes in `hope-erp/docs/01-frontend.md`.
+- Next session, check `team/handoffs/README.md` and newer entries here. Codex leaves changes in the working tree. Claude commits accepted work locally. Only the owner pushes to `main`, which deploys after checks pass.
+
+## 2026-12-21 — Project managers add and update, never remove (API; screens in FE-007)
+
+**Implemented by Claude Code.** Owner's request: project managers contribute data, so they add and update donors, donations, payments, projects and reports, "but cannot remove any data".
+
+### Owner's decisions
+- **Payments:** the date, Paid Via and Transaction ID can be corrected, not the amount. A wrong amount is still reversed.
+- **Allocations:** a project manager assigns and increases, and never lowers one.
+
+### Behaviour
+- Project managers got `donors:write`, `donations:write`, `payments:write` and `allocations:write`. They already had projects and reports.
+- **Removing is now a permission of its own, `records:remove`.** It is needed, with the write permission, to remove a donor, a beneficiary, a project photo or a photo/video shared with a donor. Super admin, Manager Operations and Finance have it, so nothing changes for them.
+- **Project managers lose something they had:** removing project photos and beneficiaries.
+- Lowering an allocation needs `allocations:reduce` (same three roles).
+- New `PATCH /v1/payments/:id` corrects a payment, for everyone with `payments:write`. Refused when the payment is reversed or the donation has an active receipt. An `amount` in the request is refused, not ignored. Old and new values are in the audit log.
+- Unchanged: project managers don't reverse payments, or issue or void receipts.
+- `donors:write` also brings setup codes and donor link requests, for the donors they added.
+
+### Files
+- Migration `0052_project_manager_adds_and_updates.sql` (permissions, grants, descriptions; no table change). Applied to the development database.
+- `packages/shared/src/constants.ts`, `packages/shared/src/donations.ts` (`paymentUpdateSchema`).
+- `backend/src/modules/payments/*`, `allocations/{controller,service}.ts`, and the DELETE routes of `donors`, `beneficiaries`, `images`, `donation-media`.
+- Docs: `README.md`, `02-backend.md`, `03-database.md`, `04-build-plan.md`, `hope-erp/CLAUDE.md`. Handoff `team/handoffs/FE-007-project-manager-adds-and-updates.md`.
+
+### Tests
+- New `backend/test/integration/project-manager.test.ts` (11 tests): the full flow as a project manager, every removal refused, and the payment correction rules. Seven test files that treated the project manager as "not allowed" were updated.
+- `announcements.test.ts` failed when run on its own: it counted donor accounts left behind by another file. It now links its own donors.
+- Backend 500, shared 40, front-end 379 unit tests pass; typecheck and lint clean. The backend suite was run in four parallel parts (`vitest run --shard=n/4`), each with its own database.
+
+### Not verified, and things to know
+- The browser suite was not run: no screen has changed yet. Until FE-007 is built, project managers would still see Remove buttons that the API refuses.
+- **Own records:** Finance doesn't see donations a project manager records, so Finance can't issue their receipts unless the Finance role is set to all records (Admin → Roles). Owner to decide.
+- While a release is installed, the old copy runs for a moment with the new grants, and it would let a project manager remove donors and shared photos. The same applies if the app is rolled back without reverting the grants.
+- Noticed, not changed: Announcements shows "read by" out of accounts linked to a donor record, although accounts not linked yet also see announcements.

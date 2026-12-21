@@ -232,6 +232,7 @@ const csp = [
 - `next-intl`, English now; use logical CSS properties (`ms-`, `me-`, `ps-`) so Urdu RTL can be added.
 
 ## 9. Testing
+- **Users password resets as built (FE-006).** MSW tests cover both entry points, session wording, unsaved edits, eligibility and API errors. In `e2e/staff-invite.spec.ts`, Manager Operations requests a personal link, reloads the protected Users page and continues inviting a colleague in the same session.
 - Vitest + Testing Library + MSW for components/hooks/forms.
 - Storybook for every `components/ui` item in light/dark.
 - Playwright E2E per role: donor → donation → payment → receipt → allocation → project completion → completion report; viewer cannot see write actions; every role must pass MFA.

@@ -172,7 +172,6 @@ describe("POST /v1/allocations", () => {
   it("403 for roles without allocations:write; 401 without a session", async () => {
     const donation = await createDonation("1000");
     const project = await createProject();
-    expect((await allocate(donation.id, project.id, "10", pm)).status).toBe(403);
     expect((await allocate(donation.id, project.id, "10", viewer)).status).toBe(403);
     expect((await new Client().get("/v1/allocations")).status).toBe(401);
   });
@@ -223,7 +222,7 @@ describe("PATCH /v1/allocations/:id", () => {
     expect((await finance.patch(url, { amount: "0" })).status).toBe(422);
     expect((await finance.patch(url, {})).status).toBe(422);
     expect((await finance.patch(`/v1/allocations/${randomUUID()}`, { amount: "5" })).status).toBe(404);
-    expect((await pm.patch(url, { amount: "5" })).status).toBe(403);
+    expect((await viewer.patch(url, { amount: "5" })).status).toBe(403);
   });
 
   it("allocations are never deleted", async () => {

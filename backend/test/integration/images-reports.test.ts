@@ -194,10 +194,13 @@ describe("image upload", () => {
     expect((await finance.delete(url)).status).toBe(403);
     // Not reachable through another project's URL.
     expect((await pm.patch(`/v1/projects/${other.id}/images/${image!.id}`, { caption: "x" })).status).toBe(404);
-    expect((await pm.delete(`/v1/projects/${other.id}/images/${image!.id}`)).status).toBe(404);
+    const { client: admin } = await clientFor("admin");
+    expect((await admin.delete(`/v1/projects/${other.id}/images/${image!.id}`)).status).toBe(404);
 
-    expect((await pm.delete(url)).status).toBe(204);
-    expect((await pm.delete(url)).status).toBe(404);
+    // Removing needs records:remove, which a project manager does not have.
+    expect((await pm.delete(url)).status).toBe(403);
+    expect((await admin.delete(url)).status).toBe(204);
+    expect((await admin.delete(url)).status).toBe(404);
     expect(await listImages(project)).toEqual([]);
     expect([...objects.keys()].filter((k) => k.includes(project.id))).toEqual([]);
   });

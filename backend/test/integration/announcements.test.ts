@@ -11,7 +11,7 @@ import {
 } from "@hope/shared";
 import { setMailer, type Mail } from "../../src/lib/mailer";
 import { flushDonorBackground } from "../../src/modules/donor-portal/service";
-import { Client, PASSWORD, clientFor, problem, query, slug, type TestUser } from "../helpers";
+import { Client, PASSWORD, clientFor, problem, query, slug, uniquePhone, type TestUser } from "../helpers";
 
 const A = "/v1/announcements";
 const D = "/v1/donor-portal/announcements";
@@ -119,6 +119,10 @@ describe("what donors see", () => {
   it("every donor sees a live announcement, unread until they mark it themselves", async () => {
     const first = await donor();
     const second = await donor();
+    // The audience counts accounts linked to a donor record: adding a phone number links them.
+    for (const { client } of [first, second]) {
+      expect((await client.write("/v1/donor-portal/me/phone", { phone: uniquePhone() })).status).toBe(200);
+    }
     const announcement = await publish(admin);
 
     const mine = await seenBy(first.client);

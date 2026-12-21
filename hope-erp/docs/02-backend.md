@@ -152,13 +152,15 @@ Check **permissions**, never role names, in routes.
 | Permission | admin | finance | project_manager | viewer |
 |---|:-:|:-:|:-:|:-:|
 | `donors:read` | ✔ | ✔ | ✔ | ✔ |
-| `donors:write` | ✔ | ✔ | | |
-| `donations:write` | ✔ | ✔ | | |
-| `payments:write` | ✔ | ✔ | | |
+| `donors:write` | ✔ | ✔ | ✔ | |
+| `donations:write` | ✔ | ✔ | ✔ | |
+| `payments:write` | ✔ | ✔ | ✔ | |
 | `payments:reverse` | ✔ | ✔ | | |
 | `projects:read` | ✔ | ✔ | ✔ | ✔ |
 | `projects:write` | ✔ | | ✔ | |
-| `allocations:write` | ✔ | ✔ | | |
+| `allocations:write` | ✔ | ✔ | ✔ | |
+| `allocations:reduce` | ✔ | ✔ | | |
+| `records:remove` | ✔ | ✔ | | |
 | `receipts:issue` | ✔ | ✔ | | |
 | `receipts:void` | ✔ | ✔ | | |
 | `reports:generate` | ✔ | | ✔ | |
@@ -239,23 +241,24 @@ Conventions: JSON only; camelCase fields; money as decimal strings; dates `YYYY-
 | GET | `/auth/sessions` · DELETE `/auth/sessions/:id` | session | |
 | GET | `/donors?search=&country=&city=` | donors:read | trigram search when `search` set |
 | POST | `/donors` | donors:write | server generates `donorCode` |
-| GET / PATCH / DELETE | `/donors/:id` | donors:read / write / write | DELETE = soft delete (sets `deleted_at`); always allowed, history kept |
+| GET / PATCH / DELETE | `/donors/:id` | donors:read / write / write | DELETE = soft delete (sets `deleted_at`); also needs `records:remove`; history kept |
 | GET | `/donors/:id/timeline` | donors:read | donations, payments, receipts, allocations |
 | GET | `/campaigns` · POST · PATCH `/campaigns/:id` | donors:read / donations:write | |
 | POST | `/donations` | donations:write | header `Idempotency-Key: <uuid>` required; optional nested first payment, which also needs `payments:write` (403 otherwise, nothing written) |
 | GET | `/donations?status=&from=&to=&donorId=&campaignId=` | donors:read | |
 | GET / PATCH | `/donations/:id` | donors:read / donations:write | PATCH cannot change `amount` below `amountPaid` or allocated total |
 | POST | `/donations/:id/payments` | payments:write | header `Idempotency-Key: <uuid>` required (one per opened payment form): a repeat returns the first payment with 200; the same key with a different payment, donation or person is 409 `idempotency-key-reused` |
+| PATCH | `/payments/:id` | payments:write | corrects `method`, `paymentDate`, `transactionRef`; `amount` is refused (422). 409 when reversed or while the donation has an active receipt |
 | POST | `/payments/:id/reverse` | payments:reverse | `{reason}` |
 | GET | `/projects?status=&area=&type=` | projects:read | |
 | POST / PATCH | `/projects`, `/projects/:id` | projects:write | server generates `projectCode` |
 | GET | `/projects/:id/funding` | projects:read | from `v_project_funding` |
-| POST / PATCH / DELETE | `/projects/:id/beneficiaries[/:bid]` | projects:write | |
+| POST / PATCH / DELETE | `/projects/:id/beneficiaries[/:bid]` | projects:write | DELETE also needs `records:remove` |
 | POST | `/projects/:id/images/presign` | projects:write | `{mimeType,bytes,stage}` → `{uploadUrl,key}` |
 | POST | `/projects/:id/images/confirm` | projects:write | `{key,caption?}` → queues image job |
-| PATCH / DELETE | `/projects/:id/images/:imageId` | projects:write | reorder / remove |
+| PATCH / DELETE | `/projects/:id/images/:imageId` | projects:write | reorder / remove; DELETE also needs `records:remove` |
 | POST | `/allocations` | allocations:write | `{donationId,projectId,amount}` |
-| PATCH / DELETE | `/allocations/:id` | allocations:write | |
+| PATCH | `/allocations/:id` | allocations:write | `{amount}`, the new total; lowering it also needs `allocations:reduce`. There is no DELETE |
 | POST | `/receipts` | receipts:issue | `{donationId, email?: boolean}` → 202 `{receiptId, jobId}` |
 | GET | `/receipts?donationId=&status=` | receipts:issue | |
 | POST | `/receipts/:id/email` | receipts:issue | |

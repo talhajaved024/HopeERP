@@ -72,6 +72,8 @@ export const PERMISSIONS = [
   "projects:read",
   "projects:write",
   "allocations:write",
+  /** Lower an existing allocation, which takes money away from a project. */
+  "allocations:reduce",
   "receipts:issue",
   "receipts:void",
   "reports:generate",
@@ -81,6 +83,8 @@ export const PERMISSIONS = [
   "security:manage",
   "announcements:manage",
   "roles:manage",
+  /** Remove a donor, beneficiary, photo or video. Needed as well as the record's write permission. */
+  "records:remove",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

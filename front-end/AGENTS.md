@@ -26,6 +26,7 @@ front-end/src/
 │  │               reports, admin/* (users, audit, import, anomalies, lookups, announcements, roles)
 │  ├─ (donor)/my/  donor area (own session, no sidebar)
 │  ├─ view-as/     impersonation views of another user's portal
+│  ├─ bff/version/route.ts     public release ID, served locally without an API call
 │  └─ bff/[...path]/route.ts   the only path from the browser to the API
 ├─ features/<feature>/{api.ts, search-params.ts, components/, hooks/}
 ├─ components/     ui/ (kit), shell/ (sidebar, topbar, bell, session, lookups, shortcuts), data-table, pager, skeletons
@@ -172,4 +173,10 @@ Naming: kebab-case files, PascalCase components, camelCase JSON fields, `import 
   `expectAccessible`, `bffPost`). Seeded roles: `admin` (super admin), `regular_admin` (Manager
   Operations), `finance`, `project_manager`, `viewer`. Each account may sign in at most 5
   times per 15 minutes. How to run beside the dev server: root `AGENTS.md` §6.
+- **Sign-in budget.** Keep a clean run at four attempts or fewer per account, including wrong passwords.
+  This leaves room for a worker restart. Reuse a signed-in page within the file where possible.
+- **Trace safety and run order.** Keep tracing off in `03-screens.spec.ts` and `staff-invite.spec.ts`
+  to protect MFA setup keys and QR codes. Playwright can group files by fixture options, so
+  `--list` does not guarantee execution order. Keep the donor phone scan before permanent link
+  confirmation in `06-donor-portal.spec.ts`. The receipt scan must handle both first send and resend.
 - Commands: `npm run typecheck -w front-end`, `npm run lint -w front-end`, `npm test -w front-end`.

@@ -6,6 +6,7 @@ import {
   paymentCreateSchema,
   paymentListQuerySchema,
   paymentReverseSchema,
+  paymentUpdateSchema,
 } from "@hope/shared";
 import { authorize } from "../../middleware/authorize";
 import { validate } from "../../middleware/validate";
@@ -31,6 +32,12 @@ paymentsRouter.post(
   authorize(PAYMENT_WRITE),
   validate({ params: idParamsSchema, headers: idempotencyHeadersSchema, body: paymentCreateSchema }),
   controller.record,
+);
+paymentsRouter.patch(
+  "/payments/:id",
+  authorize(PAYMENT_WRITE),
+  validate({ params: idParamsSchema, body: paymentUpdateSchema }),
+  controller.update,
 );
 paymentsRouter.post(
   "/payments/:id/reverse",

@@ -95,6 +95,19 @@ manager, Viewer) starts as own records. A super admin changes it in **Admin → 
 
 The administrator role is labelled **Manager Operations** (its code stays `admin`).
 
+### Project managers add and update, never remove (since 21 Dec 2026)
+
+- **They can** add and update donors, donations, payments, projects and completion reports, and assign
+  donations to projects.
+- **They can't** remove a donor, beneficiary, photo or video, reverse a payment, issue or void a receipt, or
+  lower an allocation. Removing is its own permission (`records:remove`), and so is lowering an allocation
+  (`allocations:reduce`). The super admin, Manager Operations and Finance have both.
+- **Correcting a payment** (anyone with `payments:write`): the date, Paid Via and Transaction ID. The amount
+  never changes: a wrong amount is reversed and recorded again. While the donation has an active receipt,
+  the receipt is voided first.
+- With own records, a donation a project manager records is not visible to Finance, so Finance can't issue its
+  receipt unless the Finance role sees all records.
+
 ## Data protection
 
 - **Always fresh.** The portal never reuses earlier answers as current: every screen opening,

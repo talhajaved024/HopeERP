@@ -150,17 +150,18 @@ describe("every /v1 route declares access and validation", () => {
   });
 });
 
-/** The matrix of docs/02-backend.md §6 as seeded by migration 0007 (roles are data now). */
+/** The matrix of docs/02-backend.md §6 as seeded by migration 0007 and changed since, last by 0052 (roles are data now). */
 describe("permission matrix (docs/02-backend.md §6)", () => {
   const yes: Record<Permission, UserRole[]> = {
     "donors:read": ["super_admin", "admin", "finance", "project_manager", "viewer"],
-    "donors:write": ["super_admin", "admin", "finance"],
-    "donations:write": ["super_admin", "admin", "finance"],
-    "payments:write": ["super_admin", "admin", "finance"],
+    "donors:write": ["super_admin", "admin", "finance", "project_manager"],
+    "donations:write": ["super_admin", "admin", "finance", "project_manager"],
+    "payments:write": ["super_admin", "admin", "finance", "project_manager"],
     "payments:reverse": ["super_admin", "admin", "finance"],
     "projects:read": ["super_admin", "admin", "finance", "project_manager", "viewer"],
     "projects:write": ["super_admin", "admin", "project_manager"],
-    "allocations:write": ["super_admin", "admin", "finance"],
+    "allocations:write": ["super_admin", "admin", "finance", "project_manager"],
+    "allocations:reduce": ["super_admin", "admin", "finance"],
     "receipts:issue": ["super_admin", "admin", "finance"],
     "receipts:void": ["super_admin", "admin", "finance"],
     "reports:generate": ["super_admin", "admin", "project_manager"],
@@ -170,6 +171,7 @@ describe("permission matrix (docs/02-backend.md §6)", () => {
     "security:manage": ["super_admin"],
     "announcements:manage": ["super_admin", "admin"],
     "roles:manage": ["super_admin"],
+    "records:remove": ["super_admin", "admin", "finance"],
   };
 
   it("matches the specification exactly", async () => {
@@ -201,8 +203,8 @@ describe("enforcement", () => {
     expect(slug(res)).toBe("unauthorized");
   });
 
-  it("403 when the role lacks the permission (viewer and project manager cannot write donors)", async () => {
-    for (const role of ["viewer", "project_manager"] as const) {
+  it("403 when the role lacks the permission (a viewer cannot write donors)", async () => {
+    for (const role of ["viewer"] as const) {
       const { client } = await clientFor(role);
       expect((await client.get("/v1/donors")).status).toBe(200);
       const res = await client.post("/v1/donors", donor);

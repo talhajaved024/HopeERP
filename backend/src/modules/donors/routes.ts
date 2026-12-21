@@ -37,7 +37,7 @@ donorsRouter.patch(
 );
 donorsRouter.delete(
   "/:id",
-  authorize("donors:write"),
+  authorize("donors:write", "records:remove"),
   validate({ params: idParamsSchema }),
   controller.remove,
 );

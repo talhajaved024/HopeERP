@@ -89,6 +89,7 @@ describe("without a session", () => {
       ["patch", `/v1/donations/${donation.id}`],
       ["post", `/v1/donations/${donation.id}/payments`],
       ["post", `/v1/payments/${id}/reverse`],
+      ["patch", `/v1/payments/${id}`],
       ["post", "/v1/allocations"],
       ["post", "/v1/receipts"],
       ["post", `/v1/receipts/${receipt.receiptId}/void`],
@@ -135,6 +136,7 @@ describe("with a session of the wrong role", () => {
       await viewer.patch(`/v1/donors/${donor.id}`, { fullName: "Nope" }),
       await viewer.post("/v1/donations", { donorId: donor.id, donationDate: "2026-08-03", amount: "1" }, { "Idempotency-Key": randomUUID() }),
       await viewer.post(`/v1/donations/${donation.id}/payments`, { method: "cash", amount: "1", paymentDate: "2026-08-04" }),
+      await viewer.patch(`/v1/payments/${id}`, { paymentDate: "2026-08-04" }),
       await viewer.post("/v1/receipts", { donationId: donation.id }),
       await viewer.post(`/v1/receipts/${receipt.receiptId}/void`, { reason: "because" }),
       await viewer.post("/v1/projects", { title: "Nope", projectType: "Solar" }),
@@ -147,14 +149,15 @@ describe("with a session of the wrong role", () => {
     expect(attempts.map((r) => r.status)).toEqual(attempts.map(() => 403));
   });
 
-  it("finance cannot manage users or lookups; a project manager cannot touch money", async () => {
+  it("finance cannot manage users or lookups; a project manager cannot remove records, reverse payments or handle receipts", async () => {
     const finance = clients.get("finance")!;
     const pm = clients.get("project_manager")!;
     expect((await finance.patch(`/v1/admin/users/${users.get("viewer")!.id}`, { role: "admin" })).status).toBe(403);
     expect((await finance.post(`/v1/admin/users/${users.get("admin")!.id}/reset-password`, {})).status).toBe(403);
-    expect((await pm.post(`/v1/donations/${donation.id}/payments`, { method: "cash", amount: "1", paymentDate: "2026-08-04" })).status).toBe(403);
+    expect((await pm.delete(`/v1/donors/${donor.id}`)).status).toBe(403);
+    expect((await pm.post(`/v1/payments/${id}/reverse`, { reason: "because" })).status).toBe(403);
+    expect((await pm.post(`/v1/receipts/${receipt.receiptId}/void`, { reason: "because" })).status).toBe(403);
     expect((await pm.post("/v1/receipts", { donationId: donation.id })).status).toBe(403);
-    expect((await pm.patch(`/v1/donations/${donation.id}`, { amount: "1" })).status).toBe(403);
   });
 });
 

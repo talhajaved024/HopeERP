@@ -183,10 +183,10 @@ describe("POST /v1/donations", () => {
     expect(deleted.status).toBe(404);
   });
 
-  it("401 without a session; 403 for viewer and project manager", async () => {
+  it("401 without a session; 403 for a viewer", async () => {
     const anonymous = new Client();
     expect((await anonymous.get("/v1/donations")).status).toBe(401);
-    for (const client of [viewer, manager]) {
+    for (const client of [viewer]) {
       const res = await client.post("/v1/donations", donationBody(), key());
       expect(res.status).toBe(403);
       expect(slug(res)).toBe("forbidden");
@@ -316,7 +316,7 @@ describe("payments", () => {
     expect((await pay(randomUUID(), "10")).status).toBe(404);
 
     const body = { method: "cash", amount: "10", paymentDate: "2026-08-04" };
-    for (const client of [viewer, manager]) {
+    for (const client of [viewer]) {
       const res = await client.post(`/v1/donations/${donation.id}/payments`, body);
       expect(res.status).toBe(403);
     }

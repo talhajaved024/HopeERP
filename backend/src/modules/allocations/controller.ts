@@ -4,6 +4,7 @@ import { actorOf } from "../../middleware/actor";
 import { input } from "../../middleware/validate";
 import * as service from "./service";
 import { assertInScope, scopeOf } from "../access/scope";
+import { hasPermission } from "../lookups/catalog";
 
 type IdParams = { id: string };
 
@@ -21,5 +22,6 @@ export const create: RequestHandler = async (req, res) => {
 export const update: RequestHandler = async (req, res) => {
   const { body, params } = input<AllocationUpdate, unknown, IdParams>(req);
   await assertInScope(await scopeOf(req), "allocation", params.id);
-  res.json(await service.updateAllocation(params.id, body, actorOf(req)));
+  const mayReduce = req.user ? await hasPermission(req.user.role, "allocations:reduce") : false;
+  res.json(await service.updateAllocation(params.id, body, actorOf(req), mayReduce));
 };
