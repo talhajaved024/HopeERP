@@ -431,6 +431,26 @@ export const usersInApp = app.table("users", {
 	check("users_full_name_check", sql`(length(full_name) >= 2) AND (length(full_name) <= 120)`),
 ]);
 
+export const passwordResetTokensInApp = app.table("password_reset_tokens", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	userId: uuid("user_id").notNull(),
+	tokenHash: bytea("token_hash").notNull(),
+	expiresAt: timestamp("expires_at", { withTimezone: true, mode: 'string' }).notNull(),
+	usedAt: timestamp("used_at", { withTimezone: true, mode: 'string' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	purpose: text().default('reset').notNull(),
+}, (table) => [
+	index("password_reset_tokens_invite_idx").using("btree", table.userId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")).where(sql`(purpose = 'invite'::text)`),
+	index("password_reset_tokens_user_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [usersInApp.id],
+			name: "password_reset_tokens_user_id_fkey"
+		}).onDelete("cascade"),
+	unique("password_reset_tokens_token_hash_key").on(table.tokenHash),
+	check("password_reset_tokens_purpose_check", sql`purpose = ANY (ARRAY['reset'::text, 'invite'::text])`),
+]);
+
 export const paymentsInApp = app.table("payments", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	donationId: uuid("donation_id").notNull(),
@@ -442,6 +462,7 @@ export const paymentsInApp = app.table("payments", {
 	recordedBy: uuid("recorded_by"),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	idempotencyKey: uuid("idempotency_key"),
+	revision: integer().default(1).notNull(),
 }, (table) => [
 	index("payments_donation_idx").using("btree", table.donationId.asc().nullsLast().op("uuid_ops")),
 	uniqueIndex("payments_idempotency_key_uq").using("btree", table.idempotencyKey.asc().nullsLast().op("uuid_ops")).where(sql`(idempotency_key IS NOT NULL)`),
@@ -464,26 +485,6 @@ export const paymentsInApp = app.table("payments", {
 			name: "payments_recorded_by_fkey"
 		}),
 	check("payments_amount_check", sql`(amount)::numeric > (0)::numeric`),
-]);
-
-export const passwordResetTokensInApp = app.table("password_reset_tokens", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	userId: uuid("user_id").notNull(),
-	tokenHash: bytea("token_hash").notNull(),
-	expiresAt: timestamp("expires_at", { withTimezone: true, mode: 'string' }).notNull(),
-	usedAt: timestamp("used_at", { withTimezone: true, mode: 'string' }),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	purpose: text().default('reset').notNull(),
-}, (table) => [
-	index("password_reset_tokens_invite_idx").using("btree", table.userId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")).where(sql`(purpose = 'invite'::text)`),
-	index("password_reset_tokens_user_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
-	foreignKey({
-			columns: [table.userId],
-			foreignColumns: [usersInApp.id],
-			name: "password_reset_tokens_user_id_fkey"
-		}).onDelete("cascade"),
-	unique("password_reset_tokens_token_hash_key").on(table.tokenHash),
-	check("password_reset_tokens_purpose_check", sql`purpose = ANY (ARRAY['reset'::text, 'invite'::text])`),
 ]);
 
 export const notificationKindsInApp = app.table("notification_kinds", {
@@ -705,6 +706,46 @@ export const projectStatusHistoryInApp = app.table("project_status_history", {
 		}).onDelete("restrict"),
 ]);
 
+export const donorsInApp = app.table("donors", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	donorCode: text("donor_code").notNull(),
+	fullName: text("full_name").notNull(),
+	city: text(),
+	country: char({ length: 2 }),
+	notes: text(),
+	createdBy: uuid("created_by"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
+	emailEnc: bytea("email_enc"),
+	emailHash: bytea("email_hash"),
+	phoneEnc: bytea("phone_enc"),
+	phoneHash: bytea("phone_hash"),
+	gender: text(),
+	phoneSharedBeforeRule: boolean("phone_shared_before_rule").default(false).notNull(),
+	revision: integer().default(1).notNull(),
+}, (table) => [
+	index("donors_code_trgm_idx").using("gin", table.donorCode.asc().nullsLast().op("gin_trgm_ops")),
+	index("donors_country_city_idx").using("btree", table.country.asc().nullsLast().op("text_ops"), table.city.asc().nullsLast().op("bpchar_ops")).where(sql`(deleted_at IS NULL)`),
+	uniqueIndex("donors_email_hash_uq").using("btree", table.emailHash.asc().nullsLast().op("bytea_ops")).where(sql`((email_hash IS NOT NULL) AND (deleted_at IS NULL))`),
+	index("donors_list_idx").using("btree", table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(deleted_at IS NULL)`),
+	index("donors_name_trgm_idx").using("gin", table.fullName.asc().nullsLast().op("gin_trgm_ops")),
+	index("donors_phone_hash_idx").using("btree", table.phoneHash.asc().nullsLast().op("bytea_ops")).where(sql`(phone_hash IS NOT NULL)`),
+	uniqueIndex("donors_phone_hash_uq").using("btree", table.phoneHash.asc().nullsLast().op("bytea_ops")).where(sql`((deleted_at IS NULL) AND (phone_hash IS NOT NULL) AND (NOT phone_shared_before_rule))`),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [usersInApp.id],
+			name: "donors_created_by_fkey"
+		}),
+	unique("donors_donor_code_key").on(table.donorCode),
+	check("donors_email_hash_check", sql`octet_length(email_hash) = 32`),
+	check("donors_email_sealed_ck", sql`(email_enc IS NULL) = (email_hash IS NULL)`),
+	check("donors_full_name_check", sql`(length(full_name) >= 2) AND (length(full_name) <= 160)`),
+	check("donors_gender_check", sql`gender = ANY (ARRAY['female'::text, 'male'::text])`),
+	check("donors_phone_hash_check", sql`octet_length(phone_hash) = 32`),
+	check("donors_phone_sealed_ck", sql`(phone_enc IS NULL) = (phone_hash IS NULL)`),
+]);
+
 export const paymentMethodsInApp = app.table("payment_methods", {
 	code: text().primaryKey().notNull(),
 	label: text().notNull(),
@@ -814,82 +855,6 @@ export const donationSourcesInApp = app.table("donation_sources", {
 	check("donation_sources_label_check", sql`(length(label) >= 2) AND (length(label) <= 60)`),
 ]);
 
-export const donorsInApp = app.table("donors", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	donorCode: text("donor_code").notNull(),
-	fullName: text("full_name").notNull(),
-	city: text(),
-	country: char({ length: 2 }),
-	notes: text(),
-	createdBy: uuid("created_by"),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	deletedAt: timestamp("deleted_at", { withTimezone: true, mode: 'string' }),
-	emailEnc: bytea("email_enc"),
-	emailHash: bytea("email_hash"),
-	phoneEnc: bytea("phone_enc"),
-	phoneHash: bytea("phone_hash"),
-	gender: text(),
-	phoneSharedBeforeRule: boolean("phone_shared_before_rule").default(false).notNull(),
-}, (table) => [
-	index("donors_code_trgm_idx").using("gin", table.donorCode.asc().nullsLast().op("gin_trgm_ops")),
-	index("donors_country_city_idx").using("btree", table.country.asc().nullsLast().op("text_ops"), table.city.asc().nullsLast().op("bpchar_ops")).where(sql`(deleted_at IS NULL)`),
-	uniqueIndex("donors_email_hash_uq").using("btree", table.emailHash.asc().nullsLast().op("bytea_ops")).where(sql`((email_hash IS NOT NULL) AND (deleted_at IS NULL))`),
-	index("donors_list_idx").using("btree", table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("uuid_ops")).where(sql`(deleted_at IS NULL)`),
-	index("donors_name_trgm_idx").using("gin", table.fullName.asc().nullsLast().op("gin_trgm_ops")),
-	index("donors_phone_hash_idx").using("btree", table.phoneHash.asc().nullsLast().op("bytea_ops")).where(sql`(phone_hash IS NOT NULL)`),
-	uniqueIndex("donors_phone_hash_uq").using("btree", table.phoneHash.asc().nullsLast().op("bytea_ops")).where(sql`((deleted_at IS NULL) AND (phone_hash IS NOT NULL) AND (NOT phone_shared_before_rule))`),
-	foreignKey({
-			columns: [table.createdBy],
-			foreignColumns: [usersInApp.id],
-			name: "donors_created_by_fkey"
-		}),
-	unique("donors_donor_code_key").on(table.donorCode),
-	check("donors_email_hash_check", sql`octet_length(email_hash) = 32`),
-	check("donors_email_sealed_ck", sql`(email_enc IS NULL) = (email_hash IS NULL)`),
-	check("donors_full_name_check", sql`(length(full_name) >= 2) AND (length(full_name) <= 160)`),
-	check("donors_gender_check", sql`gender = ANY (ARRAY['female'::text, 'male'::text])`),
-	check("donors_phone_hash_check", sql`octet_length(phone_hash) = 32`),
-	check("donors_phone_sealed_ck", sql`(phone_enc IS NULL) = (phone_hash IS NULL)`),
-]);
-
-export const announcementsInApp = app.table("announcements", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	title: text().notNull(),
-	body: text().notNull(),
-	publishedAt: timestamp("published_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	expiresOn: date("expires_on"),
-	withdrawnAt: timestamp("withdrawn_at", { withTimezone: true, mode: 'string' }),
-	withdrawnBy: uuid("withdrawn_by"),
-	createdBy: uuid("created_by").notNull(),
-	updatedBy: uuid("updated_by"),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
-	index("announcements_created_by_idx").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
-	index("announcements_list_idx").using("btree", table.publishedAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")),
-	index("announcements_updated_by_idx").using("btree", table.updatedBy.asc().nullsLast().op("uuid_ops")),
-	index("announcements_withdrawn_by_idx").using("btree", table.withdrawnBy.asc().nullsLast().op("uuid_ops")),
-	foreignKey({
-			columns: [table.createdBy],
-			foreignColumns: [usersInApp.id],
-			name: "announcements_created_by_fkey"
-		}),
-	foreignKey({
-			columns: [table.updatedBy],
-			foreignColumns: [usersInApp.id],
-			name: "announcements_updated_by_fkey"
-		}),
-	foreignKey({
-			columns: [table.withdrawnBy],
-			foreignColumns: [usersInApp.id],
-			name: "announcements_withdrawn_by_fkey"
-		}),
-	check("announcements_body_check", sql`(length(body) >= 1) AND (length(body) <= 4000)`),
-	check("announcements_check", sql`(withdrawn_at IS NULL) = (withdrawn_by IS NULL)`),
-	check("announcements_title_check", sql`(length(title) >= 3) AND (length(title) <= 120)`),
-]);
-
 export const donationsInApp = app.table("donations", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	donorId: uuid("donor_id").notNull(),
@@ -913,6 +878,7 @@ export const donationsInApp = app.table("donations", {
 	receivedVia: text("received_via"),
 	projectNameCode: text("project_name_code"),
 	projectTypeCode: text("project_type_code"),
+	revision: integer().default(1).notNull(),
 }, (table) => [
 	index("donations_campaign_idx").using("btree", table.campaignId.asc().nullsLast().op("uuid_ops")).where(sql`(campaign_id IS NOT NULL)`),
 	index("donations_donor_idx").using("btree", table.donorId.asc().nullsLast().op("date_ops"), table.donationDate.desc().nullsFirst().op("date_ops")),
@@ -965,6 +931,43 @@ export const donationsInApp = app.table("donations", {
 	check("donations_type_needs_project", sql`(project_type_code IS NULL) OR (project_name_code IS NOT NULL)`),
 ]);
 
+export const announcementsInApp = app.table("announcements", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	title: text().notNull(),
+	body: text().notNull(),
+	publishedAt: timestamp("published_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	expiresOn: date("expires_on"),
+	withdrawnAt: timestamp("withdrawn_at", { withTimezone: true, mode: 'string' }),
+	withdrawnBy: uuid("withdrawn_by"),
+	createdBy: uuid("created_by").notNull(),
+	updatedBy: uuid("updated_by"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("announcements_created_by_idx").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
+	index("announcements_list_idx").using("btree", table.publishedAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")),
+	index("announcements_updated_by_idx").using("btree", table.updatedBy.asc().nullsLast().op("uuid_ops")),
+	index("announcements_withdrawn_by_idx").using("btree", table.withdrawnBy.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [usersInApp.id],
+			name: "announcements_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.updatedBy],
+			foreignColumns: [usersInApp.id],
+			name: "announcements_updated_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.withdrawnBy],
+			foreignColumns: [usersInApp.id],
+			name: "announcements_withdrawn_by_fkey"
+		}),
+	check("announcements_body_check", sql`(length(body) >= 1) AND (length(body) <= 4000)`),
+	check("announcements_check", sql`(withdrawn_at IS NULL) = (withdrawn_by IS NULL)`),
+	check("announcements_title_check", sql`(length(title) >= 3) AND (length(title) <= 120)`),
+]);
+
 export const dataBackfillsInApp = app.table("data_backfills", {
 	name: text().primaryKey().notNull(),
 	completedAt: timestamp("completed_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
@@ -986,38 +989,6 @@ export const createRequestsInApp = app.table("create_requests", {
 		}),
 	check("create_requests_kind_check", sql`kind = ANY (ARRAY['project'::text, 'vendor'::text])`),
 	check("create_requests_request_hash_check", sql`octet_length(request_hash) = 32`),
-]);
-
-export const vendorsInApp = app.table("vendors", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	vendorCode: text("vendor_code").notNull(),
-	name: text().notNull(),
-	phoneEnc: bytea("phone_enc").notNull(),
-	bankName: text("bank_name"),
-	accountTitleEnc: bytea("account_title_enc"),
-	accountNumberEnc: bytea("account_number_enc"),
-	photoKey: text("photo_key"),
-	cnicFrontKey: text("cnic_front_key"),
-	cnicBackKey: text("cnic_back_key"),
-	isActive: boolean("is_active").default(true).notNull(),
-	createdBy: uuid("created_by"),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	phoneHash: bytea("phone_hash"),
-}, (table) => [
-	index("vendors_created_by_idx").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
-	index("vendors_list_idx").using("btree", table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")),
-	uniqueIndex("vendors_phone_hash_uq").using("btree", table.phoneHash.asc().nullsLast().op("bytea_ops")).where(sql`(phone_hash IS NOT NULL)`),
-	foreignKey({
-			columns: [table.createdBy],
-			foreignColumns: [usersInApp.id],
-			name: "vendors_created_by_fkey"
-		}),
-	unique("vendors_vendor_code_key").on(table.vendorCode),
-	check("vendors_bank_name_check", sql`length(bank_name) <= 120`),
-	check("vendors_name_check", sql`(length(name) >= 2) AND (length(name) <= 160)`),
-	check("vendors_phone_hash_check", sql`octet_length(phone_hash) = 32`),
-	check("vendors_vendor_code_check", sql`vendor_code ~ '^VN-[0-9]{6,}$'::text`),
 ]);
 
 export const projectSeriesInApp = app.table("project_series", {
@@ -1055,6 +1026,7 @@ export const projectsInApp = app.table("projects", {
 	serialSeries: text("serial_series"),
 	serialNo: integer("serial_no"),
 	serialYear: smallint("serial_year"),
+	revision: integer().default(1).notNull(),
 }, (table) => [
 	index("projects_area_idx").using("btree", table.deploymentArea.asc().nullsLast().op("text_ops")),
 	index("projects_list_idx").using("btree", table.createdAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("uuid_ops")),
@@ -1085,6 +1057,39 @@ export const projectsInApp = app.table("projects", {
 	check("projects_progress_pct_check", sql`(progress_pct >= 0) AND (progress_pct <= 100)`),
 	check("projects_serial_complete", sql`num_nonnulls(serial_series, serial_no, serial_year) = ANY (ARRAY[0, 3])`),
 	check("projects_serial_no_check", sql`serial_no > 0`),
+]);
+
+export const vendorsInApp = app.table("vendors", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	vendorCode: text("vendor_code").notNull(),
+	name: text().notNull(),
+	phoneEnc: bytea("phone_enc").notNull(),
+	bankName: text("bank_name"),
+	accountTitleEnc: bytea("account_title_enc"),
+	accountNumberEnc: bytea("account_number_enc"),
+	photoKey: text("photo_key"),
+	cnicFrontKey: text("cnic_front_key"),
+	cnicBackKey: text("cnic_back_key"),
+	isActive: boolean("is_active").default(true).notNull(),
+	createdBy: uuid("created_by"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	phoneHash: bytea("phone_hash"),
+	revision: integer().default(1).notNull(),
+}, (table) => [
+	index("vendors_created_by_idx").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
+	index("vendors_list_idx").using("btree", table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")),
+	uniqueIndex("vendors_phone_hash_uq").using("btree", table.phoneHash.asc().nullsLast().op("bytea_ops")).where(sql`(phone_hash IS NOT NULL)`),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [usersInApp.id],
+			name: "vendors_created_by_fkey"
+		}),
+	unique("vendors_vendor_code_key").on(table.vendorCode),
+	check("vendors_bank_name_check", sql`length(bank_name) <= 120`),
+	check("vendors_name_check", sql`(length(name) >= 2) AND (length(name) <= 160)`),
+	check("vendors_phone_hash_check", sql`octet_length(phone_hash) = 32`),
+	check("vendors_vendor_code_check", sql`vendor_code ~ '^VN-[0-9]{6,}$'::text`),
 ]);
 
 export const rolePermissionsInApp = app.table("role_permissions", {

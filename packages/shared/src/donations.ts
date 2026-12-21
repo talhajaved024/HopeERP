@@ -1,12 +1,15 @@
 import { z } from "zod";
 import {
+  changesSomething,
   currencySchema,
   dateSchema,
+  expectedRevision,
   idSchema,
   nullableText,
   optionalText,
   paginationQuerySchema,
   positiveMoneySchema,
+  type Revisioned,
 } from "./common";
 import { DEFAULT_CURRENCY, LOOKUP_CODE_PATTERN, PAYMENT_METHOD_PATTERN, PAYMENT_MODES, PAYMENT_STATUSES, type PaymentMode } from "./constants";
 
@@ -42,6 +45,7 @@ export type PaymentCreateInput = z.input<typeof paymentCreateSchema>;
  */
 export const paymentUpdateSchema = z
   .object({
+    expectedRevision,
     method: paymentMethodSchema.optional(),
     paymentDate: dateSchema.optional(),
     transactionRef: nullableText(120),
@@ -50,7 +54,12 @@ export const paymentUpdateSchema = z
   .refine((v) => v.method !== undefined || v.paymentDate !== undefined || v.transactionRef !== undefined, {
     message: "Provide at least one field to update",
   })
-  .transform(({ method, paymentDate, transactionRef }) => ({ method, paymentDate, transactionRef }));
+  .transform(({ method, paymentDate, transactionRef, expectedRevision: revision }) => ({
+    method,
+    paymentDate,
+    transactionRef,
+    ...(revision !== undefined ? { expectedRevision: revision } : {}),
+  }));
 export type PaymentUpdate = z.infer<typeof paymentUpdateSchema>;
 export type PaymentUpdateInput = z.input<typeof paymentUpdateSchema>;
 
@@ -67,7 +76,7 @@ export const paymentListQuerySchema = paginationQuerySchema.extend({
 });
 export type PaymentListQuery = z.infer<typeof paymentListQuerySchema>;
 
-export interface Payment {
+export interface Payment extends Revisioned {
   id: string;
   donationId: string;
   method: PaymentMethod;
@@ -132,6 +141,7 @@ export type DonationCreateInput = z.input<typeof donationCreateSchema>;
 /** PATCH: `amount` may not drop below what is already paid or allocated (enforced by the API). */
 export const donationUpdateSchema = z
   .object({
+    expectedRevision,
     campaignId: idSchema.nullable().optional(),
     donationDate: dateSchema.optional(),
     amount: positiveMoneySchema.optional(),
@@ -146,7 +156,7 @@ export const donationUpdateSchema = z
     projectNameCode: z.string().regex(LOOKUP_CODE_PATTERN).nullable().optional(),
     projectTypeCode: z.string().regex(LOOKUP_CODE_PATTERN).nullable().optional(),
   })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+  .refine(changesSomething, {
     message: "Provide at least one field to update",
   });
 export type DonationUpdate = z.infer<typeof donationUpdateSchema>;
@@ -165,7 +175,7 @@ export const donationListQuerySchema = paginationQuerySchema.extend({
 });
 export type DonationListQuery = z.infer<typeof donationListQuerySchema>;
 
-export interface Donation {
+export interface Donation extends Revisioned {
   id: string;
   /** The sheet's Record No: assigned by the database, continuing the sheet's numbering. */
   recordNo: number;

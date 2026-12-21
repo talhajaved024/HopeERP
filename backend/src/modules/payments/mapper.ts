@@ -13,6 +13,7 @@ export function toPayment(row: PaymentRow): Payment {
     transactionRef: row.transactionRef,
     isReversed: row.isReversed,
     createdAt: toIso(row.createdAt),
+    revision: row.revision,
   };
 }
 

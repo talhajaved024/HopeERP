@@ -1,4 +1,4 @@
-import { POSSIBLE_DUPLICATE, PROBLEM_BASE_URL, type Problem, type ProblemFieldError } from "@hope/shared";
+import { POSSIBLE_DUPLICATE, PROBLEM_BASE_URL, RECORD_CHANGED, type Problem, type ProblemFieldError } from "@hope/shared";
 
 /** An error that maps to an RFC 9457 problem response. Anything else becomes a 500. */
 export class HttpProblem extends Error {
@@ -66,6 +66,20 @@ export const conflict = (detail: string, errors?: ProblemFieldError[]) =>
 /** Not an error by itself: the form asks, and can be sent again without `warnIfDuplicate`. */
 export const possibleDuplicate = (detail: string) =>
   new HttpProblem({ status: 409, slug: POSSIBLE_DUPLICATE, title: "This may already be recorded", detail });
+
+/**
+ * Called with the locked row, before anything is written. `expected` is the revision the user's form
+ * was opened with; undefined when the client doesn't check.
+ */
+export function assertUnchanged(what: string, expected: number | undefined, current: number): void {
+  if (expected === undefined || expected === current) return;
+  throw new HttpProblem({
+    status: 409,
+    slug: RECORD_CHANGED,
+    title: `This ${what} was changed`,
+    detail: `This ${what} was changed after you opened it, so your changes were not saved. Check the latest details, then save again.`,
+  });
+}
 
 export const validationFailed = (errors: ProblemFieldError[], detail = "The request is invalid") =>
   new HttpProblem({

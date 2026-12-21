@@ -18,7 +18,7 @@ import { audit, withAuditTx, type Actor } from "../../db/tx";
 import { toIso } from "../../lib/dates";
 import { decodeCursor, toPage } from "../../lib/pagination";
 import { createdBefore, createOnce, type CreateRequest } from "../../lib/once";
-import { notFound, unprocessable, validationFailed } from "../../lib/problem";
+import { assertUnchanged, notFound, unprocessable, validationFailed } from "../../lib/problem";
 import { getCatalog } from "../lookups/catalog";
 import { notify } from "../notifications/events";
 import { assertVendorOffered } from "../vendors/service";
@@ -54,6 +54,7 @@ export function toProject(row: ProjectRow): Project {
     donorCount: row.donorCount,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
+    revision: row.revision,
   };
 }
 
@@ -165,6 +166,7 @@ export async function updateProject(id: string, patch: ProjectUpdate, actor: Act
   return withAuditTx(actor, async (tx) => {
     const current = await repo.lockById(tx, id);
     if (!current) throw notFound("Project");
+    assertUnchanged("project", patch.expectedRevision, current.revision);
 
     const title = patch.title ?? current.title;
     let projectType = patch.projectType !== undefined ? patch.projectType : current.projectType;

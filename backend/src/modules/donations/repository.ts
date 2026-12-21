@@ -49,6 +49,7 @@ const donationColumns = {
   createdBy: donations.createdBy,
   createdAt: donations.createdAt,
   updatedAt: donations.updatedAt,
+  revision: donations.revision,
   amountAllocated: sql<string>`${allocatedSum}::numeric(14,2)::text`,
 };
 
@@ -124,6 +125,7 @@ export async function lockById(ex: Executor, id: string) {
   const [row] = await ex
     .select({
       id: donations.id,
+      revision: donations.revision,
       amount: donations.amount,
       amountPaid: donations.amountPaid,
       currency: donations.currency,

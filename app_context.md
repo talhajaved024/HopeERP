@@ -2649,3 +2649,23 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 ### Not verified, and things to know
 - Only the vendor phone rule works at once. The rest needs the forms in FE-012. Today's forms keep working unchanged.
 - The browser suite was not run: Codex was changing the front-end at the time. It runs with the review of FE-010 and FE-011.
+
+## 2026-12-21 — Two people editing one record (API); handoff FE-013
+
+**Owner's decision:** the second person is told, instead of overwriting the first.
+
+### Behaviour
+- Donors, donations, payments, projects and vendors have a revision number that goes up with each edit. The form sends the number it was opened with. If the record changed since, nothing is saved and the API says so.
+- Recording a payment, allocating a donation or a change in a serial's donor count does not count as an edit, so it causes no false warnings.
+- The number is left out of the audit history.
+
+### Files
+- `hope-erp/db/migrations/0061_record_revisions.sql`, `packages/shared/src/{common,constants,donors,donations,projects,vendors}.ts`, `backend/src/lib/problem.ts`, `backend/src/modules/{donors,donations,payments,projects,vendors}/`.
+- Handoff `team/handoffs/FE-013-edit-conflicts.md`.
+
+### Tests
+- `backend/test/integration/edit-conflicts.test.ts` (8). All pass: backend 558, shared 40, typecheck of all three parts, backend lint.
+
+### Not verified, and things to know
+- Nobody is warned until the forms send the number (FE-013). Until then the last save wins, as before.
+- Not covered: allocation amounts, users, lookups, announcements, campaigns and beneficiaries.

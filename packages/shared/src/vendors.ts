@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { idSchema, nullableText, optionalText, paginationQuerySchema } from "./common";
+import {
+  changesSomething,
+  expectedRevision,
+  idSchema,
+  nullableText,
+  optionalText,
+  paginationQuerySchema,
+  type Revisioned,
+} from "./common";
 import { IMAGE_MAX_BYTES, IMAGE_MIME_TYPES, type ProjectStatus } from "./constants";
 import { PHONE_REGEX } from "./donors";
 
@@ -50,6 +58,7 @@ export type VendorCreateInput = z.input<typeof vendorCreateSchema>;
 /** PATCH /vendors/:id. `null` clears a bank detail or removes an image; name and phone can only change. */
 export const vendorUpdateSchema = z
   .object({
+    expectedRevision,
     name: name.optional(),
     phone: phone.optional(),
     bankName: nullableText(120),
@@ -61,7 +70,7 @@ export const vendorUpdateSchema = z
     /** Switched off: no longer offered for projects. Vendors are never deleted. */
     isActive: z.boolean().optional(),
   })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+  .refine(changesSomething, {
     message: "Provide at least one field to update",
   });
 export type VendorUpdate = z.infer<typeof vendorUpdateSchema>;
@@ -105,7 +114,7 @@ export interface VendorListItem extends VendorRef {
 }
 
 /** GET /vendors/:id */
-export interface Vendor extends VendorListItem {
+export interface Vendor extends VendorListItem, Revisioned {
   bankName: string | null;
   accountTitle: string | null;
   accountNumber: string | null;

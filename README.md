@@ -215,6 +215,10 @@ and a Transaction ID already used with the same payment method. **The form asks 
 `possible-duplicate`) when the donor already has a donation of the same amount and date, or the donation already has a payment of
 the same amount and date and no Transaction ID was entered. Both can be genuine, so staff can save them anyway.
 
+**Two people editing one record** (migration `0061`): donors, donations, payments, projects and vendors carry a `revision`. A form
+sends the one it was opened with (`expectedRevision`). If someone changed the record since, the API answers 409 `record-changed`
+and saves nothing. Payments and allocations don't raise it. Without `expectedRevision` the last save wins, as before.
+
 ## Project serials
 
 Projects are numbered as in the club's Excel files (since 21 Dec 2026, migrations `0057` and `0058`): `FH01178-026` is series FH, 1 donor,

@@ -19,6 +19,8 @@ export const IDEMPOTENCY_HEADER = "idempotency-key";
  * same form again (same Idempotency-Key) without `warnIfDuplicate`.
  */
 export const POSSIBLE_DUPLICATE = "possible-duplicate";
+/** 409 on a PATCH sent with `expectedRevision`: the record was changed after it was opened. Nothing was saved. */
+export const RECORD_CHANGED = "record-changed";
 export const PROBLEM_BASE_URL = "https://api.hopeclub.org/problems/";
 
 // Donor portal sessions: separate cookies, so a donor session is never a staff session.

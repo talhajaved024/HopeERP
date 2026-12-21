@@ -47,6 +47,7 @@ const projectColumns = {
   completionNote: projects.completionNote,
   createdAt: projects.createdAt,
   updatedAt: projects.updatedAt,
+  revision: projects.revision,
   allocated: sql<string>`f.allocated::numeric(14,2)::text`,
   fundingGap: sql<string | null>`f.funding_gap::numeric(14,2)::text`,
   donorCount: sql<number>`f.donor_count::int`,
@@ -105,6 +106,7 @@ export async function lockById(ex: Executor, id: string) {
   const [row] = await ex
     .select({
       id: projects.id,
+      revision: projects.revision,
       title: projects.title,
       projectType: projects.projectType,
       vendorId: projects.vendorId,

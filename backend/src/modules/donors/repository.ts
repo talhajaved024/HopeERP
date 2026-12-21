@@ -95,6 +95,12 @@ export async function insert(ex: Executor, input: DonorCreate, createdBy: string
   return row;
 }
 
+/** Locks the donor for an edit. Undefined when it does not exist or was removed. */
+export async function lockRevision(ex: Executor, id: string): Promise<number | undefined> {
+  const [row] = await ex.select({ revision: donors.revision }).from(donors).where(and(eq(donors.id, id), active)).for("update");
+  return row?.revision;
+}
+
 export async function update(
   ex: Executor,
   id: string,

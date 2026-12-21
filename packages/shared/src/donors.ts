@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { emailSchema } from "./auth";
-import { nullableText, optionalText, paginationQuerySchema } from "./common";
+import {
+  changesSomething,
+  expectedRevision,
+  nullableText,
+  optionalText,
+  paginationQuerySchema,
+  type Revisioned,
+} from "./common";
 import { GENDERS, type Gender } from "./constants";
 import type { PaymentMethod, PaymentStatus } from "./donations";
 
@@ -46,6 +53,7 @@ export type DonorCreateInput = z.input<typeof donorCreateSchema>;
  */
 export const donorUpdateSchema = z
   .object({
+    expectedRevision,
     fullName: fullName.optional(),
     gender: z.preprocess(emptyToNull, gender.nullable().optional()),
     email: z.preprocess(emptyToNull, emailSchema.nullable().optional()),
@@ -54,7 +62,7 @@ export const donorUpdateSchema = z
     country: z.preprocess(emptyToNull, country.nullable().optional()),
     notes: nullableText(2000),
   })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+  .refine(changesSomething, {
     message: "Provide at least one field to update",
   });
 export type DonorUpdate = z.infer<typeof donorUpdateSchema>;
@@ -66,7 +74,7 @@ export const donorListQuerySchema = paginationQuerySchema.extend({
 });
 export type DonorListQuery = z.infer<typeof donorListQuerySchema>;
 
-export interface Donor {
+export interface Donor extends Revisioned {
   id: string;
   donorCode: string;
   fullName: string;

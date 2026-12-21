@@ -13,7 +13,7 @@ import { audit, withAuditTx, type Actor } from "../../db/tx";
 import { decodeCursor, toPage } from "../../lib/pagination";
 import { addDays, longDate } from "../../lib/dates";
 import { money } from "../../lib/money";
-import { conflict, HttpProblem, isUniqueViolation, notFound, possibleDuplicate, validationFailed } from "../../lib/problem";
+import { assertUnchanged, conflict, HttpProblem, isUniqueViolation, notFound, possibleDuplicate, validationFailed } from "../../lib/problem";
 import { getCatalog } from "../lookups/catalog";
 import * as receiptsRepo from "../receipts/repository";
 import * as donationsRepo from "../donations/repository";
@@ -172,6 +172,7 @@ export function updatePayment(paymentId: string, patch: PaymentUpdate, actor: Ac
     const payment = await repo.lockById(tx, paymentId);
     if (!payment) throw notFound("Payment");
     if (payment.isReversed) throw conflict("This payment has been reversed, so it cannot be changed");
+    assertUnchanged("payment", patch.expectedRevision, payment.revision);
     // Only what really changes is checked and written: a payment made through a Paid Via entry
     // that has since been switched off can still have its date corrected.
     const changes: PaymentUpdate = {

@@ -13,7 +13,7 @@ import { donors } from "../../db/tables";
 import { withAuditTx, type Actor } from "../../db/tx";
 import { toIso } from "../../lib/dates";
 import { decodeCursor, toPage } from "../../lib/pagination";
-import { conflict, isUniqueViolation, notFound } from "../../lib/problem";
+import { assertUnchanged, conflict, isUniqueViolation, notFound } from "../../lib/problem";
 import { openContacts, phoneLookup } from "./contacts";
 import { notify } from "../notifications/events";
 import { ownsDonor, type RecordScope } from "../access/scope";
@@ -40,6 +40,7 @@ export function toDonor(row: DonorRow, scope: RecordScope): Donor {
     notes: row.notes,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
+    revision: row.revision,
   };
 }
 
@@ -106,6 +107,9 @@ export async function createDonor(input: DonorCreate, actor: Actor & { id: strin
 
 export async function updateDonor(id: string, patch: DonorUpdate, actor: Actor, scope: RecordScope): Promise<Donor> {
   return withAuditTx(actor, async (tx) => {
+    const revision = await repo.lockRevision(tx, id);
+    if (revision === undefined) throw notFound("Donor");
+    assertUnchanged("donor", patch.expectedRevision, revision);
     const newNumber = await assertPhoneFree(tx, patch.phone, id);
     const row = await repo.update(tx, id, patch, { newNumber });
     if (!row) throw notFound("Donor");

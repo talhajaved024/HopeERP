@@ -48,6 +48,22 @@ export function nullableText(max: number) {
     .optional();
 }
 
+/**
+ * PATCH of a donor, donation, payment, project or vendor: the `revision` the record had when the form
+ * was opened. If someone changed it since, the answer is 409 `RECORD_CHANGED`. Left out: no check.
+ */
+export const expectedRevision = z.number().int().positive().optional();
+
+/** A PATCH must change something: `expectedRevision` alone does not. */
+export const changesSomething = (patch: object): boolean =>
+  Object.entries(patch).some(([field, value]) => field !== "expectedRevision" && value !== undefined);
+
+/** Part of every record that can be edited by two people. */
+export interface Revisioned {
+  /** Goes up when the record itself is edited, not when payments or allocations change its totals. */
+  revision?: number;
+}
+
 export const paginationQuerySchema = z.object({
   // 20 rows is a data grid's page; callers that need more in one go (audit, pick-lists) ask for up to 100.
   limit: z.coerce.number().int().min(1).max(100).default(20),

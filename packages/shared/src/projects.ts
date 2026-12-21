@@ -1,13 +1,16 @@
 import { z } from "zod";
 import {
+  changesSomething,
   currencySchema,
   dateSchema,
+  expectedRevision,
   idSchema,
   moneySchema,
   nullableText,
   optionalText,
   paginationQuerySchema,
   positiveMoneySchema,
+  type Revisioned,
 } from "./common";
 import { vendorIdSchema, type VendorRef } from "./vendors";
 import { COMPLETION_REASON_MAX, COMPLETION_REASON_MIN } from "./project-rules";
@@ -79,6 +82,7 @@ export type ProjectCreateInput = z.input<typeof projectCreateSchema>;
  */
 export const projectUpdateSchema = z
   .object({
+    expectedRevision,
     title: title.optional(),
     projectType: z.preprocess(emptyToNull, projectType.nullable().optional()),
     vendorId: z.preprocess(emptyToNull, vendorIdSchema.nullable().optional()),
@@ -108,7 +112,7 @@ export const projectUpdateSchema = z
         .optional(),
     ),
   })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), {
+  .refine(changesSomething, {
     message: "Provide at least one field to update",
   });
 export type ProjectUpdate = z.infer<typeof projectUpdateSchema>;
@@ -127,7 +131,7 @@ export const projectListQuerySchema = paginationQuerySchema.extend({
 });
 export type ProjectListQuery = z.infer<typeof projectListQuerySchema>;
 
-export interface Project {
+export interface Project extends Revisioned {
   id: string;
   /**
    * "FH01178-026" for types with a serial series: the two digits after the letters count the

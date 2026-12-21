@@ -27,3 +27,4 @@ status of its own row to **In progress**, **Blocked** or **Done, in review**.
 | [FE-010](FE-010-project-serials.md) | Project serials: the counts and each type's serial in Lookups | Ready | 2026-12-21 | | |
 | [FE-011](FE-011-donation-project-type.md) | New Donation: Project, then its types, then the project's serial | Ready | 2026-12-21 | | |
 | [FE-012](FE-012-no-duplicate-records.md) | Save once, and ask before saving what may already be recorded | Ready | 2026-12-21 | | |
+| [FE-013](FE-013-edit-conflicts.md) | Tell the second person when a record changed while they edited it | Ready | 2026-12-21 | | |

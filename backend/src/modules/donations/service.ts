@@ -13,7 +13,7 @@ import { longDate, toIso } from "../../lib/dates";
 import { isLessThan, money, subtractMoney } from "../../lib/money";
 import { assertPayable } from "../payments/service";
 import { decodeCursor, toPage } from "../../lib/pagination";
-import { isUniqueViolation, notFound, possibleDuplicate, unprocessable, validationFailed } from "../../lib/problem";
+import { assertUnchanged, isUniqueViolation, notFound, possibleDuplicate, unprocessable, validationFailed } from "../../lib/problem";
 import type { Executor } from "../../db/client";
 import * as allocationsRepo from "../allocations/repository";
 import { getCatalog } from "../lookups/catalog";
@@ -69,6 +69,7 @@ export function toDonation(row: DonationRow, viewerIsSuper = false): Donation {
     recordedBy: row.recordedBySuper && !viewerIsSuper ? null : row.recordedByName,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
+    revision: row.revision,
   };
 }
 
@@ -253,6 +254,7 @@ export async function updateDonation(
   return withAuditTx(actor, async (tx) => {
     const current = await repo.lockById(tx, id);
     if (!current) throw notFound("Donation");
+    assertUnchanged("donation", patch.expectedRevision, current.revision);
 
     if (patch.amount !== undefined) {
       if (isLessThan(patch.amount, current.amountPaid)) {

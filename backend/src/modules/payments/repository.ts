@@ -15,6 +15,7 @@ const paymentColumns = {
   transactionRef: payments.transactionRef,
   isReversed: payments.isReversed,
   createdAt: payments.createdAt,
+  revision: payments.revision,
 };
 
 function selectPayments(ex: Executor) {
@@ -99,6 +100,7 @@ export async function lockById(ex: Executor, id: string) {
   const [row] = await ex
     .select({
       id: payments.id,
+      revision: payments.revision,
       donationId: payments.donationId,
       isReversed: payments.isReversed,
       method: payments.method,

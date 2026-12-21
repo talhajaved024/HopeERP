@@ -18,7 +18,7 @@ import { decryptField, encryptField } from "../../lib/crypto";
 import { toIso } from "../../lib/dates";
 import { decodeCursor, toPage } from "../../lib/pagination";
 import { createdBefore, createOnce, type CreateRequest } from "../../lib/once";
-import { conflict, notFound, validationFailed } from "../../lib/problem";
+import { assertUnchanged, conflict, notFound, validationFailed } from "../../lib/problem";
 import { openField, phoneLookup } from "../donors/contacts";
 import { publishImage, removeImages, removeUploads, signImage } from "./images";
 
@@ -38,6 +38,7 @@ const columns = {
   isActive: vendors.isActive,
   createdAt: vendors.createdAt,
   updatedAt: vendors.updatedAt,
+  revision: vendors.revision,
   projectCount: sql<number>`(SELECT count(*)::int FROM app.projects p WHERE p.vendor_id = "app"."vendors"."id")`,
 };
 const selectVendors = (ex: Executor) => ex.select(columns).from(vendors);
@@ -117,6 +118,7 @@ export async function getVendor(id: string): Promise<Vendor> {
     cnicBack,
     projects: projectRows,
     updatedAt: toIso(row.updatedAt),
+    revision: row.revision,
   };
 }
 
@@ -227,6 +229,7 @@ export async function updateVendor(id: string, patch: VendorUpdate, actor: Actor
     withAuditTx(actor, async (tx) => {
       const [current] = await tx
         .select({
+          revision: vendors.revision,
           phoneEnc: vendors.phoneEnc,
           accountTitleEnc: vendors.accountTitleEnc,
           accountNumberEnc: vendors.accountNumberEnc,
@@ -238,6 +241,7 @@ export async function updateVendor(id: string, patch: VendorUpdate, actor: Actor
         .where(eq(vendors.id, id))
         .for("update");
       if (!current) throw notFound("Vendor");
+      assertUnchanged("vendor", patch.expectedRevision, current.revision);
       const newPhone = patch.phone !== undefined && differs(patch.phone, current.phoneEnc) ? patch.phone : undefined;
       // The same number written differently is not a new claim on it.
       if (newPhone && !phoneLookup(newPhone).equals(phoneLookup(decryptField(current.phoneEnc)))) await assertPhoneFree(tx, newPhone, id);
