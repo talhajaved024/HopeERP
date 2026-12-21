@@ -30,6 +30,7 @@ const item = (overrides: Partial<LookupItem>): LookupItem => ({
   label: "Water",
   sortOrder: 0,
   isActive: true,
+  projectCode: null,
   bankName: null,
   accountTitle: null,
   accountNumber: null,

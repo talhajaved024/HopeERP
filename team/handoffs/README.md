@@ -22,3 +22,4 @@ status of its own row to **In progress**, **Blocked** or **Done, in review**.
 | [FE-005b](FE-005b-screens-order.md) | The accessibility file now runs last: make its WhatsApp check order-proof | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
 | [FE-006](FE-006-own-password-reset-link.md) | Send a password reset link to your own account (row menu and Edit sheet) | Accepted | 2026-12-16 | 2026-12-16 | 2026-12-16 |
 | [FE-007](FE-007-project-manager-adds-and-updates.md) | Project managers add and update, but never remove; edit a donation, correct a payment, change an allocation | Accepted | 2026-12-21 | 2026-12-21 | 2026-12-21 |
+| [FE-008](FE-008-project-types-under-projects.md) | Lookups: project types belong to a project | Ready | 2026-12-21 | | |

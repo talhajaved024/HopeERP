@@ -44,7 +44,8 @@ const DATES_MESSAGE = "Completion date cannot be before the start date";
 export const projectCreateSchema = z
   .object({
     title,
-    projectType,
+    /** Required when the project has types, empty when it has none (`projectTypesFor`; the API decides). */
+    projectType: z.preprocess(emptyToUndefined, projectType.optional()),
     representative: optionalText(160),
     deploymentArea: optionalText(160),
     address: optionalText(500),
@@ -76,7 +77,7 @@ export type ProjectCreateInput = z.input<typeof projectCreateSchema>;
 export const projectUpdateSchema = z
   .object({
     title: title.optional(),
-    projectType: projectType.optional(),
+    projectType: z.preprocess(emptyToNull, projectType.nullable().optional()),
     representative: nullableText(160),
     deploymentArea: nullableText(160),
     address: nullableText(500),
@@ -121,7 +122,8 @@ export type ProjectListQuery = z.infer<typeof projectListQuerySchema>;
 export interface Project {
   id: string;
   projectCode: string;
-  projectType: string;
+  /** null: the project's name has no types in Admin → Lookups. */
+  projectType: string | null;
   title: string;
   representative: string | null;
   deploymentArea: string | null;

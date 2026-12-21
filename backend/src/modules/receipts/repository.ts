@@ -7,7 +7,6 @@ import {
   donors,
   payments,
   projects,
-  projectTypes,
   receipts,
   users,
   paymentMethods,
@@ -232,13 +231,13 @@ export async function documentData(ex: Executor, id: string) {
       .select({
         projectCode: projects.projectCode,
         title: projects.title,
-        typeLabel: projectTypes.label,
+        // Projects store the type's wording, not its code.
+        typeLabel: projects.projectType,
         deploymentArea: projects.deploymentArea,
         address: projects.address,
       })
       .from(donationAllocations)
       .innerJoin(projects, eq(projects.id, donationAllocations.projectId))
-      .leftJoin(projectTypes, eq(projectTypes.code, projects.projectType))
       .where(eq(donationAllocations.donationId, receipt.donationId))
       .orderBy(projects.projectCode),
   ]);

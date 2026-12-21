@@ -23,6 +23,11 @@ export interface LookupOption {
   label: string;
 }
 
+/** A project type and the project name it belongs to (null: not linked yet, so not offered). */
+export interface ProjectTypeOption extends LookupOption {
+  projectCode: string | null;
+}
+
 export interface StatusOption extends LookupOption {
   tone: LookupTone;
 }
@@ -66,10 +71,26 @@ export interface Lookups {
   paymentMethods: LookupOption[];
   /** Approved project names, managed in Admin → Lookups: the project form's Title. */
   projectNames: LookupOption[];
-  /** Project types, managed in Admin → Lookups: the project form's Type. */
-  projectTypes: LookupOption[];
+  /** Project types, managed in Admin → Lookups: the project form's Type. See `projectTypesFor`. */
+  projectTypes: ProjectTypeOption[];
   /** Where a donation came from, managed in Admin → Lookups. */
   donationSources: LookupOption[];
   /** Label, tone and order of each status, per kind. */
   statuses: Record<StatusKind, StatusOption[]>;
+}
+
+/**
+ * The types a project with this title can have (owner's rule, 21 Dec 2026). The API enforces it and
+ * the project form offers exactly these.
+ *   a list      one of them must be chosen
+ *   []          the project has no types: it is saved without one
+ *   undefined   the title is not in the Projects list (older records): any type is accepted
+ */
+export function projectTypesFor(
+  lookups: { projectNames: readonly LookupOption[]; projectTypes: readonly ProjectTypeOption[] },
+  title: string,
+): ProjectTypeOption[] | undefined {
+  const wanted = title.trim().toLowerCase();
+  const project = lookups.projectNames.find((p) => p.label.toLowerCase() === wanted);
+  return project && lookups.projectTypes.filter((t) => t.projectCode === project.code);
 }

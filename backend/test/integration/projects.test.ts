@@ -79,7 +79,6 @@ describe("POST /v1/projects", () => {
   it("422 with field errors for invalid input", async () => {
     const res = await pm.post("/v1/projects", {
       title: "A",
-      projectType: "",
       mapsUrl: "http://insecure.example.org",
       latitude: 91,
       longitude: 10,
@@ -94,7 +93,6 @@ describe("POST /v1/projects", () => {
       "latitude",
       "mapsUrl",
       "progressPct",
-      "projectType",
       "status",
       "title",
     ]);

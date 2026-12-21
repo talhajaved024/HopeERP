@@ -187,13 +187,17 @@ is simply closed. The open tab checks in every minute. A maintenance job (every 
 
 | Tab | Used for |
 |---|---|
-| Projects | the approved project names: the Title when a project is created |
+| Projects | the approved project names (the Title when a project is created), each with its own project types |
 | Paid Via | where money is received (HC UBL, JazzCash, Easypaisa…), with the account's bank details |
-| Project Type | the Type when a project is created |
 | Source | where a donation came from |
 
 Entries are added, renamed, reordered and switched off, never deleted: records that use one keep it. Changes reach
 every form at once. The lists start with the values found in the club's tracking sheet.
+
+**A project type belongs to a project** (since 21 Dec 2026, migration `0055`). A new project takes one of its own types;
+a project that has no types is saved without one. Two projects may each have a type with the same name. A type that isn't
+linked to a project yet is not offered. The API enforces this whenever a project's title or type changes; project records
+whose title isn't in the list keep accepting any type.
 
 The **New donation** form follows that sheet column by column: Record No (given by the system, starting at 1;
 the sheet's own numbers are not continued), Date, Amount, Project, Source, Via HopeClub number, Beneficiary name, Reference code,

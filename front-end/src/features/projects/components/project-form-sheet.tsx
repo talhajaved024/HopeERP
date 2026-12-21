@@ -130,7 +130,7 @@ function ProjectForm({
     return current && !labels.includes(current) ? [current, ...labels] : labels;
   };
   const titleOptions = withCurrent(projectNames, project?.title);
-  const typeOptions = withCurrent(projectTypes, project?.projectType);
+  const typeOptions = withCurrent(projectTypes, project?.projectType ?? undefined);
   const create = useCreateProject();
   const update = useUpdateProject(project?.id ?? "");
   // The API refuses a currency change once money is allocated; don't offer it.

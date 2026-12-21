@@ -376,8 +376,8 @@ Routes added since this table was written (all exist in `backend/src`):
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | GET | `/admin/lookups/:list` | users:manage | `:list` = `project_names`, `payment_methods`, `project_types`, `donation_sources`; inactive entries included |
-| POST | `/admin/lookups/:list` | users:manage | `{label, bankName?, accountTitle?, accountNumber?, details?}`; the code is made from the label; 409 for a name already in the list |
-| PATCH | `/admin/lookups/:list/:code` | users:manage | label, `isActive`, `sortOrder`, bank details. No DELETE: entries are switched off |
+| POST | `/admin/lookups/:list` | users:manage | `{label, projectCode?, bankName?, accountTitle?, accountNumber?, details?}`; `project_types` needs `projectCode`; the code is made from the label; 409 for a name already in the list (for a type: in its project) |
+| PATCH | `/admin/lookups/:list/:code` | users:manage | label, `isActive`, `sortOrder`, bank details, and `projectCode` to move a type to another project. No DELETE: entries are switched off |
 
 `GET /lookups` also returns the active `projectNames`, `projectTypes` and `donationSources`, and status kinds `gender` and `payment_mode`. `POST /donations` accepts `beneficiaryName`, `notes`, `paymentMode`, `source`, `referenceCode`, `receivedVia` and `projectId` (the whole donation is allocated to that project in the same transaction; needs `allocations:write` as well). A donation returns `recordNo` (sequence from 1, migration `0045`), `projects`, `paidVia`, `receiptNo`, `sourceLabel` and `recordedBy` (null when the recorder is a super admin and the reader is not). `GET /donations` filters by `recordNo` and `source`. Donors have `gender`. The project form picks Title and Type from the lookups; the API still accepts any text for them (imports, existing projects).
 

@@ -6,7 +6,7 @@ import { nullableText, optionalText } from "./common";
  * them read the active entries from GET /v1/lookups; this file is the management side.
  *
  *   project_names     approved project names (the project form's Title)
- *   project_types     project types (the project form's Type)
+ *   project_types     project types (the project form's Type); each belongs to a project name
  *   payment_methods   "Paid Via": where money is received, with the account's bank details
  *   donation_sources  where a donation came from
  */
@@ -28,6 +28,9 @@ export const LOOKUP_LABEL_MAX: Record<LookupList, number> = {
   donation_sources: 60,
 };
 
+/** `project_types` only: the project name (its code) the type belongs to. Ignored for other lists. */
+const projectCode = z.string().regex(/^[a-z][a-z0-9_]{1,39}$/, "Choose the project this type belongs to");
+
 const label = z.string().trim().min(2, "Enter a name of at least 2 characters").max(200);
 
 /** Bank details: only meaningful for `payment_methods`, ignored for the other lists. */
@@ -41,6 +44,8 @@ const bankFields = {
 /** POST /admin/lookups/:list */
 export const lookupItemCreateSchema = z.object({
   label,
+  /** Required by the API for `project_types`. */
+  projectCode: projectCode.optional(),
   bankName: optionalText(120),
   accountTitle: optionalText(160),
   accountNumber: optionalText(60),
@@ -53,6 +58,8 @@ export type LookupItemCreateInput = z.input<typeof lookupItemCreateSchema>;
 export const lookupItemUpdateSchema = z
   .object({
     label: label.optional(),
+    /** Moves a project type to another project, or links one that has none. It cannot be unlinked. */
+    projectCode: projectCode.optional(),
     isActive: z.boolean().optional(),
     sortOrder: z.number().int().min(0).max(30_000).optional(),
     ...bankFields,
@@ -69,6 +76,8 @@ export interface LookupItem {
   label: string;
   sortOrder: number;
   isActive: boolean;
+  /** `project_types` only: the project it belongs to; null while not linked, and in other lists. */
+  projectCode: string | null;
   /** `payment_methods` only; null elsewhere. */
   bankName: string | null;
   accountTitle: string | null;

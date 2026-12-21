@@ -43,13 +43,16 @@ interface Row extends Record<string, unknown> {
   account_title: string | null;
   account_number: string | null;
   details: string | null;
+  project_code: string | null;
 }
 
-/** Lists without bank details answer NULL for those columns, so every list has one shape. */
+/** Columns a list does not have answer NULL, so every list has one shape. */
 function columns(list: LookupList): SQL {
-  return TABLES[list].hasBankDetails
-    ? sql`code, label, sort_order, is_active, bank_name, account_title, account_number, details`
-    : sql`code, label, sort_order, is_active, NULL::text AS bank_name, NULL::text AS account_title, NULL::text AS account_number, NULL::text AS details`;
+  const bank = TABLES[list].hasBankDetails
+    ? sql`bank_name, account_title, account_number, details`
+    : sql`NULL::text AS bank_name, NULL::text AS account_title, NULL::text AS account_number, NULL::text AS details`;
+  const project = list === "project_types" ? sql`project_code` : sql`NULL::text AS project_code`;
+  return sql`code, label, sort_order, is_active, ${bank}, ${project}`;
 }
 
 const toItem = (row: Row): LookupItem => ({
@@ -61,6 +64,7 @@ const toItem = (row: Row): LookupItem => ({
   accountTitle: row.account_title,
   accountNumber: row.account_number,
   details: row.details,
+  projectCode: row.project_code,
 });
 
 function checkLabel(list: LookupList, label: string): void {
@@ -68,14 +72,30 @@ function checkLabel(list: LookupList, label: string): void {
   if (label.length > max) throw validationFailed([{ path: "label", message: `Use at most ${max} characters` }]);
 }
 
-async function labelTaken(ex: Executor, list: LookupList, label: string, exceptCode?: string): Promise<boolean> {
+/** Entries that must not share a name: a project's own types, or the whole of any other list. */
+const siblings = (list: LookupList, projectCode: string | null): SQL =>
+  list === "project_types" ? sql`project_code IS NOT DISTINCT FROM ${projectCode}::text` : sql`true`;
+
+async function labelTaken(ex: Executor, list: LookupList, label: string, projectCode: string | null, exceptCode?: string): Promise<boolean> {
   const result = await ex.execute(
-    sql`SELECT 1 FROM ${tableOf(list)} WHERE lower(label) = lower(${label}) AND code <> ${exceptCode ?? ""} LIMIT 1`,
+    sql`SELECT 1 FROM ${tableOf(list)} WHERE lower(label) = lower(${label}) AND code <> ${exceptCode ?? ""} AND ${siblings(list, projectCode)} LIMIT 1`,
   );
   return result.rows.length > 0;
 }
 
 const duplicate = () => conflict("An entry with this name already exists", [{ path: "label", message: "This name is already in the list" }]);
+
+/** A type belongs to a project that exists. Switched-off projects count: their types can be prepared. */
+async function assertProject(ex: Executor, projectCode: string | undefined): Promise<string> {
+  const found = projectCode
+    ? (await ex.execute(sql`SELECT 1 FROM app.project_names WHERE code = ${projectCode}`)).rows.length > 0
+    : false;
+  if (!projectCode || !found) throw validationFailed([{ path: "projectCode", message: "Choose the project this type belongs to" }]);
+  return projectCode;
+}
+
+const nextPosition = (list: LookupList, projectCode: string | null) =>
+  sql`(SELECT COALESCE(max(sort_order), -1) + 1 FROM ${tableOf(list)} WHERE ${siblings(list, projectCode)})`;
 
 export async function listItems(list: LookupList): Promise<{ data: LookupItem[] }> {
   const result = await db.execute<Row>(sql`SELECT ${columns(list)} FROM ${tableOf(list)} ORDER BY sort_order, lower(label)`);
@@ -85,7 +105,8 @@ export async function listItems(list: LookupList): Promise<{ data: LookupItem[] 
 export function createItem(list: LookupList, body: LookupItemCreate, actor: Actor): Promise<LookupItem> {
   checkLabel(list, body.label);
   return withAuditTx(actor, async (tx) => {
-    if (await labelTaken(tx, list, body.label)) throw duplicate();
+    const projectCode = list === "project_types" ? await assertProject(tx, body.projectCode) : null;
+    if (await labelTaken(tx, list, body.label, projectCode)) throw duplicate();
 
     // A short name that is free: "water", then "water_2", "water_3"…
     const base = lookupCodeFrom(body.label);
@@ -95,18 +116,22 @@ export function createItem(list: LookupList, body: LookupItemCreate, actor: Acto
     let code = base;
     for (let n = 2; taken.has(code); n++) code = `${base.slice(0, 36)}_${n}`;
 
-    const next = sql`(SELECT COALESCE(max(sort_order), -1) + 1 FROM ${tableOf(list)})`;
+    const next = nextPosition(list, projectCode);
     const inserted = TABLES[list].hasBankDetails
       ? await tx.execute<Row>(sql`
           INSERT INTO ${tableOf(list)} (code, label, sort_order, bank_name, account_title, account_number, details)
           VALUES (${code}, ${body.label}, ${next}, ${body.bankName ?? null}, ${body.accountTitle ?? null}, ${body.accountNumber ?? null}, ${body.details ?? null})
           RETURNING ${columns(list)}`)
-      : await tx.execute<Row>(sql`
+      : list === "project_types"
+        ? await tx.execute<Row>(sql`
+          INSERT INTO ${tableOf(list)} (code, label, sort_order, project_code) VALUES (${code}, ${body.label}, ${next}, ${projectCode})
+          RETURNING ${columns(list)}`)
+        : await tx.execute<Row>(sql`
           INSERT INTO ${tableOf(list)} (code, label, sort_order) VALUES (${code}, ${body.label}, ${next})
           RETURNING ${columns(list)}`);
     const row = inserted.rows[0];
     if (!row) throw new Error("Lookup insert returned no row");
-    await audit(tx, { action: "LOOKUP_ADDED", actorId: actor.id, ip: actor.ip, tableName: TABLES[list].table, data: { code, label: body.label } });
+    await audit(tx, { action: "LOOKUP_ADDED", actorId: actor.id, ip: actor.ip, tableName: TABLES[list].table, data: { code, label: body.label, ...(projectCode ? { projectCode } : {}) } });
     return toItem(row);
   });
 }
@@ -116,12 +141,17 @@ export function updateItem(list: LookupList, code: string, patch: LookupItemUpda
   return withAuditTx(actor, async (tx) => {
     const current = (await tx.execute<Row>(sql`SELECT ${columns(list)} FROM ${tableOf(list)} WHERE code = ${code} FOR UPDATE`)).rows[0];
     if (!current) throw notFound("Lookup entry");
-    if (patch.label !== undefined && (await labelTaken(tx, list, patch.label, code))) throw duplicate();
+    const moved = list === "project_types" && patch.projectCode !== undefined && patch.projectCode !== current.project_code;
+    const projectCode = moved ? await assertProject(tx, patch.projectCode) : current.project_code;
+    if ((moved || patch.label !== undefined) && (await labelTaken(tx, list, patch.label ?? current.label, projectCode, code))) throw duplicate();
 
     const sets: SQL[] = [];
     if (patch.label !== undefined) sets.push(sql`label = ${patch.label}`);
     if (patch.isActive !== undefined) sets.push(sql`is_active = ${patch.isActive}`);
+    // A type that moves goes to the end of its new project's list.
+    if (moved) sets.push(sql`project_code = ${projectCode}`);
     if (patch.sortOrder !== undefined) sets.push(sql`sort_order = ${patch.sortOrder}`);
+    else if (moved) sets.push(sql`sort_order = ${nextPosition(list, projectCode)}`);
     if (TABLES[list].hasBankDetails) {
       if (patch.bankName !== undefined) sets.push(sql`bank_name = ${patch.bankName}`);
       if (patch.accountTitle !== undefined) sets.push(sql`account_title = ${patch.accountTitle}`);
@@ -139,7 +169,7 @@ export function updateItem(list: LookupList, code: string, patch: LookupItemUpda
       actorId: actor.id,
       ip: actor.ip,
       tableName: TABLES[list].table,
-      data: { code, label: updated.label, changed, ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}) },
+      data: { code, label: updated.label, changed, ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}), ...(moved ? { projectCode } : {}) },
     });
     return toItem(updated);
   });

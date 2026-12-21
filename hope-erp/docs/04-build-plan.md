@@ -125,6 +125,7 @@ Details in `app_context.md`; front-end work by Codex through `team/handoffs/`.
 - [x] Receipts on WhatsApp through Whatix (FE-003, migration `0051`); receipt redesigned to match the paper receipt.
 - [x] Two-step setup with a QR code and six digit boxes (FE-004); "HOPE Club ERP was updated" notice (FE-005).
 - [x] Project managers add and update donors, donations, payments, projects and reports, issue receipts, and remove nothing (migrations `0052`, `0053`); screens in FE-007. Finance sees all records (`0054`).
+- [ ] Project types belong to a project (migration `0055`): API done 21 Dec; Lookups tab and project form in FE-008.
 - [x] **Production on the VPS (16 Dec):** `https://hope.brandmatrix.net`, empty database, first super admin, automatic updates and nightly backups.
 
 ## M9 — Live email (planned, before go-live)

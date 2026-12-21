@@ -363,7 +363,7 @@ export const beneficiariesInApp = app.table("beneficiaries", {
 export const projectsInApp = app.table("projects", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	projectCode: text("project_code").notNull(),
-	projectType: text("project_type").notNull(),
+	projectType: text("project_type"),
 	title: text().notNull(),
 	representative: text(),
 	deploymentArea: text("deployment_area"),
@@ -803,6 +803,25 @@ export const donationsInApp = app.table("donations", {
 	check("donations_reference_code_check", sql`length(reference_code) <= 40`),
 ]);
 
+export const projectTypesInApp = app.table("project_types", {
+	code: text().primaryKey().notNull(),
+	label: text().notNull(),
+	sortOrder: smallint("sort_order").default(0).notNull(),
+	isActive: boolean("is_active").default(true).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	projectCode: text("project_code"),
+}, (table) => [
+	uniqueIndex("project_types_project_label_uq").using("btree", sql`project_code`, sql`lower(label)`),
+	foreignKey({
+			columns: [table.projectCode],
+			foreignColumns: [projectNamesInApp.code],
+			name: "project_types_project_code_fkey"
+		}).onUpdate("cascade"),
+	check("project_types_code_check", sql`code ~ '^[a-z][a-z0-9_]{1,39}$'::text`),
+	check("project_types_label_check", sql`(length(label) >= 2) AND (length(label) <= 80)`),
+]);
+
 export const paymentMethodsInApp = app.table("payment_methods", {
 	code: text().primaryKey().notNull(),
 	label: text().notNull(),
@@ -871,19 +890,6 @@ export const projectNamesInApp = app.table("project_names", {
 	uniqueIndex("project_names_label_uq").using("btree", sql`lower(label)`),
 	check("project_names_code_check", sql`code ~ '^[a-z][a-z0-9_]{1,39}$'::text`),
 	check("project_names_label_check", sql`(length(label) >= 2) AND (length(label) <= 200)`),
-]);
-
-export const projectTypesInApp = app.table("project_types", {
-	code: text().primaryKey().notNull(),
-	label: text().notNull(),
-	sortOrder: smallint("sort_order").default(0).notNull(),
-	isActive: boolean("is_active").default(true).notNull(),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
-	uniqueIndex("project_types_label_uq").using("btree", sql`lower(label)`),
-	check("project_types_code_check", sql`code ~ '^[a-z][a-z0-9_]{1,39}$'::text`),
-	check("project_types_label_check", sql`(length(label) >= 2) AND (length(label) <= 80)`),
 ]);
 
 export const donationSourcesInApp = app.table("donation_sources", {

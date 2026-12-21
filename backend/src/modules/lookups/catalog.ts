@@ -6,6 +6,7 @@ import {
   type LookupOption,
   type LookupTone,
   type Permission,
+  type ProjectTypeOption,
   type StatusKind,
   type StatusOption,
 } from "@hope/shared";
@@ -58,7 +59,7 @@ export interface Catalog {
   paymentMethods: readonly LookupOption[];
   /** Admin → Lookups (migration 0032): active entries, in display order. */
   projectNames: readonly LookupOption[];
-  projectTypes: readonly LookupOption[];
+  projectTypes: readonly ProjectTypeOption[];
   donationSources: readonly LookupOption[];
   statuses: Readonly<Record<StatusKind, readonly StatusOption[]>>;
   notificationKinds: ReadonlyMap<string, NotificationKindInfo>;
@@ -73,7 +74,7 @@ async function load(): Promise<Catalog> {
   // Admin → Lookups: only entries that are switched on, in the order the administrator set.
   const [nameRows, typeRows, sourceRows] = await Promise.all([
     db.select({ code: projectNames.code, label: projectNames.label }).from(projectNames).where(eq(projectNames.isActive, true)).orderBy(asc(projectNames.sortOrder), asc(projectNames.label)),
-    db.select({ code: projectTypes.code, label: projectTypes.label }).from(projectTypes).where(eq(projectTypes.isActive, true)).orderBy(asc(projectTypes.sortOrder), asc(projectTypes.label)),
+    db.select({ code: projectTypes.code, label: projectTypes.label, projectCode: projectTypes.projectCode }).from(projectTypes).where(eq(projectTypes.isActive, true)).orderBy(asc(projectTypes.sortOrder), asc(projectTypes.label)),
     db.select({ code: donationSources.code, label: donationSources.label }).from(donationSources).where(eq(donationSources.isActive, true)).orderBy(asc(donationSources.sortOrder), asc(donationSources.label)),
   ]);
   const [roleRows, grantRows, permissionRows, methodRows, statusRows, kindRows, subscriptionRows] = await Promise.all([

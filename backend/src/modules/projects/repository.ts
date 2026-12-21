@@ -92,6 +92,8 @@ export async function lockById(ex: Executor, id: string) {
   const [row] = await ex
     .select({
       id: projects.id,
+      title: projects.title,
+      projectType: projects.projectType,
       status: projects.status,
       currency: projects.currency,
       estimatedCost: projects.estimatedCost,
@@ -118,7 +120,7 @@ export async function insert(ex: Executor, input: ProjectCreate, createdBy: stri
     .insert(projects)
     .values({
       projectCode: sql`app.next_project_code()`,
-      projectType: input.projectType,
+      projectType: input.projectType ?? null,
       title: input.title,
       representative: input.representative ?? null,
       deploymentArea: input.deploymentArea ?? null,
@@ -142,7 +144,7 @@ export async function insert(ex: Executor, input: ProjectCreate, createdBy: stri
 
 export interface ProjectPatch {
   title?: string;
-  projectType?: string;
+  projectType?: string | null;
   representative?: string | null;
   deploymentArea?: string | null;
   address?: string | null;

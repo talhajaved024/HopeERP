@@ -2443,3 +2443,28 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
   - Codex asked for a separate error code for "this donation has an active receipt". For now the payment dialog matches the API's sentence "Void the receipt first, then correct the payment."; changing that sentence means changing the dialog too.
   - The JavaScript size budget (170 kB) is exceeded on all 11 measured pages (309–350 kB, Codex's measurement). How much of it this change added was not measured.
 - **Not verified:** no real email or WhatsApp message was sent. Claude did not look at the screens by eye; Codex checked screenshots of the three new forms.
+
+## 2026-12-21 — Project types belong to a project (API; screens in FE-008)
+
+**Implemented by Claude Code.** Owner's request: the project is the parent and the project type is its child, linked in Admin → Lookups. Owner's decision: a project that has no types is saved without one.
+
+### Behaviour
+- Each type belongs to one project name. Two projects may each have a type with the same name.
+- A new project takes one of its own types, required when it has any. The API enforces it, using the same shared rule the form will use (`projectTypesFor`).
+- The check runs only when a project's title or type changes, so a project can still be edited after its type was moved or switched off. Titles that aren't in the list keep accepting any type.
+- Types can be moved to another project, not unlinked. Order counts within a project.
+- **Existing types:** those whose name starts with "Water" were linked to Water. Any other type stays "not linked" and isn't offered until an administrator links it. What the live list holds was not checked.
+- **Fixed: the Project Type on receipts was blank.** The receipt looked the type up by its code, but projects store its name. Receipts already issued keep the PDF they were issued with.
+
+### Files
+- Migration `0055_project_types_belong_to_projects.sql`, applied to the development database.
+- `packages/shared/src/{admin-lookups,lookups,projects,donor-portal}.ts`; `backend/src/modules/lookups/{admin,catalog}.ts`, `projects/{service,repository}.ts`, `receipts/repository.ts`, `templates/completion-report.html`.
+- Three one-line changes in `front-end/` so it compiles (`project-form-sheet.tsx` and two test fixtures).
+- Docs: `README.md`, `02-backend.md`, `03-database.md`, `04-build-plan.md`, `hope-erp/CLAUDE.md`. Handoff `team/handoffs/FE-008-project-types-under-projects.md`.
+
+### Tests
+- Eight new tests in `sheet-lookups.test.ts`. Backend 510, front-end 401 and shared 40 pass; typecheck and lint clean.
+
+### Not verified, and things to know
+- **Not to be pushed before FE-008 is accepted.** Adding a type from today's Lookups screen is refused, because it doesn't send a project, and the browser test that does so fails. The browser suite was not run.
+- The FE-007 release can go out first, on its own: it ends at commit `1b1fcda`.

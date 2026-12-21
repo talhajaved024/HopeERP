@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Donation, DonationDetail, Donor, LookupItem, Lookups, Project } from "@hope/shared";
 import { lookupCodeFrom } from "@hope/shared";
-import { seeAllRecordsInThisFile, Client, clientFor, completedProject, problem, query, slug, type TestUser, uniquePhone } from "../helpers";
+import { setPdfRenderer } from "../../src/lib/browser-pool";
+import { setStorage } from "../../src/lib/storage";
+import { seeAllRecordsInThisFile, memoryStorage, Client, clientFor, completedProject, problem, query, slug, type TestUser, uniquePhone } from "../helpers";
 
 // These tests are about money rules and permissions, not who sees whose records (data-scope.test.ts).
 seeAllRecordsInThisFile();
@@ -16,6 +18,8 @@ let pm: Client;
 let viewer: Client;
 
 beforeAll(async () => {
+  setStorage(memoryStorage().storage);
+  setPdfRenderer(async (html) => Buffer.from(`%PDF-test\n${html}`));
   ({ client: admin, user: adminUser } = await clientFor("admin"));
   ({ client: finance, user: financeUser } = await clientFor("finance"));
   ({ client: pm } = await clientFor("project_manager"));
@@ -53,8 +57,8 @@ describe("Admin → Lookups", () => {
 
   it("refuses a name that is already in the list, whatever its case, and bad input", async () => {
     const label = unique("Winter relief");
-    expect((await admin.post("/v1/admin/lookups/project_types", { label })).status).toBe(201);
-    const again = await admin.post("/v1/admin/lookups/project_types", { label: label.toUpperCase() });
+    expect((await admin.post("/v1/admin/lookups/project_types", { label, projectCode: "gaza" })).status).toBe(201);
+    const again = await admin.post("/v1/admin/lookups/project_types", { label: label.toUpperCase(), projectCode: "gaza" });
     expect(again.status).toBe(409);
     expect(problem(again).errors?.[0]?.path).toBe("label");
 
@@ -123,7 +127,7 @@ describe("Admin → Lookups", () => {
     expect(entry?.new_data.changed).toEqual(["accountNumber", "details"]);
     expect(JSON.stringify(entry?.new_data)).not.toContain("PK00NEW");
     // Other lists have no bank details, and ignore them.
-    const plain = await admin.post("/v1/admin/lookups/project_types", { label: unique("Solar"), bankName: "Ignored Bank" });
+    const plain = await admin.post("/v1/admin/lookups/project_types", { label: unique("Solar"), projectCode: "general", bankName: "Ignored Bank" });
     expect(plain.body.bankName).toBeNull();
   });
 
@@ -135,6 +139,123 @@ describe("Admin → Lookups", () => {
     expect((await new Client().get("/v1/admin/lookups/project_names")).status).toBe(401);
     // Everyone signed in can read the active lists for their forms.
     expect((await lookups(viewer)).projectNames.length).toBeGreaterThan(0);
+  });
+});
+
+describe("a project type belongs to a project (migration 0055)", () => {
+  const add = async (list: string, label: string, projectCode?: string) => {
+    const res = await admin.post(`/v1/admin/lookups/${list}`, { label, ...(projectCode ? { projectCode } : {}) });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    return res.body as LookupItem;
+  };
+  const parent = () => add("project_names", unique("Parent"));
+  const create = (title: string, projectType?: string) => pm.post("/v1/projects", { title, ...(projectType === undefined ? {} : { projectType }) });
+  const typeError = (res: Awaited<ReturnType<typeof create>>) => {
+    expect(res.status, JSON.stringify(res.body)).toBe(422);
+    expect(problem(res).errors?.map((e) => e.path)).toEqual(["projectType"]);
+  };
+
+  it("links the water types to Water, and tells every form which project a type belongs to", async () => {
+    expect((await lookups()).projectTypes.find((t) => t.code === "water_bottles")).toEqual({ code: "water_bottles", label: "Water Bottles", projectCode: "water" });
+    expect((await items("project_types")).find((t) => t.code === "water_bottles")?.projectCode).toBe("water");
+    // Lists without a parent answer null.
+    expect((await items("project_names"))[0]?.projectCode).toBeNull();
+  });
+
+  it("a type needs a project that exists; its name is unique within that project only", async () => {
+    const [a, b] = [await parent(), await parent()];
+    for (const body of [{ label: "Solar pump" }, { label: "Solar pump", projectCode: "no_such_project" }]) {
+      const refused = await admin.post("/v1/admin/lookups/project_types", body);
+      expect(refused.status).toBe(422);
+      expect(problem(refused).errors?.[0]?.path).toBe("projectCode");
+    }
+    const first = await add("project_types", "Solar pump", a.code);
+    expect(first).toMatchObject({ projectCode: a.code, sortOrder: 0 });
+    expect((await admin.post("/v1/admin/lookups/project_types", { label: "SOLAR pump", projectCode: a.code })).status).toBe(409);
+    // The same name under another project is another entry, with its own short name and order.
+    const second = await add("project_types", "Solar pump", b.code);
+    expect(second.code).not.toBe(first.code);
+    expect(second.sortOrder).toBe(0);
+    expect((await add("project_types", "Hand pump", a.code)).sortOrder).toBe(1);
+  });
+
+  it("moves a type to another project, unless that project already has the name", async () => {
+    const [a, b] = [await parent(), await parent()];
+    const type = await add("project_types", "Tents", a.code);
+    await add("project_types", "Blankets", b.code);
+    const url = `/v1/admin/lookups/project_types/${type.code}`;
+    expect((await admin.patch(url, { projectCode: b.code })).body).toMatchObject({ code: type.code, projectCode: b.code, sortOrder: 1 });
+    const [entry] = await query<{ new_data: Record<string, unknown> }>("SELECT new_data FROM audit_log WHERE action = 'LOOKUP_CHANGED' AND new_data->>'code' = $1", [type.code]);
+    expect(entry?.new_data).toMatchObject({ changed: ["projectCode"], projectCode: b.code });
+
+    await add("project_types", "tents", a.code);
+    expect((await admin.patch(url, { projectCode: a.code })).status).toBe(409);
+    expect((await admin.patch(url, { projectCode: "no_such_project" })).status).toBe(422);
+    expect((await admin.patch(url, { projectCode: null })).status).toBe(422);
+  });
+
+  it("links a type nobody has linked yet; until then no project offers it", async () => {
+    const project = await parent();
+    const code = `loose_${randomUUID().slice(0, 8)}`;
+    await query("INSERT INTO project_types (code, label) VALUES ($1, $2)", [code, code]);
+    expect((await items("project_types")).find((t) => t.code === code)?.projectCode).toBeNull();
+    typeError(await create(project.label, code));
+    expect((await admin.patch(`/v1/admin/lookups/project_types/${code}`, { projectCode: project.code })).status).toBe(200);
+    expect((await create(project.label, code)).status).toBe(201);
+  });
+
+  it("a new project takes one of its own types, required when it has any", async () => {
+    const [a, b] = [await parent(), await parent()];
+    const mine = await add("project_types", "Boring", a.code);
+    await add("project_types", "Ration bags", b.code);
+    typeError(await create(a.label));
+    typeError(await create(a.label, ""));
+    typeError(await create(a.label, "Ration bags"));
+    // Stored in the list's own wording.
+    const made = await create(a.label, "bORING");
+    expect(made.body).toMatchObject({ title: a.label, projectType: "Boring" });
+
+    // Switched off: refused for new projects; the existing one keeps it and can still be edited.
+    await add("project_types", "Hand pump", a.code);
+    expect((await admin.patch(`/v1/admin/lookups/project_types/${mine.code}`, { isActive: false })).status).toBe(200);
+    typeError(await create(a.label, "Boring"));
+    const edited = await pm.patch(`/v1/projects/${made.body.id}`, { title: a.label, projectType: "Boring", deploymentArea: "Badin" });
+    expect(edited.body).toMatchObject({ projectType: "Boring", deploymentArea: "Badin" });
+    typeError(await pm.patch(`/v1/projects/${made.body.id}`, { projectType: null }));
+  });
+
+  it("a project without types is saved without one, everywhere it is shown", async () => {
+    const [bare, typed] = [await parent(), await parent()];
+    await add("project_types", "Wells", typed.code);
+    typeError(await create(bare.label, "Wells"));
+    const made = await create(bare.label);
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect((made.body as Project).projectType).toBeNull();
+    expect((await finance.post("/v1/exports/projects", { format: "csv" })).status).toBe(200);
+
+    // Changing the project asks for one of the new project's types.
+    typeError(await pm.patch(`/v1/projects/${made.body.id}`, { title: typed.label }));
+    expect((await pm.patch(`/v1/projects/${made.body.id}`, { title: typed.label, projectType: "Wells" })).body).toMatchObject({ projectType: "Wells" });
+    typeError(await pm.patch(`/v1/projects/${made.body.id}`, { title: bare.label }));
+    expect((await pm.patch(`/v1/projects/${made.body.id}`, { title: bare.label, projectType: null })).body.projectType).toBeNull();
+  });
+
+  it("a title outside the list keeps accepting any type, and still needs one", async () => {
+    const title = unique("Old record");
+    typeError(await create(title));
+    expect((await create(title, "Anything")).body.projectType).toBe("Anything");
+  });
+
+  it("the receipt prints the project's type", async () => {
+    const project = (await create("Water", "Water Bottles")).body as Project;
+    const donation = await finance.post(
+      "/v1/donations",
+      { donorId: (await donor()).id, donationDate: "2026-09-09", amount: "100", projectId: project.id, payment: { method: "cash", amount: "100", paymentDate: "2026-09-09" } },
+      key(),
+    );
+    const issued = await finance.post("/v1/receipts", { donationId: donation.body.id });
+    expect(issued.status, JSON.stringify(issued.body)).toBe(202);
+    expect((await finance.get(`/v1/receipts/${issued.body.receiptId}/preview`)).text).toContain("Water Bottles");
   });
 });
 

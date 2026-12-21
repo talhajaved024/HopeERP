@@ -223,7 +223,7 @@ export interface DonorProject {
   id: string;
   projectCode: string;
   title: string;
-  projectType: string;
+  projectType: string | null;
   deploymentArea: string | null;
   status: ProjectStatus;
   statusLabel: DonorStatusLabel;
