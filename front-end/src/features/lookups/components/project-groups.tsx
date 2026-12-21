@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronRight, MoreHorizontal, Pencil, Plus } from "lucide-react";
-import type { LookupItem, LookupItemUpdate } from "@hope/shared";
+import type { LookupItem, LookupItemUpdate, ProjectSeriesInfo } from "@hope/shared";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ProjectTypeDialog } from "@/features/lazy-forms";
@@ -122,11 +122,13 @@ type Change = { code: string; patch: LookupItemUpdate };
 
 export function ProjectGroups({
   projects,
+  series,
   types,
   readOnly,
   onEdit,
 }: {
   projects: LookupItem[];
+  series: ProjectSeriesInfo[];
   types: LookupItem[];
   readOnly: boolean;
   onEdit: (item: LookupItem) => void;
@@ -142,6 +144,14 @@ export function ProjectGroups({
     list.push(type);
     groups.set(type.projectCode, list);
   }
+  const serialLabel = (type: LookupItem) => {
+    const prefix = series.find((row) => row.code === type.serialSeries)?.prefix;
+    return prefix ? (
+      <Badge className="ms-2 font-mono" tone="info">
+        {prefix}
+      </Badge>
+    ) : null;
+  };
   const unlinked = groups.get(null) ?? [];
   const change = useMutation({
     mutationFn: async ({
@@ -209,6 +219,7 @@ export function ProjectGroups({
             <div key={type.code} className="mt-2 flex items-center justify-between gap-2 text-sm">
               <span className="min-w-0 break-words">
                 {type.label}
+                {serialLabel(type)}
                 {!type.isActive && " (switched off)"}
               </span>
               {!readOnly && (
@@ -285,6 +296,7 @@ export function ProjectGroups({
                     )}
                   >
                     {type.label}
+                    {serialLabel(type)}
                   </span>
                 </Row>
               ))}
@@ -306,6 +318,7 @@ export function ProjectGroups({
       })}
       {target && !readOnly && (
         <ProjectTypeDialog
+          series={series}
           projects={projects}
           target={target}
           onClose={(saved) => {

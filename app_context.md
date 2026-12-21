@@ -2628,6 +2628,52 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Confirmed by the owner:** a test receipt was sent to WhatsApp from the live site.
 - **Not verified:** that the second API copy (`api-b`) also has the new key.
 
+## 2026-12-21 — Project serials in Lookups (FE-010)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-010-project-serials.md`.**
+
+### Behaviour
+- Admin → Lookups → Projects shows the last number and next serial for FH, FM and FS. Set number saves a whole number and shows the server’s next serial immediately.
+- New types follow the name suggestion until the administrator chooses a series or None. Existing types display the saved series. Changing a series affects projects added later.
+- After allocation, the project code refreshes wherever staff use it, including the map and search results. Links and selections use the project ID.
+
+### Files
+- Lookups in `front-end/src/features/lookups/` — `api.ts`, `components/lookups-view.tsx`, `components/lookups-view.test.tsx`, `components/project-serials.tsx`, `components/project-groups.tsx`, `components/project-type-dialog.tsx`.
+- Projects in `front-end/src/features/projects/` — `components/project-map.tsx`, `components/project-form-sheet.test.tsx`, `invalidate-project-codes.ts`, `invalidate-project-codes.test.tsx`.
+- Under `front-end/src/features/` — `allocations/components/split-dialog.tsx`, `allocations/hooks/use-allocations.ts`, `donations/hooks/use-donations.ts`, `vendors/api.ts`. Also `front-end/src/components/shell/command-palette.tsx`.
+- `front-end/e2e/02-workflow.spec.ts`, `front-end/e2e/03-screens.spec.ts`, `hope-erp/docs/01-frontend.md`, `team/handoffs/FE-010-project-serials.md`, `team/handoffs/README.md` and `app_context.md`.
+
+### Tests
+- Added seven tests for settings, suggestions, access, field errors and code refreshes. Front-end and shared typechecks and front-end lint passed. All 439 unit tests in 56 files passed.
+- All 40 browser tests passed. The new test sets FH, adds H-Full, creates a project, attaches a donation and verifies the higher donor count at the same project URL. Axe and visual checks covered both themes at 1280 and 360 px.
+
+### Not verified, and things to know
+- Used the disposable stack. No development counts or records were changed. The allocation toast identifies the project by title so it does not show the previous code.
+- The new allocation changed which audit entry was newest. The audit test now opens Finance’s row explicitly.
+- Follow-up during the combined performance check for FE-010 and FE-011. Moved Set number into `front-end/src/features/lookups/components/set-number.tsx` and registered it in `front-end/src/features/lazy-forms.ts` so the Projects tab loads the dialog on demand. The final browser run also checks the project breadcrumb at 360 px.
+
+## 2026-12-21 — Choosing a project and type on a donation (FE-011)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-011-donation-project-type.md`.**
+
+### Behaviour
+- New donation offers Project and the types linked to it. One type selects itself. Staff can save the choice without allocating or, with allocation permission, search by serial and apply the full amount to one open project in the donation currency.
+- The picker pages matching projects and starts at “Decide later”. Changing the name, type or currency clears the serial. Review shows the choice.
+- Edit donation can correct the name and type without moving money. A switched-off choice remains visible and is omitted from unrelated updates. The record and Allocate show “Given for”. Matching projects appear first in Allocate and other eligible projects remain available.
+
+### Files
+- In `front-end/src/features/donations/components/` — `donation-project-fields.tsx`, `donation-project-fields.test.tsx`, `donation-project-picker.tsx`, `new-donation-sheet.tsx`, `edit-donation-sheet.tsx`, `donation-detail-view.tsx`.
+- In `front-end/src/features/` — `projects/api.ts`, `projects/hooks/use-matching-projects.ts`, `projects/components/project-form-sheet.test.tsx`, `allocations/components/split-dialog.tsx` and `project-manager.test.tsx`.
+- `front-end/e2e/02-workflow.spec.ts`, `front-end/e2e/03-screens.spec.ts`, `hope-erp/docs/01-frontend.md`, `team/handoffs/FE-011-donation-project-type.md`, `team/handoffs/README.md` and `app_context.md`.
+
+### Tests
+- Added eight unit tests covering dependent fields, search, pagination, currency, permission, 422 errors and edits. Both typechecks, front-end lint and all 447 unit tests in 57 files passed.
+- All 42 browser tests passed. The workflow checks both saving paths and the higher donor count. Axe covers the form step, open picker, Edit donation and Allocate in both themes at 1280 and 360 px. Inspected screenshots of the step, picker and edit sheet.
+
+### Not verified, and things to know
+- Used only the disposable stack. MSW supplied the second project page and field errors. The browser used real API responses and a single matching project.
+- The extra performance test still fails the existing 170 kB JavaScript budget on all 13 routes (308.7–350.8 kB). Paint and layout shift passed. Loading Set number on demand reduced Lookups from 332.7 to 318.8 kB. The FE-011 report lists the final figures by route.
+
 ## 2026-12-21 — No duplicate records (API); handoff FE-012
 
 **Owner's decision:** protect projects and vendors like donations, one vendor per phone number, and ask before saving a donation or payment that may already be recorded. A warning when two people edit the same record comes next.
@@ -2669,3 +2715,12 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 ### Not verified, and things to know
 - Nobody is warned until the forms send the number (FE-013). Until then the last save wins, as before.
 - Not covered: allocation amounts, users, lookups, announcements, campaigns and beneficiaries.
+
+## 2026-12-21 — FE-010 (project serials) and FE-011 (donation project and type) accepted
+
+**Reviewed by Claude Code.** All acceptance criteria are met. No changes were needed to Codex's work.
+
+- Checked by reading all the code and running the checks on the reviewed version alone, without the FE-012 work Codex had already started: front-end unit tests 447, browser tests 42 of 42, typecheck and lint clean.
+- **One small fix goes into FE-013:** when Project Type is missing, move the cursor to it. Today the error shows but can be off-screen on a phone.
+- **Before staff use serials:** choose the day serials stop being given out in Excel, check the last numbers in Admin → Lookups → Projects against the file (FH 183, FM 1060 and FS 50 on 21 Dec), then add the five types under their projects.
+- The JavaScript size budget is still exceeded on all 13 screens. It was before this work too, and stays on the backlog.

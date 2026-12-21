@@ -41,6 +41,11 @@ export const ReversePaymentDialog = lazyOnOpen(
   (props) => props.payment !== null,
 );
 
+export const SetNumber = lazyOnOpen(
+  () => import("@/features/lookups/components/set-number").then((m) => m.SetNumber),
+  (props) => !!props.series,
+);
+
 export const ProjectTypeDialog = lazyOnOpen(
   () => import("@/features/lookups/components/project-type-dialog").then((m) => m.ProjectTypeDialog),
   (props) => !!props.target,

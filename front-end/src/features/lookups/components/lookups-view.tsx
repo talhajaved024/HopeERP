@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Banknote, FolderKanban, ListChecks, Megaphone, Pencil, Plus, type LucideIcon } from "lucide-react";
 import { useQueryState } from "nuqs";
 import { LOOKUP_LABEL_MAX, type LookupItem, type LookupItemUpdate, type LookupList } from "@hope/shared";
+import { ProjectSerials } from "./project-serials";
+import { fetchProjectSeries, projectSeriesKey } from "../api";
 import { ProjectGroups } from "./project-groups";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
-import { useReadOnly } from "@/components/shell/session-context";
+import { useCan, useSession } from "@/components/shell/session-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -211,6 +213,11 @@ function ItemsTable({ tab, readOnly }: { tab: TabInfo; readOnly: boolean }) {
   const router = useRouter();
   const query = useQuery({ queryKey: lookupItemsKey(tab.list), queryFn: ({ signal }) => fetchLookupItems(tab.list, signal) });
   const grouped = tab.list === "project_names";
+  const series = useQuery({
+    queryKey: projectSeriesKey,
+    queryFn: ({ signal }) => fetchProjectSeries(signal),
+    enabled: grouped,
+  });
   const types = useQuery({
     queryKey: lookupItemsKey("project_types"),
     queryFn: ({ signal }) => fetchLookupItems("project_types", signal),
@@ -256,14 +263,17 @@ function ItemsTable({ tab, readOnly }: { tab: TabInfo; readOnly: boolean }) {
         )}
       </CardHeader>
 
-      {query.isPending || (grouped && types.isPending) ? (
+      {grouped && series.data && <ProjectSerials series={series.data.data} readOnly={readOnly} />}
+      {query.isPending || (grouped && (types.isPending || series.isPending)) ? (
         <TableSkeleton rows={5} columns={tab.bankDetails ? 4 : 3} label={tab.label} />
       ) : query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
+      ) : grouped && series.isError ? (
+        <QueryError error={series.error} onRetry={() => void series.refetch()} />
       ) : grouped && types.isError ? (
         <QueryError error={types.error} onRetry={() => void types.refetch()} />
       ) : grouped && (items.length > 0 || types.data?.data.length) ? (
-        <ProjectGroups projects={items} types={types.data?.data ?? []} readOnly={readOnly} onEdit={setEditing} />
+        <ProjectGroups series={series.data?.data ?? []} projects={items} types={types.data?.data ?? []} readOnly={readOnly} onEdit={setEditing} />
       ) : items.length === 0 ? (
         <EmptyState icon={ListChecks} title="Nothing in this list yet" description={`Add the first ${tab.noun}; it is then offered in the forms.`} />
       ) : (
@@ -350,10 +360,11 @@ function ItemsTable({ tab, readOnly }: { tab: TabInfo; readOnly: boolean }) {
 
 /** Admin → Lookups: the lists behind the dropdowns of the project, payment and donation forms. */
 export function LookupsView() {
-  const readOnly = useReadOnly();
+  const { permissions } = useSession();
+  const readOnly = !useCan("users:manage");
   const [selected, setSelected] = useQueryState("tab", { defaultValue: TABS[0]?.list ?? "project_names", history: "replace" });
   const tab = TABS.find((t) => t.list === selected) ?? TABS[0];
-  if (!tab) return null;
+  if (!tab || !permissions.includes("users:manage")) return null;
 
   return (
     <>

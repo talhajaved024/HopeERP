@@ -83,7 +83,7 @@ export default function ProjectMap({ projects, tileUrl }: ProjectMapProps) {
   }, [tileUrl]);
 
   // Pins follow the filtered list. Keyed on the data that matters so a refetch does not rebuild them.
-  const pinKey = located.map((p) => `${p.id}:${p.latitude}:${p.longitude}:${p.status}:${p.title}`).join("|");
+  const pinKey = located.map((p) => `${p.id}:${p.latitude}:${p.longitude}:${p.status}:${p.projectCode}:${p.title}`).join("|");
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;

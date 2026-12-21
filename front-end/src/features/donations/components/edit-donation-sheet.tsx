@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Decimal from "decimal.js";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { donationUpdateSchema, type Donation, type DonationUpdate } from "@hope/shared";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/form";
@@ -28,8 +28,11 @@ import { donationKeys, updateDonation } from "@/features/donations/api";
 import { donorKeys } from "@/features/donors/api";
 import { projectKeys } from "@/features/projects/api";
 import { DonationFields } from "./donation-fields";
+import { DonationProjectFields, useProjectChoice } from "./donation-project-fields";
 
 const fields = [
+  "projectNameCode",
+  "projectTypeCode",
   "donationDate",
   "amount",
   "source",
@@ -41,7 +44,8 @@ const fields = [
   "campaignId",
   "paymentMode",
 ] as const;
-type Values = Record<(typeof fields)[number], string>;
+type Values = Record<Exclude<(typeof fields)[number], "projectNameCode" | "projectTypeCode">, string> &
+  Pick<Donation, "projectNameCode" | "projectTypeCode">;
 
 export function EditDonationSheet({
   donation,
@@ -82,13 +86,25 @@ function EditForm({ donation, onClose }: { donation: Donation; onClose: () => vo
     register,
     handleSubmit,
     setError,
+    control,
+    setValue,
+    clearErrors,
     formState: { errors, isSubmitting },
   } = useForm<Values, unknown, DonationUpdate>({
     resolver: schemaResolver<Values, typeof donationUpdateSchema>(donationUpdateSchema),
-    defaultValues: Object.fromEntries(fields.map((key) => [key, original[key] ?? ""])),
+    defaultValues: {
+      ...Object.fromEntries(fields.map((key) => [key, original[key] ?? ""])),
+      projectNameCode: original.projectNameCode,
+      projectTypeCode: original.projectTypeCode,
+    },
   });
+  const selection = useProjectChoice(useWatch({ control }), original);
   const minimum = Decimal.max(donation.amountPaid, donation.amountAllocated).toFixed(2);
   const submit = handleSubmit(async (values) => {
+    if (selection.needsType) {
+      setError("projectTypeCode", { type: "required", message: "Choose a project type" });
+      return;
+    }
     const changes = { ...values };
     for (const key of fields) {
       if (values[key] === original[key]) delete changes[key];
@@ -135,9 +151,18 @@ function EditForm({ donation, onClose }: { donation: Donation; onClose: () => vo
             )}
           </Field>
         </div>
+        <DonationProjectFields
+          choice={selection}
+          errors={errors}
+          onChange={(name, type) => {
+            setValue("projectNameCode", name || null);
+            setValue("projectTypeCode", type || null);
+            clearErrors(["projectNameCode", "projectTypeCode"]);
+          }}
+        />
         <div className="text-sm">
-          <p>Project · {donation.projects.join(", ") || "Unallocated"}</p>
-          <p className="text-xs text-muted">To change the project, use Allocations.</p>
+          <p>Allocated to · {donation.projects.join(", ") || "Unallocated"}</p>
+          <p className="text-xs text-muted">This doesn&apos;t move money between projects.</p>
         </div>
         <DonationFields
           register={(name) =>

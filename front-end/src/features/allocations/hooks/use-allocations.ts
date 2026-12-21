@@ -11,6 +11,7 @@ import {
 } from "@/features/allocations/api";
 import { donationKeys } from "@/features/donations/api";
 import { donorKeys } from "@/features/donors/api";
+import { invalidateProjectCodes } from "@/features/projects/invalidate-project-codes";
 import { projectKeys } from "@/features/projects/api";
 import { mapListRows, type CachedList } from "@/lib/list-cache";
 
@@ -78,7 +79,7 @@ export function useAllocate() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: donationKeys.all });
-      void queryClient.invalidateQueries({ queryKey: projectKeys.all });
+      void invalidateProjectCodes(queryClient);
       void queryClient.invalidateQueries({ queryKey: donorKeys.all });
     },
   });

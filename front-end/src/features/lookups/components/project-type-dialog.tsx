@@ -2,8 +2,17 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
-import { lookupItemCreateSchema, LOOKUP_LABEL_MAX, type LookupItem } from "@hope/shared";
+import { useForm, useWatch } from "react-hook-form";
+import {
+  lookupItemCreateSchema,
+  LOOKUP_LABEL_MAX,
+  serialSeriesFor,
+  projectSeriesSchema,
+  type LookupItemCreate,
+  type LookupItemCreateInput,
+  type ProjectSeriesInfo,
+  type LookupItem,
+} from "@hope/shared";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,10 +37,12 @@ export type TypeTarget =
 export function ProjectTypeDialog({
   target,
   projects,
+  series,
   onClose,
 }: {
   target: TypeTarget;
   projects: LookupItem[];
+  series: ProjectSeriesInfo[];
   onClose: (saved?: LookupItem) => void;
 }) {
   const { type, project } = target;
@@ -39,27 +50,35 @@ export function ProjectTypeDialog({
   const client = useQueryClient();
   const {
     register,
+    control,
+    clearErrors,
+    setValue,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm({
+  } = useForm<LookupItemCreateInput, unknown, LookupItemCreate>({
     resolver: schemaResolver(lookupItemCreateSchema),
     defaultValues: {
       label: type?.label ?? "",
+      serialSeries: type?.serialSeries,
       projectCode: project?.code ?? type?.projectCode ?? "",
     },
   });
+  // Undefined follows the name. Null is an explicit choice of no serial.
+  const choice = useWatch({ control, name: "serialSeries" });
+  const name = useWatch({ control, name: "label" });
+  const serialSeries = choice === undefined ? serialSeriesFor(name) : choice;
   const submit = handleSubmit(async ({ label, projectCode }) => {
     try {
       const saved = type
-        ? await updateLookupItem("project_types", type.code, { label, projectCode })
-        : await createLookupItem("project_types", { label, projectCode });
+        ? await updateLookupItem("project_types", type.code, { label, projectCode, serialSeries })
+        : await createLookupItem("project_types", { label, projectCode, serialSeries });
       toast.success(type ? "Type updated" : "Type added");
       void client.invalidateQueries({ queryKey: lookupItemsKey("project_types") });
       router.refresh();
       onClose(saved);
     } catch (error) {
-      if (!applyProblemToForm(error, setError, ["label", "projectCode"]))
+      if (!applyProblemToForm(error, setError, ["label", "projectCode", "serialSeries"]))
         toastProblem(error, "Couldn't save the type");
     }
   });
@@ -106,6 +125,32 @@ export function ProjectTypeDialog({
                     <option key={p.code} value={p.code}>
                       {p.label}
                       {!p.isActive ? " (switched off)" : ""}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field
+              label="Serial"
+              error={errors.serialSeries?.message}
+              hint={type ? "Applies to projects added from now on." : undefined}
+            >
+              {(field) => (
+                <Select
+                  {...field}
+                  value={serialSeries ?? ""}
+                  onChange={(event) => {
+                    setValue(
+                      "serialSeries",
+                      projectSeriesSchema.safeParse(event.target.value).data ?? null,
+                    );
+                    clearErrors("serialSeries");
+                  }}
+                >
+                  <option value="">None (HP-…)</option>
+                  {series.map((row) => (
+                    <option key={row.code} value={row.code}>
+                      {row.prefix}
                     </option>
                   ))}
                 </Select>

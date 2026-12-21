@@ -160,6 +160,14 @@ test("project groups and Edit type are accessible on desktop and phone", async (
         await page.setViewportSize({ width, height: 800 });
         const label = theme + " " + width;
         await expectAccessible(page, "Project groups " + label);
+        const serials = page.getByRole("region", { name: "Project serials" });
+        await expect(serials.getByText("FH", { exact: true })).toBeVisible();
+        expect(await serials.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        await serials.getByRole("button", { name: "Set number for FH" }).click();
+        const number = page.getByRole("dialog", { name: "Set number for FH" });
+        await expect(number.getByLabel("Last number used")).toBeVisible();
+        await expectAccessible(page, "Set number " + label);
+        await number.getByRole("button", { name: "Cancel" }).click();
         expect(await water.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
         if (width === 360) {
           await water.getByRole("button", { name: "Actions for Water Bottles" }).click();
@@ -172,6 +180,38 @@ test("project groups and Edit type are accessible on desktop and phone", async (
         await expectAccessible(page, "Edit type " + label);
         await dialog.getByRole("button", { name: "Cancel" }).click();
         await expect(dialog).toBeHidden();
+      }
+    }
+  } finally {
+    if (size) await page.setViewportSize(size);
+  }
+});
+
+test("donation project choices and the serial picker are accessible", async () => {
+  test.setTimeout(120_000);
+  const size = page.viewportSize();
+  try {
+    await page.goto("/donations?new=true");
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("combobox").click();
+    await page.getByPlaceholder("Search donors by name, code or full email").fill("Bilal Ahmed");
+    await page.getByRole("option", { name: /Bilal Ahmed/ }).first().click();
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    await sheet.getByRole("combobox", { name: /^Project Optional/ }).selectOption({ label: "Water" });
+    await sheet.getByLabel("Project Type").selectOption({ label: "H-Full" });
+    const picker = sheet.getByRole("combobox", { name: /Which project/ });
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [1280, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        const label = theme + " " + width;
+        await picker.scrollIntoViewIfNeeded();
+        await expectAccessible(page, "Donation project fields " + label);
+        await picker.click();
+        await expect(page.getByRole("option", { name: /Serial test area/ })).toBeVisible();
+        await expectAccessible(page, "Donation serial picker " + label);
+        await page.keyboard.press("Escape");
+        await expect(picker).toBeVisible();
       }
     }
   } finally {
@@ -201,6 +241,11 @@ test("donation, payment and allocation edits are accessible", async () => {
     await page.getByRole("button", { name: /^Actions for donation/ }).first().click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
     await scan("Edit donation");
+    await page.goto("/allocations");
+    const pending = page.getByRole("listitem").filter({ hasText: "Sana Ahmed" });
+    await pending.getByRole("button", { name: "Allocate" }).click();
+    await expect(page.getByRole("dialog").getByText(/Given for Water, H-Full/)).toBeVisible();
+    await scan("Allocate donation");
     await page.goto("/payments");
     await page.getByRole("button", { name: /^Actions for payment/ }).first().click();
     await page.getByRole("menuitem", { name: "Correct details" }).click();

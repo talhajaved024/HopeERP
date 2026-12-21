@@ -287,8 +287,9 @@ it("shows a clean donation hint and review without a type", async () => {
       <NewDonationSheet open donor={donor} onOpenChange={vi.fn()} />
     </SessionProvider>,
   );
-  await screen.findByRole("option", { name: /Gaza/ });
-  await user.selectOptions(screen.getByLabelText(/^Project/), project.id);
+  await user.selectOptions(screen.getByRole("combobox", { name: /^Project\s*Optional/ }), "Gaza");
+  await user.click(screen.getByRole("combobox", { name: /Which project/ }));
+  await user.click(await screen.findByRole("option", { name: new RegExp(project.projectCode) }));
   expect(screen.getByText("The whole donation is allocated to this project.")).toBeVisible();
   await user.type(screen.getByLabelText(/^Amount/), "100");
   for (let i = 0; i < 2; i++) await user.click(screen.getByRole("button", { name: "Continue" }));
@@ -440,4 +441,35 @@ it("renders donor progress without exposing or fetching the project vendor", () 
   } finally {
     request.mockRestore();
   }
+});
+
+it("keeps a rejected series change on Type without losing the other edits", async () => {
+  const message = "This type must stay in the FH series";
+  server.use(
+    http.patch(endpoint + "/projects/" + project.id, () =>
+      HttpResponse.json(
+        {
+          status: 422,
+          type: "validation",
+          title: "Invalid",
+          errors: [{ path: "projectType", message }],
+        },
+        { status: 422 },
+      ),
+    ),
+  );
+  const user = show({
+    ...project,
+    title: "Water",
+    projectType: "H-Half",
+    projectCode: "FH101178-026",
+  });
+  await user.selectOptions(type(), "Water Bottles");
+  const rep = screen.getByLabelText(/^Representative/);
+  await user.type(rep, "Saved draft");
+  await user.click(screen.getByText("Save changes"));
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(type()).toHaveAccessibleDescription(message);
+  expect(type()).toHaveValue("Water Bottles");
+  expect(rep).toHaveValue("Saved draft");
 });

@@ -14,6 +14,7 @@ import { toastProblem } from "@/lib/form-errors";
 import { formatMoney } from "@/lib/format";
 import { isApiError } from "@/lib/problem";
 import { computeSplit, shareOf } from "@/features/allocations/api";
+import { useMatchingProjects } from "@/features/projects/hooks/use-matching-projects";
 import { useAllocate } from "@/features/allocations/hooks/use-allocations";
 
 export interface SplitTarget {
@@ -44,7 +45,16 @@ function SplitForm({ target, projects, onClose }: { target: SplitTarget; project
   const sliderId = useId();
   const allocate = useAllocate();
   // Only open projects in the donation's currency can take the money.
-  const eligible = projects.filter((p) => !isProjectClosed(p.status) && p.currency === donation.currency);
+  const { projectNameLabel, projectTypeLabel } = donation;
+  const { query, matches } = useMatchingProjects(projectNameLabel, projectTypeLabel, donation.currency);
+  const ids = new Set(matches.map((p) => p.id));
+  const others = projects.filter((p) => !ids.has(p.id) && !isProjectClosed(p.status) && p.currency === donation.currency);
+  // A staff member may already have paged further down the board than the matching query.
+  const preferred = (p: Project) => p.title.toLowerCase() === projectNameLabel?.toLowerCase() &&
+    p.projectType?.toLowerCase() === projectTypeLabel?.toLowerCase();
+  const eligible = projectNameLabel
+    ? [...matches, ...others.filter(preferred), ...others.filter((p) => !preferred(p))]
+    : others;
 
   const [projectId, setProjectId] = useState(target.projectId ?? "");
   const [amount, setAmount] = useState(donation.amountUnallocated);
@@ -60,7 +70,7 @@ function SplitForm({ target, projects, onClose }: { target: SplitTarget; project
       {
         onSuccess: () => {
           toast.success("Donation allocated", {
-            description: `${formatMoney(amount.trim(), donation.currency)} → ${project.projectCode}`,
+            description: `${formatMoney(amount.trim(), donation.currency)} → ${project.title}`,
           });
           onClose();
         },
@@ -97,7 +107,13 @@ function SplitForm({ target, projects, onClose }: { target: SplitTarget; project
       <DialogBody className="flex flex-col gap-4">
         {serverError ? <FormAlert title="The allocation was not saved">{serverError}</FormAlert> : null}
 
-        <Field label="Project" required hint={eligible.length === 0 ? `No open project is budgeted in ${donation.currency}.` : undefined}>
+        {projectNameLabel ? (
+          <p className="text-sm">
+            <span className="text-muted">Given for </span>
+            {[projectNameLabel, projectTypeLabel].filter(Boolean).join(", ")}
+          </p>
+        ) : null}
+        <Field label="Project" required hint={!query.isFetching && !query.hasNextPage && eligible.length === 0 ? `No open project is budgeted in ${donation.currency}.` : undefined}>
           {(control) => (
             <Select {...control} value={projectId} onChange={(event) => setProjectId(event.target.value)} autoFocus={!target.projectId}>
               <option value="">Choose a project…</option>
@@ -109,6 +125,15 @@ function SplitForm({ target, projects, onClose }: { target: SplitTarget; project
             </Select>
           )}
         </Field>
+
+        {projectNameLabel && !query.isError && query.hasNextPage ? (
+          <Button variant="ghost" loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+            Load more matching projects
+          </Button>
+        ) : null}
+        {projectNameLabel && query.isError ? (
+          <Button variant="ghost" onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}>Couldn&apos;t load matching projects. Retry</Button>
+        ) : null}
 
         <Field
           label="Amount"

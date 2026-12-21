@@ -127,8 +127,8 @@ Details in `app_context.md`; front-end work by Codex through `team/handoffs/`.
 - [x] Project managers add and update donors, donations, payments, projects and reports, issue receipts, and remove nothing (migrations `0052`, `0053`); screens in FE-007. Finance sees all records (`0054`).
 - [x] Project types belong to a project (migration `0055`, FE-008, 21 Dec): grouped Projects tab in Lookups; the project form offers the chosen project's types.
 - [x] Vendors (migration `0056`, FE-009, 21 Dec): Vendors screen for managers, optional vendor on projects.
-- [ ] Project serials `FH01178-026` (migrations `0057`, `0058`): API done 21 Dec, continuing from Excel; the counts and a type's serial in Lookups in FE-010.
-- [ ] New Donation: Project, then its types, then the project's serial (migration `0059`): API done 21 Dec; form in FE-011.
+- [x] Project serials `FH01178-026` (migrations `0057`, `0058`), continuing from Excel; the counts and a type's serial in Lookups (FE-010, accepted 21 Dec).
+- [x] New Donation: Project, then its types, then the project's serial (migration `0059`; FE-011, accepted 21 Dec).
 - [ ] No duplicate records (migration `0060`): API done 21 Dec; forms in FE-012.
 - [ ] Tell the second person when a record changed while they edited it (migration `0061`): API done 21 Dec; forms in FE-013.
 - [x] **Production on the VPS (16 Dec):** `https://hope.brandmatrix.net`, empty database, first super admin, automatic updates and nightly backups.

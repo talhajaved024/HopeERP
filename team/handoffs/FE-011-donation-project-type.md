@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-21) |
 | **Written by** | Claude Code, 2026-12-21 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "We also need to add a sub drop down in a cascading filtered data according to the Project selected in the New Donation addition where when project is selected its child project type drop down lookup populates according to its parent project." |
@@ -76,37 +76,63 @@ Creating a project from the donation form, splitting a donation in the form, and
 
 ## Codex report
 
-*Filled in by Codex when the work is done. Set the status at the top to "Done, in review" (or
-"Blocked"), and update the row in `team/handoffs/README.md`.*
-
-**Date:** YYYY-MM-DD
+**Date:** 2026-12-21
 
 ### Summary
-What was built, in a few lines.
+New donation records the project name and type even when allocation waits. Staff with allocation permission can search and page matching open projects by serial. Edit donation can correct the saved choice, the donation page shows it and Allocate gives matching projects priority.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
-| AC1 | Yes / No / Partly | test name, browser check, … |
+| AC1 | Yes | The dependent fields test selects a serial, changes the name and verifies that only the new name’s types remain. |
+| AC2 | Yes | Tests cover one automatic type, a required choice between two, and a successful save with no types. |
+| AC3 | Yes | MSW checks title, type, open, cursor and search. A second page supplies the eligible project after a page in another currency. The browser finds a serial by prefix. |
+| AC4 | Yes | The browser leaves the only match unselected, checks zero allocated and opens the saved record to verify Water, H-Full. |
+| AC5 | Yes | The browser allocates all PKR 325.00 and checks the higher donor count in Projects. |
+| AC6 | Yes | A donations-only session saves both codes without a picker or project request. |
+| AC7 | Yes | The 422 test returns to Donation, checks the error description on each field and verifies the amount, notes and serial remain. |
+| AC8 | Yes | Edit tests preserve switched-off entries and check change and clear requests. The workflow checks Given for on the donation and in Allocate, with the matching option first and another project still available. |
+| AC9 | Yes | The new journey and axe checks cover the form and serial picker. The existing Edit donation scan also exercises the changed fields. |
+| AC10 | Yes | Both typechecks, lint and the complete unit and browser suites passed. |
 
 ### Files changed
-- `front-end/src/…`
+- In `front-end/src/features/donations/components/` — `donation-project-fields.tsx`, `donation-project-fields.test.tsx`, `donation-project-picker.tsx`, `new-donation-sheet.tsx`, `edit-donation-sheet.tsx`, `donation-detail-view.tsx`.
+- In `front-end/src/features/` — `projects/api.ts`, `projects/hooks/use-matching-projects.ts`, `projects/components/project-form-sheet.test.tsx`, `allocations/components/split-dialog.tsx` and `project-manager.test.tsx`.
+- `front-end/e2e/02-workflow.spec.ts`, `front-end/e2e/03-screens.spec.ts`, `hope-erp/docs/01-frontend.md`, `team/handoffs/FE-011-donation-project-type.md`, `team/handoffs/README.md` and `app_context.md`.
 
 ### Tests
-- Commands run and results (counts): typecheck, lint, `npm test -w front-end`, browser tests (which
-  files, pass/fail, or "not run" and why).
+- `npm run typecheck -w front-end`, `npm run typecheck -w packages/shared` and `npm run lint -w front-end` passed.
+- `npm test -w front-end` passed 447 tests in 57 files, including eight new tests.
+- From `front-end/`, `npx playwright test --max-failures=1` with `NEXT_DIST_DIR=.next/e2e` passed all 42 tests. The changes are in `02-workflow.spec.ts` and `03-screens.spec.ts`.
+- Extra check `npm run test:perf` from `front-end/` with `NEXT_DIST_DIR=.next/perf-fe011` built successfully. Its single budget test failed on JavaScript. All 13 routes were already over 170 kB in FE-009. Paint and layout shift passed on all routes.
+
+| Route | Gzipped JS (kB) | LCP (ms) | CLS |
+|---|---:|---:|---:|
+| /dashboard | 308.7 | 84 | 0.001 |
+| /donors | 342.9 | 64 | 0 |
+| /donations | 344.2 | 64 | 0 |
+| /payments | 342.6 | 48 | 0 |
+| /projects | 350.8 | 368 | 0 |
+| /vendors | 338.2 | 48 | 0 |
+| /allocations | 318.4 | 40 | 0 |
+| /receipts | 343.8 | 44 | 0 |
+| /reports | 316.5 | 40 | 0 |
+| /admin/users | 343.8 | 56 | 0 |
+| /admin/lookups | 318.8 | 44 | 0.019 |
+| /admin/audit | 338.5 | 380 | 0 |
+| /admin/import | 316.8 | 56 | 0 |
 
 ### Checked in a browser
-Which screens, light/dark, desktop/phone. Or "not checked" and why.
+Inspected Chromium screenshots of the Donation step, its open serial picker and Edit donation at 1280×800 and 360×800 in light and dark. The donation page and Allocate were checked by Playwright. Axe included Allocate in all four combinations. The disposable stack had one matching serial. MSW covered multiple pages, currency filtering and 422 errors.
 
 ### Deviations from the handoff
-Anything built differently, and why.
+None. The picker filters by currency on each page and keeps Load more projects available even if a page has no eligible rows. Changing currency clears the serial. The name and type remain.
 
 ### Requests to Claude
-API, shared schema, seed data or permission changes needed. Say whether each one blocks you.
+None.
 
 ### Questions for the owner
-Business-rule questions that came up.
+None.
 
 ### Found along the way
-Defects or risks noticed outside this handoff (and which ones you fixed).
+Loading Set number on demand reduced Lookups from 332.7 to 318.8 kB. Compared with the FE-009 measurements, Lookups is up 1.2 kB, Donations 0.6 kB, Allocations 0.9 kB and Projects 1.4 kB. The portal-wide JavaScript budget remains open.

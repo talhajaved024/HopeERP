@@ -391,6 +391,41 @@ it("closes an unchanged donation without a PATCH", async () => {
   await waitFor(() => expect(close).toHaveBeenCalled());
   expect(sent).not.toHaveBeenCalled();
 });
+const retired = {
+  ...donation,
+  projectNameCode: "old",
+  projectNameLabel: "Old name",
+  projectTypeCode: "disabled",
+  projectTypeLabel: "Old type",
+};
+it("keeps switched-off project choices visible and out of unrelated edits", async () => {
+  get("/campaigns", empty);
+  const sent = patches("/donations/gift");
+  const user = show(<EditDonationSheet donation={retired} onClose={vi.fn()} />);
+  expect(screen.getByDisplayValue("Old name")).toBeVisible();
+  expect(screen.getByDisplayValue("Old type")).toBeVisible();
+  expect(screen.getByText("This doesn't move money between projects.")).toBeVisible();
+  await user.type(screen.getByLabelText(/^Notes/), "Thanks");
+  await user.click(save());
+  await waitFor(() => expect(sent).toHaveBeenCalledWith({ notes: "Thanks" }));
+});
+
+it.each([
+  ["water", "water", "water_bottles"],
+  ["gaza", "gaza", null],
+  ["", null, null],
+])(
+  "changes the saved project to '%s' without moving money",
+  async (code, projectNameCode, projectTypeCode) => {
+    get("/campaigns", empty);
+    const sent = patches("/donations/gift");
+    const user = show(<EditDonationSheet donation={retired} onClose={vi.fn()} />);
+    await user.selectOptions(screen.getByDisplayValue("Old name"), code!);
+    await user.click(save());
+    await waitFor(() => expect(sent).toHaveBeenCalledWith({ projectNameCode, projectTypeCode }));
+  },
+);
+
 it("puts the API donation error on Amount", async () => {
   get("/campaigns", empty);
   patches("/donations/gift", () =>

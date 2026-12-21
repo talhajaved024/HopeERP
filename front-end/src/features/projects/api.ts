@@ -26,6 +26,8 @@ export interface ProjectFilters {
   status: ProjectStatus | "";
   area: string;
   type: string;
+  title?: string;
+  open?: "true";
 }
 
 /** Same normalisation on server and client, so the hydrated query key matches. */
@@ -37,6 +39,8 @@ export function normalizeProjectFilters(
     search: (input.search ?? "").trim().slice(0, 100),
     status: isLookupCode(status) ? (status as ProjectStatus) : "",
     area: (input.area ?? "").trim().slice(0, 160),
+    ...(input.title?.trim() ? { title: input.title.trim().slice(0, 200) } : {}),
+    ...(input.open === "true" ? { open: "true" } : {}),
     type: (input.type ?? "").trim().slice(0, 80),
   };
 }

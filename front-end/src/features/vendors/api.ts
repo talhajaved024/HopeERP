@@ -18,7 +18,8 @@ export const vendorKeys = {
   list: (filters: Filters) => [...vendorKeys.lists(), filters] as const,
   page: (filters: Filters, cursor: string | null) =>
     [...vendorKeys.list(filters), "page", cursor ?? ""] as const,
-  detail: (id: string) => ["vendors", "detail", id] as const,
+  details: () => ["vendors", "detail"] as const,
+  detail: (id: string) => [...vendorKeys.details(), id] as const,
   options: ["vendors", "options"] as const,
 };
 export const vendorListPath = (filters: Filters, cursor: string | null) =>

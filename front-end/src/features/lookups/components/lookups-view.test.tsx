@@ -17,13 +17,23 @@ vi.mock("nuqs", () => ({
 const refresh = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
+const series = [
+  { code: "H", prefix: "FH", highestUsed: 178, lastNumber: 183, nextSerial: "FH00184-026" },
+  { code: "M", prefix: "FM", highestUsed: null, lastNumber: 1060, nextSerial: "FM001061-026" },
+  { code: "S", prefix: "FS", highestUsed: null, lastNumber: null, nextSerial: null },
+];
 const api = {
+  fetchProjectSeries: vi.fn(),
+  updateProjectSeries: vi.fn(),
   fetchLookupItems: vi.fn<(list: string) => Promise<{ data: LookupItem[] }>>(),
   createLookupItem: vi.fn<(list: string, body: Record<string, unknown>) => Promise<LookupItem>>(),
   updateLookupItem:
     vi.fn<(list: string, code: string, body: Record<string, unknown>) => Promise<LookupItem>>(),
 };
 vi.mock("@/features/lookups/api", () => ({
+  projectSeriesKey: ["admin-project-series"],
+  fetchProjectSeries: () => api.fetchProjectSeries(),
+  updateProjectSeries: (...args: unknown[]) => api.updateProjectSeries(...args),
   lookupItemsKey: (list: string) => ["admin-lookups", list],
   fetchLookupItems: (list: string) => api.fetchLookupItems(list),
   createLookupItem: (list: string, body: Record<string, unknown>) =>
@@ -72,6 +82,7 @@ beforeEach(() => {
   tab = "";
   refresh.mockClear();
   for (const fn of Object.values(api)) fn.mockReset();
+  api.fetchProjectSeries.mockResolvedValue({ data: series });
 });
 
 const pump = item({ code: "pump", label: "Pump", projectCode: "water", sortOrder: 3 });
@@ -101,6 +112,104 @@ const group = (name: string) => within(screen.getByRole("region", { name }));
 const button = (name: string) => screen.getByRole("button", { name });
 
 describe("Admin → Lookups", () => {
+  it("shows the three server previews and replaces the saved number without reloading", async () => {
+    catalog([]);
+    const user = userEvent.setup();
+    api.updateProjectSeries.mockResolvedValue({
+      ...series[0],
+      lastNumber: 1177,
+      nextSerial: "FH001178-026",
+    });
+    const first = show();
+    const region = within(await screen.findByRole("region", { name: "Project serials" }));
+    expect(await region.findByText("FM001061-026")).toBeVisible();
+    expect(region.getAllByText("Not entered yet")).toHaveLength(2);
+    await user.click(button("Set number for FH"));
+    const input = await screen.findByRole("spinbutton");
+    expect(input).toHaveValue(183);
+    await user.clear(input);
+    await user.type(input, "1177");
+    await user.click(button("Save"));
+    expect(await region.findByText("FH001178-026")).toBeVisible();
+    expect(api.updateProjectSeries).toHaveBeenCalledWith("H", { lastNumber: 1177 });
+    first.unmount();
+    show();
+    await screen.findByText("FH00184-026");
+    expect(api.fetchProjectSeries).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects blank, negative and fractional values and keeps the server's field error", async () => {
+    catalog([]);
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole("button", { name: "Set number for FS" }));
+    const input = await screen.findByRole("spinbutton");
+    for (const value of ["", "-1", "2.5"]) {
+      await user.clear(input);
+      if (value) await user.type(input, value);
+      await user.click(button("Save"));
+      expect(await screen.findByRole("alert")).toHaveTextContent(/Enter/);
+    }
+    expect(api.updateProjectSeries).not.toHaveBeenCalled();
+    api.updateProjectSeries.mockRejectedValueOnce(
+      new ApiError({
+        status: 422,
+        type: "validation",
+        title: "Validation",
+        errors: [{ path: "lastNumber", message: "A project already has number 50." }],
+      }),
+    );
+    await user.clear(input);
+    await user.type(input, "0");
+    await user.click(button("Save"));
+    expect(await screen.findByText("A project already has number 50.")).toBeVisible();
+    expect(input).toHaveValue(0);
+    expect(api.updateProjectSeries).toHaveBeenCalledWith("S", { lastNumber: 0 });
+  });
+
+  it("suggests a serial until overridden, shows it on the row and edits the saved choice", async () => {
+    catalog([pump]);
+    show();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Add type to Water" }));
+    const name = await screen.findByLabelText(/^Name/);
+    const select = screen.getByLabelText("Serial");
+    await user.type(name, "H-Full");
+    expect(select).toHaveValue("H");
+    await user.selectOptions(select, "M");
+    await user.clear(name);
+    await user.type(name, "Solar");
+    expect(select).toHaveValue("M");
+    await user.click(button("Add"));
+    await waitFor(() => expect(group("Water").getByText("FM")).toBeVisible());
+    expect(api.createLookupItem).toHaveBeenCalledWith("project_types", {
+      label: "Solar",
+      projectCode: "water",
+      serialSeries: "M",
+    });
+    await user.click(button("Edit Solar"));
+    const editing = await screen.findByLabelText("Serial");
+    expect(editing).toHaveValue("M");
+    expect(editing).toHaveAccessibleDescription("Applies to projects added from now on.");
+    await user.selectOptions(editing, "");
+    await user.click(button("Save changes"));
+    await waitFor(() => expect(group("Water").queryByText("FM")).toBeNull());
+    expect(api.updateLookupItem).toHaveBeenCalledWith(
+      "project_types",
+      "added",
+      expect.objectContaining({ serialSeries: null }),
+    );
+  });
+
+  it("does not read the series without users:manage", () => {
+    renderWithQuery(
+      <SessionProvider session={{ ...session(), permissions: [] }}>
+        <LookupsView />
+      </SessionProvider>,
+    );
+    expect(api.fetchProjectSeries).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
   it("opens legacy type links on Projects and groups only the linked types", async () => {
     tab = "project_types";
     catalog([pump, { ...tanks, projectCode: "gaza" }]);
@@ -132,6 +241,7 @@ describe("Admin → Lookups", () => {
     expect(api.createLookupItem).toHaveBeenCalledWith("project_types", {
       projectCode: "water",
       label: "New pump",
+      serialSeries: null,
     });
     expect(refresh).toHaveBeenCalled();
   });
@@ -155,6 +265,7 @@ describe("Admin → Lookups", () => {
     expect(group("Water").queryByText("Pump")).toBeNull();
     expect(api.updateLookupItem).toHaveBeenLastCalledWith("project_types", "pump", {
       label: "Pump A",
+      serialSeries: null,
       projectCode: "gaza",
     });
   });

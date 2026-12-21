@@ -101,7 +101,8 @@ export function CommandPalette() {
                 {results.projects.map((project) => (
                   <Command.Item
                     key={project.id}
-                    value={`${term} ${project.title} ${project.projectCode}`}
+                    value={`project ${project.id}`}
+                    keywords={[term, project.title, project.projectCode]}
                     onSelect={() => run(() => navigate(`/projects/${project.id}`))}
                     className={itemClass}
                   >

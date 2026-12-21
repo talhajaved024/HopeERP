@@ -19,6 +19,7 @@ import {
 } from "@/features/donations/api";
 import { GRID_PAGE_SIZE } from "@/lib/page-cursor";
 import { donorKeys } from "@/features/donors/api";
+import { invalidateProjectCodes } from "@/features/projects/invalidate-project-codes";
 import { paymentKeys } from "@/features/payments/api";
 
 /** Batches of 50 with "load more": for pick-lists and the board/map, which need every row. */
@@ -71,8 +72,9 @@ export function useCreateDonation(idempotencyKey: string) {
   return useMutation({
     mutationFn: (body: DonationCreate) => createDonation(body, idempotencyKey),
     // Not awaited: the form closes immediately while lists refresh in the background.
-    onSettled: () =>
+    onSettled: (_result, _error, body) =>
       void Promise.all([
+        body.projectId && invalidateProjectCodes(queryClient),
         queryClient.invalidateQueries({ queryKey: donationKeys.all }),
         queryClient.invalidateQueries({ queryKey: paymentKeys.all }),
         queryClient.invalidateQueries({ queryKey: donorKeys.all }),

@@ -181,6 +181,11 @@ export function DonationDetailView({ id }: { id: string }) {
               <Detail label="Receipt">{donation.receiptNo ? <CodeText>{donation.receiptNo}</CodeText> : "Not issued"}</Detail>
               <Detail label="Payment mode">{donation.paymentMode ? lookups.statusLabel(donation.paymentMode, "payment_mode") : "—"}</Detail>
               <Detail label="Paid via">{donation.paidVia ? <PaymentMethodName code={donation.paidVia} /> : "—"}</Detail>
+              {donation.projectNameLabel ? (
+                <Detail label="Given for" wide>
+                  {[donation.projectNameLabel, donation.projectTypeLabel].filter(Boolean).join(", ")}
+                </Detail>
+              ) : null}
               <Detail label="Project" wide>
                 {donation.projects.length > 0 ? donation.projects.join(", ") : "Not allocated yet"}
               </Detail>

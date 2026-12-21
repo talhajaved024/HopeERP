@@ -32,6 +32,8 @@ Nobody loses a colleague's changes without knowing, and nobody loses what they t
    { keepDirtyValues: true })`), and takes the new revision. The user looks it over and saves again.
 3. Where the user's own value differs from the newly loaded one, say so under the field: "Now: <latest value>".
 4. **Quick changes that send one value** (moving a project card, switching a vendor on or off) don't send `expectedRevision`.
+5. **Small fix from the FE-011 review.** In New donation and Edit donation, a missing Project Type shows its error but the cursor stays
+   where it was, so on a phone the message can be off-screen. Move the focus to Project Type, as other missing fields do.
 
 ## 4. Acceptance criteria
 
@@ -42,7 +44,8 @@ Nobody loses a colleague's changes without knowing, and nobody loses what they t
 - **AC5** An API answer without `revision` still lets the user save.
 - **AC6** The message works by keyboard and screen reader and is in the axe scan, both themes, 1280 and 360 px.
 - **AC7** One browser test with two signed-in people editing one project.
-- **AC8** Typecheck, lint, all unit tests and all browser tests pass.
+- **AC8** Continue or Save without a required Project Type moves the focus to that field (unit test, both forms).
+- **AC9** Typecheck, lint, all unit tests and all browser tests pass.
 
 ## 5. Out of scope
 

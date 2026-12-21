@@ -8,7 +8,7 @@ import { useForm, useWatch, type Path } from "react-hook-form";
 import {
   DEFAULT_CURRENCY,
   donationCreateSchema,
-  isProjectClosed,
+  type Project,
   type Donation,
   type Donor,
   type DonationCreate,
@@ -33,8 +33,8 @@ import { OutstandingNotice, outstandingSummary } from "@/features/donations/comp
 import { DonorCombobox } from "@/features/donors/components/donor-combobox";
 import { DonorFormSheet } from "@/features/donors/components/donor-form-sheet";
 import { DUPLICATE_REFERENCE_MESSAGE, RecordPaymentDialog } from "@/features/payments/components/record-payment-dialog";
-import { normalizeProjectFilters } from "@/features/projects/api";
-import { useProjectList } from "@/features/projects/hooks/use-projects";
+import { DonationProjectFields, useProjectChoice } from "./donation-project-fields";
+import { DonationProjectPicker } from "./donation-project-picker";
 import { useCan } from "@/components/shell/session-context";
 
 /**
@@ -56,6 +56,8 @@ interface DonationFormValues {
   source: string;
   referenceCode: string;
   receivedVia: string;
+  projectNameCode: string;
+  projectTypeCode: string;
   projectId: string;
   paymentMode: string;
   payment?: {
@@ -76,7 +78,7 @@ const LAST_STEP = STEPS.length - 1;
 
 const STEP_FIELDS: readonly (readonly FieldName[])[] = [
   ["donorId"],
-  ["amount", "currency", "donationDate", "projectId", "purpose", "beneficiaryName", "source", "referenceCode", "receivedVia", "notes", "campaignId"],
+  ["amount", "currency", "donationDate", "projectNameCode", "projectTypeCode", "projectId", "purpose", "beneficiaryName", "source", "referenceCode", "receivedVia", "notes", "campaignId"],
   ["payment.method", "payment.amount", "payment.paymentDate", "payment.transactionRef"],
   [],
 ];
@@ -193,8 +195,6 @@ function PayOption({
   );
 }
 
-const ALL_PROJECTS = normalizeProjectFilters({});
-
 function NewDonationForm({
   initialDonor,
   onClose,
@@ -223,9 +223,7 @@ function NewDonationForm({
 
   const campaigns = useCampaigns();
   const create = useCreateDonation(idempotencyKey);
-  // Projects that can still receive money (the form's Project field).
-  const projectsQuery = useProjectList(ALL_PROJECTS, canAllocate);
-  const openProjects = (projectsQuery.data?.pages.flatMap((page) => page.data) ?? []).filter((project) => !isProjectClosed(project.status));
+  const [project, setProject] = useState<Project | null>(null);
   // What this donor still owes on earlier donations. A check for the person entering, never a
   // block: if it cannot be loaded the form works as before.
   const unpaid = useOutstandingDonations(donor?.id ?? null).data ?? [];
@@ -237,6 +235,7 @@ function NewDonationForm({
     register,
     handleSubmit,
     setError,
+    clearErrors,
     setValue,
     getValues,
     trigger,
@@ -257,12 +256,20 @@ function NewDonationForm({
       source: "",
       referenceCode: "",
       receivedVia: "",
+      projectNameCode: "",
+      projectTypeCode: "",
       projectId: "",
       paymentMode: canRecordPayment ? "full" : "",
       ...(canRecordPayment ? { payment: { method: paymentMethods[0]?.code ?? "", amount: "", paymentDate: today, transactionRef: "" } } : {}),
     },
   });
   const values = useWatch({ control });
+  const selection = useProjectChoice(values);
+  const chooseProject = (next: Project | null) => {
+    setProject(next);
+    setValue("projectId", next?.id ?? "");
+    clearErrors("projectId");
+  };
 
   const selectDonor = (next: Donor) => {
     setDonor(next);
@@ -311,6 +318,10 @@ function NewDonationForm({
     if (step === 1) syncFullPayment();
     const fields = step === 2 && !withPayment ? [] : (STEP_FIELDS[step] ?? []);
     const valid = fields.length === 0 ? true : await trigger([...fields], { shouldFocus: true });
+    if (step === 1 && selection.needsType) {
+      setError("projectTypeCode", { type: "required", message: "Choose a project type" });
+      return;
+    }
     if (!valid) return;
     if (step === 2 && !paymentWithinDonation()) return;
     setStep((s) => Math.min(LAST_STEP, s + 1));
@@ -372,7 +383,6 @@ function NewDonationForm({
 
   const currency = (values.currency ?? DEFAULT_CURRENCY).toUpperCase();
   const campaignName = campaigns.data?.data.find((c) => c.id === values.campaignId)?.name;
-  const project = openProjects.find((p) => p.id === values.projectId);
   const sourceLabel = donationSources.find((s) => s.code === values.source)?.label;
   const paidNow = choice === "full" ? values.amount : values.payment?.amount;
   const remainingAfter =
@@ -438,34 +448,31 @@ function NewDonationForm({
                 </Field>
                 <Field label="Currency" required error={errors.currency?.message}>
                   {(fieldControl) => (
-                    <Input {...fieldControl} autoComplete="off" maxLength={3} spellCheck={false} className="font-mono uppercase" {...register("currency")} />
+                    <Input {...fieldControl} autoComplete="off" maxLength={3} spellCheck={false} className="font-mono uppercase" {...register("currency", { onChange: () => chooseProject(null) })} />
                   )}
                 </Field>
               </div>
 
-              {canAllocate ? (
-                <Field
-                  label="Project"
-                  optional
+              <DonationProjectFields
+                choice={selection}
+                errors={errors}
+                onChange={(name, type) => {
+                  setValue("projectNameCode", name);
+                  setValue("projectTypeCode", type);
+                  clearErrors(["projectNameCode", "projectTypeCode"]);
+                  chooseProject(null);
+                }}
+              />
+              {canAllocate && selection.name && !selection.needsType ? (
+                <DonationProjectPicker
+                  key={[selection.name.code, selection.type?.code].join("/")}
+                  title={selection.name.label}
+                  type={selection.type?.label ?? null}
+                  currency={currency}
+                  value={project}
+                  onChange={chooseProject}
                   error={errors.projectId?.message}
-                  hint={
-                    project
-                      ? (project.projectType ? `Type: ${project.projectType}. ` : "") + "The whole donation is allocated to this project."
-                      : "The whole donation is allocated to the project you choose. Leave empty to allocate later, or to split it."
-                  }
-                >
-                  {(fieldControl) => (
-                    <Select {...fieldControl} disabled={projectsQuery.isPending} {...register("projectId")}>
-                      <option value="">{projectsQuery.isPending ? "Loading projects…" : "No project yet"}</option>
-                      {openProjects.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.title} · {p.projectCode}
-                          {p.currency === currency ? "" : ` (${p.currency})`}
-                        </option>
-                      ))}
-                    </Select>
-                  )}
-                </Field>
+                />
               ) : null}
 
               <DonationFields register={register} errors={errors} campaigns={campaigns} />
@@ -571,17 +578,15 @@ function NewDonationForm({
                 <ReviewRow label="Amount">
                   <span className="tabular text-base">{formatMoney(values.amount, currency)}</span>
                 </ReviewRow>
-                <ReviewRow label="Project">
+                <ReviewRow label="Project">{selection.name?.label ?? "No project yet"}</ReviewRow>
+                <ReviewRow label="Project Type">{selection.type?.label ?? "—"}</ReviewRow>
+                <ReviewRow label="Which project">
                   {project ? (
                     <>
-                      {project.title}
-                      <span className="block text-xs font-normal text-muted">
-                        {project.projectType ? project.projectType + " · whole donation allocated" : "Whole donation allocated"}
-                      </span>
+                      <CodeText>{project.projectCode}</CodeText>
+                      <span className="block text-xs font-normal text-muted">Whole donation allocated</span>
                     </>
-                  ) : (
-                    "Not allocated yet"
-                  )}
+                  ) : "Decide later"}
                 </ReviewRow>
                 <ReviewRow label="Payment mode">
                   {choice === "none" ? "No payment yet — saved as a pledge" : statusLabel(choice, "payment_mode")}
