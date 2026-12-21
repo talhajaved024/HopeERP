@@ -2614,3 +2614,15 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 ### Not verified, and things to know
 - Safe to release before FE-011: today's form keeps working and sends neither field.
 - Allocating a donation to a project of another type on the Allocations screen is still allowed.
+
+## 2026-12-21 — VPS: WhatsApp sending refused; two settings corrected
+
+**By the owner on the server, guided by Claude Code.** No code was changed.
+
+- **Seen:** sending a test receipt answered "The WhatsApp service refused this server." Nothing was sent.
+- **Cause 1, the address (403):** Whatix allowed only the server's public address. Hope ERP's containers reach it from their own Docker network. `172.29.67.0/24` was added to `EXTERNAL_API_ALLOWED_IPS` in `/opt/whatix/.env`.
+- **Cause 2, the key (401):** `WHATSAPP_API_KEY` in `/opt/hope-erp/.env` had the right length but the wrong value. It was replaced with the key Whatix accepts, checked by fingerprint.
+- **Result:** the status call from the `api-a` container answers 200, ready, 100 people left today.
+- **Correction:** the note of 16 Dec that sending works from the VPS did not cover the installed app, which could not send until today.
+- **Docs:** `hope-erp/docs/deployment-hostinger.md`, "WhatsApp is refused".
+- **Not verified yet:** `api-b`, and a real receipt arriving on a phone.

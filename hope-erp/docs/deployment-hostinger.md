@@ -139,7 +139,7 @@ The script generates every password and key, on the server; nobody else ever see
 **Gmail, WhatsApp and Google sign-in.** Open the file with `nano /opt/hope-erp/.env`. At the end, after each `=`,
 type the value from your PC's `.env`:
 - `GMAIL_USER`, `GMAIL_APP_PASSWORD`;
-- `WHATSAPP_API_KEY` (your PC's `whatsapp_api_key`);
+- `WHATSAPP_API_KEY` (your PC's `whatsapp_api_key`): paste it, never type it, then check it as in [WhatsApp is refused](#whatsapp-is-refused);
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, if donors should sign in with Google.
 
 **Google Cloud Console** (needed for "Continue with Google"; otherwise Google answers `redirect_uri_mismatch`):
@@ -313,6 +313,31 @@ Problems met during the first installation (16 Dec 2026), and how to find others
 | Sign-in: "The email or password is incorrect" | Run the users query (step 7). `(0 rows)`: the super admin was never created, so redo step 7 and read its output. `failed_logins` 1 or more: wrong password. At 5 failures the account locks for up to 15 minutes, with the same message. |
 | The site answers 502 after a deployment | `cat /opt/hope-erp/.update-status`, then `journalctl -u hope-erp-update --since today --no-pager \| tail -60`. |
 | Any container | `"${hope[@]}" ps` (see Operations), then `docker logs --tail 60 <container>`. |
+
+### WhatsApp is refused
+
+"The WhatsApp service refused this server" means Whatix answered 401 or 403. Nothing was sent. Ask Whatix from inside
+the API container (this sends no message):
+
+```bash
+docker exec hope-erp-api-a-1 /nodejs/bin/node -e "fetch('https://whatix.brandmatrix.net/api/external/v1/status',{headers:{Authorization:'Bearer '+process.env.WHATSAPP_API_KEY}}).then(async r=>console.log(r.status,(await r.text()).slice(0,200)))"
+```
+
+- **`403`: the address is not allowed.** Whatix runs on the same server, so Hope ERP's calls arrive from its own Docker
+  network, not from the public address. `EXTERNAL_API_ALLOWED_IPS` in `/opt/whatix/.env` must contain
+  `172.29.67.0/24`. Then recreate Whatix's `api` container.
+- **`401`: the key is wrong.** Compare fingerprints, never the keys. The first must be one of the second:
+
+  ```bash
+  grep "^WHATSAPP_API_KEY=" /opt/hope-erp/.env | cut -d= -f2- | tr -d '\r\n' | sha256sum | cut -c1-12
+  grep "^EXTERNAL_API_KEY_SHA256=" /opt/whatix/.env | cut -d= -f2- | tr ',' '\n' | cut -c1-12
+  ```
+
+  After correcting `/opt/hope-erp/.env`, recreate `api-a`, then `api-b`. They read it only when they are created.
+- **`200` with `"ready":true`:** the connection works.
+
+A test run directly on the server proves neither: it comes from the public address and may use another key. Whatix
+blocks a network for a while after 20 wrong keys in 15 minutes.
 
 ## Operations
 
