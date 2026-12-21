@@ -28,7 +28,7 @@ test("finance sends an issued PDF from the ready toast and sees a limit on resen
   await issue.getByRole("combobox").first().click();
   await page.getByPlaceholder("Search donors by name, code or full email").fill(fullName);
   await page.getByRole("option", { name: new RegExp(fullName) }).click();
-  await issue.getByLabel("Donation", { exact: true }).selectOption({ index: 1 });
+  await issue.getByLabel("Donation", { exact: true }).selectOption((await donation.json()).id);
   await expect(issue.getByText("Receipt amount")).toBeVisible();
   const issued = page.waitForResponse(
     (res) => res.url().endsWith("/bff/receipts") && res.request().method() === "POST",

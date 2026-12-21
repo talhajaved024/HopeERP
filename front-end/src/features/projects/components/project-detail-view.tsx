@@ -14,7 +14,7 @@ import {
   Tag,
   UserRound,
 } from "lucide-react";
-import type { ProjectDetail } from "@hope/shared";
+import { isProjectClosed, type Allocation, type ProjectDetail } from "@hope/shared";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { useCan } from "@/components/shell/session-context";
@@ -42,7 +42,7 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { BeneficiariesCard } from "@/features/projects/components/beneficiaries-card";
 import { FundingBar } from "@/features/projects/components/funding-bar";
 import { GalleryCard } from "@/features/projects/components/gallery-card";
-import { ProjectFormSheet } from "@/features/lazy-forms";
+import { ChangeAllocationDialog, ProjectFormSheet } from "@/features/lazy-forms";
 import {
   useProject,
   useProjectAllocations,
@@ -137,6 +137,9 @@ function ProgressControl({ project, canWrite }: { project: ProjectDetail; canWri
 
 function AllocationsCard({ project }: { project: ProjectDetail }) {
   const query = useProjectAllocations(project.id);
+  const [editing, setEditing] = useState<Allocation | null>(null);
+  const canReduce = useCan("allocations:reduce");
+  const canChange = useCan("allocations:write") && (canReduce || !isProjectClosed(project.status));
   const allocations = query.data?.data ?? [];
 
   return (
@@ -152,7 +155,7 @@ function AllocationsCard({ project }: { project: ProjectDetail }) {
         </div>
       </CardHeader>
       {query.isPending ? (
-        <TableSkeleton rows={3} columns={3} label="funding sources" />
+        <TableSkeleton rows={3} columns={canChange ? 4 : 3} label="funding sources" />
       ) : query.isError ? (
         <QueryError error={query.error} onRetry={() => void query.refetch()} />
       ) : allocations.length === 0 ? (
@@ -170,6 +173,7 @@ function AllocationsCard({ project }: { project: ProjectDetail }) {
                 <TableHead>Donor</TableHead>
                 <TableHead className="hidden sm:table-cell">Allocated on</TableHead>
                 <TableHead className="text-end">Amount</TableHead>
+                {canChange && <TableHead><span className="sr-only">Actions</span></TableHead>}
               </tr>
             </TableHeader>
             <TableBody>
@@ -190,12 +194,20 @@ function AllocationsCard({ project }: { project: ProjectDetail }) {
                   <TableCell className="text-end">
                     <Money amount={allocation.amount} currency={allocation.currency} />
                   </TableCell>
+                  {canChange && (
+                    <TableCell className="text-end">
+                      <Button variant="ghost" size="sm" onClick={() => setEditing(allocation)}>
+                        Change amount
+                      </Button>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </TableContainer>
       )}
+      {canChange && <ChangeAllocationDialog allocation={editing} onClose={() => setEditing(null)} />}
     </Card>
   );
 }

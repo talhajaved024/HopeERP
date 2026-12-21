@@ -1,5 +1,7 @@
 "use client";
 
+import { useCan } from "@/components/shell/session-context";
+
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Lock, Pencil, Plus, Trash2, UsersRound } from "lucide-react";
@@ -122,6 +124,7 @@ function BeneficiaryForm({
 
 /** Beneficiaries editor on the project page (docs/01-frontend.md §4, `/projects/[id]`). */
 export function BeneficiariesCard({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
+  const canRemove = useCan("records:remove") && canWrite;
   const query = useBeneficiaries(projectId);
   const remove = useDeleteBeneficiary(projectId);
   const [form, setForm] = useState<{ beneficiary: Beneficiary | null } | null>(null);
@@ -214,14 +217,16 @@ export function BeneficiariesCard({ projectId, canWrite }: { projectId: string; 
                       >
                         <Pencil aria-hidden="true" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Remove beneficiary ${beneficiary.headOfFamily ?? ""}`.trim()}
-                        onClick={() => setDeleting(beneficiary)}
-                      >
-                        <Trash2 aria-hidden="true" />
-                      </Button>
+                      {canRemove && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Remove beneficiary ${beneficiary.headOfFamily ?? ""}`.trim()}
+                          onClick={() => setDeleting(beneficiary)}
+                        >
+                          <Trash2 aria-hidden="true" />
+                        </Button>
+                      )}
                     </TableCell>
                   ) : null}
                 </TableRow>
@@ -238,16 +243,18 @@ export function BeneficiariesCard({ projectId, canWrite }: { projectId: string; 
               {form ? <BeneficiaryForm projectId={projectId} beneficiary={form.beneficiary} onClose={() => setForm(null)} /> : null}
             </DialogContent>
           </Dialog>
-          <ConfirmDialog
-            open={deleting !== null}
-            onOpenChange={(open) => !open && setDeleting(null)}
-            title="Remove this beneficiary?"
-            description={`${deleting?.headOfFamily ?? "This record"} will be removed from the project. This cannot be undone.`}
-            confirmLabel="Remove"
-            destructive
-            loading={remove.isPending}
-            onConfirm={confirmDelete}
-          />
+          {canRemove && (
+            <ConfirmDialog
+              open={deleting !== null}
+              onOpenChange={(open) => !open && setDeleting(null)}
+              title="Remove this beneficiary?"
+              description={`${deleting?.headOfFamily ?? "This record"} will be removed from the project. This cannot be undone.`}
+              confirmLabel="Remove"
+              destructive
+              loading={remove.isPending}
+              onConfirm={confirmDelete}
+            />
+          )}
         </>
       ) : null}
     </Card>

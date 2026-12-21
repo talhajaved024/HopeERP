@@ -4,9 +4,10 @@ import {
   type PaymentListItem,
   type PaymentMethod,
   type PaymentResult,
+  type PaymentUpdate,
   type PaymentReverse,
 } from "@hope/shared";
-import { bffGet, bffPost } from "@/lib/bff-client";
+import { bffGet, bffPatch, bffPost } from "@/lib/bff-client";
 import { isLookupCode, toQueryString } from "@/lib/utils";
 
 export const PAYMENTS_PAGE_SIZE = 50;
@@ -65,3 +66,6 @@ export const recordPayment = (donationId: string, body: PaymentCreate, idempoten
 
 export const reversePayment = (paymentId: string, body: PaymentReverse) =>
   bffPost<PaymentResult>(`/payments/${encodeURIComponent(paymentId)}/reverse`, body);
+
+export const correctPayment = (id: string, body: PaymentUpdate) =>
+  bffPatch<PaymentResult>(`/payments/${encodeURIComponent(id)}`, body);

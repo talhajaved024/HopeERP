@@ -271,7 +271,7 @@ export function ReceiptsView() {
     <>
       <PageHeader
         title="Receipts"
-        description={<>Numbered donation receipts. Receipts are never deleted: a wrong one is voided and reissued.<OwnRecordsHint on="money" /></>}
+        description={<>Numbered donation receipts. {canVoid ? "A wrong receipt can be voided and reissued." : "If a receipt is wrong, ask someone who can void receipts."}<OwnRecordsHint on="money" /></>}
         actions={
           <>
             <ExportMenu resource="receipts" filters={{ ...filters }} />

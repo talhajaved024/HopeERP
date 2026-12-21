@@ -1,5 +1,7 @@
 "use client";
 
+import { useCan } from "@/components/shell/session-context";
+
 import { useId, useRef, useState, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, ImagePlus, Images, Trash2, Upload } from "lucide-react";
@@ -85,6 +87,7 @@ function CompareSlider({ before, after }: { before: ProjectImage; after: Project
 
 /** Project photos: upload, order within a stage, compare before/after (docs/01-frontend.md §4). */
 export function GalleryCard({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
+  const canRemove = useCan("records:remove") && canWrite;
   const queryClient = useQueryClient();
   const key = projectKeys.images(projectId);
   const query = useProjectImages(projectId);
@@ -294,9 +297,11 @@ export function GalleryCard({ projectId, canWrite }: { projectId: string; canWri
                                 <ChevronRight className="rtl:-scale-x-100" aria-hidden="true" />
                               </Button>
                             </span>
-                            <Button variant="ghost" size="icon-sm" aria-label="Remove photo" onClick={() => setDeleting(image)}>
-                              <Trash2 aria-hidden="true" />
-                            </Button>
+                            {canRemove && (
+                              <Button variant="ghost" size="icon-sm" aria-label="Remove photo" onClick={() => setDeleting(image)}>
+                                <Trash2 aria-hidden="true" />
+                              </Button>
+                            )}
                           </div>
                         ) : null}
                       </li>
@@ -325,16 +330,18 @@ export function GalleryCard({ projectId, canWrite }: { projectId: string; canWri
         </DialogContent>
       </Dialog>
 
-      <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(open) => !open && setDeleting(null)}
-        title="Remove this photo?"
-        description="The photo is deleted from the project. This cannot be undone."
-        confirmLabel="Remove"
-        destructive
-        loading={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting)}
-      />
+      {canRemove && (
+        <ConfirmDialog
+          open={deleting !== null}
+          onOpenChange={(open) => !open && setDeleting(null)}
+          title="Remove this photo?"
+          description="The photo is deleted from the project. This cannot be undone."
+          confirmLabel="Remove"
+          destructive
+          loading={remove.isPending}
+          onConfirm={() => deleting && remove.mutate(deleting)}
+        />
+      )}
     </Card>
   );
 }

@@ -7,8 +7,8 @@ import type { Lookups } from "@hope/shared";
 export const TEST_LOOKUPS: Lookups = {
   roles: [
     { code: "admin", label: "Manager Operations", description: "Runs day-to-day operations: users, lookups, announcements and the audit log.", mfaRequired: true, isSuper: false, dataScope: "own" },
-    { code: "finance", label: "Finance", description: "Donors, donations, payments, allocations and receipts.", mfaRequired: true, isSuper: false, dataScope: "own" },
-    { code: "project_manager", label: "Project manager", description: "Projects and completion reports; can view donors and donations.", mfaRequired: false, isSuper: false, dataScope: "own" },
+    { code: "finance", label: "Finance", description: "Donors, donations, payments, allocations and receipts.", mfaRequired: true, isSuper: false, dataScope: "all" },
+    { code: "project_manager", label: "Project manager", description: "Adds and updates donors, donations, payments, projects and completion reports, assigns donations to projects and issues receipts. Cannot remove records, reverse payments or void receipts.", mfaRequired: false, isSuper: false, dataScope: "own" },
     { code: "viewer", label: "Viewer", description: "Read-only access to donors, donations and projects.", mfaRequired: false, isSuper: false, dataScope: "own" },
   ],
   paymentMethods: [

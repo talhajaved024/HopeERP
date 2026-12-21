@@ -69,6 +69,7 @@ function ContactMissing({ mine }: { mine: boolean }) {
 export function DonorDetailView({ id }: { id: string }) {
   const navigate = usePortalNavigate();
   const canWrite = useCan("donors:write");
+  const canRemove = useCan("records:remove");
   const canDonate = useCan("donations:write");
 
   const donorQuery = useDonor(id);
@@ -128,10 +129,12 @@ export function DonorDetailView({ id }: { id: string }) {
                   <Pencil aria-hidden="true" />
                   Edit
                 </Button>
-                <Button variant="danger-ghost" onClick={() => setDeleteOpen(true)}>
-                  <Trash2 aria-hidden="true" />
-                  Remove
-                </Button>
+                {canRemove && (
+                  <Button variant="danger-ghost" onClick={() => setDeleteOpen(true)}>
+                    <Trash2 aria-hidden="true" />
+                    Remove
+                  </Button>
+                )}
               </>
             ) : null}
           </>
@@ -260,11 +263,13 @@ export function DonorDetailView({ id }: { id: string }) {
       {canWrite && donor.mine ? (
         <>
           <DonorFormSheet open={editOpen} onOpenChange={setEditOpen} donor={donor} />
-          <DeleteDonorDialog
-            donor={deleteOpen ? donor : null}
-            onOpenChange={setDeleteOpen}
-            onDeleted={() => navigate("/donors")}
-          />
+          {canRemove && (
+            <DeleteDonorDialog
+              donor={deleteOpen ? donor : null}
+              onOpenChange={setDeleteOpen}
+              onDeleted={() => navigate("/donors")}
+            />
+          )}
         </>
       ) : null}
       {canDonate ? (

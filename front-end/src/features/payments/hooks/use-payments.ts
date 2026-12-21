@@ -7,10 +7,11 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import type { PaymentCreate, PaymentReverse } from "@hope/shared";
+import type { PaymentCreate, PaymentReverse, PaymentUpdate } from "@hope/shared";
 import { donationKeys } from "@/features/donations/api";
 import { donorKeys } from "@/features/donors/api";
 import {
+  correctPayment,
   fetchPayments,
   paymentKeys,
   recordPayment,
@@ -58,6 +59,14 @@ export function useReversePayment() {
   return useMutation({
     mutationFn: ({ paymentId, body }: { paymentId: string; body: PaymentReverse }) =>
       reversePayment(paymentId, body),
+    onSettled: () => void invalidateMoney(queryClient),
+  });
+}
+
+export function useCorrectPayment(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PaymentUpdate) => correctPayment(id, body),
     onSettled: () => void invalidateMoney(queryClient),
   });
 }

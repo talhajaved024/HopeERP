@@ -141,7 +141,8 @@ test("an administrator adds a project name and a project type in Admin → Looku
   await expect(admin.getByRole("cell", { name: "HC UBL", exact: true })).toBeVisible();
 });
 
-test("a project manager creates a project and sees it on the board and the map", async ({ browser }) => {
+test("a project manager creates a project, records a donation, corrects payment details and issues a receipt", async ({ browser }) => {
+  test.setTimeout(180_000);
   const pm = await (await browser.newContext()).newPage();
   await signIn(pm, "project_manager");
   await pm.goto("/projects?new=true");
@@ -164,8 +165,74 @@ test("a project manager creates a project and sees it on the board and the map",
   await expect(pm.locator(".maplibregl-canvas")).toBeVisible();
   await expect(pm.locator(`.maplibregl-marker[title*="${projectTitle}"]`)).toBeVisible();
 
-  // No receipts or allocations for this role.
-  await expect(pm.getByRole("link", { name: "Receipts", exact: true })).toHaveCount(0);
+  const name = "Sana Ahmed " + stamp;
+  await pm.goto("/donors?new=true");
+  await sheet.getByLabel("Full name").fill(name);
+  await sheet.getByLabel("Email").fill("sana." + stamp + "@example.org");
+  await sheet.getByLabel("Phone").fill("+92 300 3287401");
+  await sheet.getByRole("button", { name: "Create donor" }).click();
+  await expect(sheet).toBeHidden();
+
+  await pm.goto("/donations?new=true");
+  await sheet.getByRole("combobox").click();
+  await pm.getByPlaceholder("Search donors by name, code or full email").fill(name);
+  await pm.getByRole("option", { name: new RegExp(name) }).click();
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await sheet.getByLabel("Amount").fill("1000");
+  const project = sheet.getByLabel(/^Project/);
+  const id = await project.locator("option", { hasText: projectTitle }).getAttribute("value");
+  if (!id) throw new Error("Missing project option");
+  await project.selectOption(id);
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await sheet.getByRole("radio", { name: /^Installment/ }).check();
+  await sheet.getByLabel(/^Amount received now/).fill("500");
+  await sheet.getByRole("button", { name: "Continue" }).click();
+  await sheet.getByRole("button", { name: "Save donation" }).click();
+  await expect(sheet).toBeHidden();
+
+  const row = pm.getByRole("row").filter({ hasText: name });
+  await row.locator('a[href^="/donations/"]').first().click();
+  await pm.getByRole("button", { name: "Edit", exact: true }).click();
+  await sheet.getByLabel("Amount").fill("1500");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(pm.getByRole("heading", { level: 1 })).toContainText("1,500.00");
+  await pm.getByRole("button", { name: "Record payment" }).click();
+  await sheet.getByLabel(/^Amount/).fill("1000");
+  await sheet.getByRole("button", { name: "Record payment" }).click();
+  await expect(sheet).toBeHidden();
+  const correct = pm.getByRole("button", { name: "Correct details" });
+  await expect(correct).toHaveCount(2);
+  await correct.first().click();
+  await sheet.getByLabel("Transaction ID").fill("PM-" + stamp);
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(pm.getByText("PM-" + stamp, { exact: true })).toBeVisible();
+  await expect(pm.getByRole("button", { name: /Reverse payment/ })).toHaveCount(0);
+
+  await pm.goto("/projects/" + id);
+  await row.getByRole("button", { name: "Change amount" }).click();
+  await expect(sheet.getByText("You can add money, but not lower it")).toBeVisible();
+  await sheet.getByLabel(/^New total/).fill("1500");
+  await sheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(row).toContainText("1,500.00");
+
+  await pm.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Receipts" }).click();
+  await pm.getByRole("button", { name: "Issue receipt" }).first().click();
+  await sheet.getByRole("combobox", { name: /^Donor\b/ }).click();
+  await pm.getByPlaceholder("Search donors by name, code or full email").fill(name);
+  await pm.getByRole("option", { name: new RegExp(name) }).click();
+  await sheet.getByLabel("Donation", { exact: true }).selectOption({ index: 1 });
+  await sheet.getByRole("button", { name: "Issue receipt" }).click();
+  await expect(sheet).toBeHidden();
+  await expect(row.getByText("Issued")).toBeVisible();
+  await row.getByRole("button", { name: /^Actions for RCPT-/ }).click();
+  await expect(pm.getByRole("menuitem", { name: "Preview" })).toBeVisible();
+  await expect(pm.getByRole("menuitem", { name: "Void" })).toHaveCount(0);
+  await pm.keyboard.press("Escape");
+  await row.getByRole("link", { name }).click();
+  await expect(correct.first()).toBeDisabled();
+  await expect(pm.getByText(/Ask someone who can void receipts/)).toBeVisible();
   await pm.context().close();
 });
 
@@ -184,7 +251,7 @@ test("finance allocates the donation to the project", async () => {
 
   await expect(donation.getByText("PKR 40,000", { exact: false })).toBeVisible();
   const project = finance.getByRole("listitem").filter({ hasText: projectTitle });
-  await expect(project.getByText("40%")).toBeVisible(); // 60,000 of 150,000
+  await expect(project.getByText("41%")).toBeVisible(); // 60,000 plus the manager’s 1,500 of 150,000
 });
 
 test("the administrator sees it all on the dashboard and in the audit log, and imports a spreadsheet", async () => {

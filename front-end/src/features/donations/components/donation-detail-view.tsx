@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "@/components/shell/portal-link";
-import { Banknote, ChevronRight, Plus, Undo2 } from "lucide-react";
+import { Banknote, ChevronRight, Pencil, Plus, Undo2 } from "lucide-react";
 import type { Payment } from "@hope/shared";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
@@ -29,7 +29,7 @@ import { PaymentMethodName, useLookups } from "@/components/shell/lookups-contex
 import { cn } from "@/lib/utils";
 import { useDonation } from "@/features/donations/hooks/use-donations";
 import { DonationMediaCard } from "@/features/donations/components/donation-media-card";
-import { RecordPaymentDialog } from "@/features/lazy-forms";
+import { CorrectPaymentDialog, EditDonationSheet, RecordPaymentDialog } from "@/features/lazy-forms";
 import { ReversePaymentDialog } from "@/features/lazy-forms";
 import { computeRemaining } from "@/features/payments/remaining";
 
@@ -57,7 +57,10 @@ export function DonationDetailView({ id }: { id: string }) {
   const lookups = useLookups();
   const canRecord = useCan("payments:write");
   const canReverse = useCan("payments:reverse");
-  const canShare = useCan("donations:write");
+  const canEdit = useCan("donations:write");
+  const canVoid = useCan("receipts:void");
+  const [editing, setEditing] = useState(false);
+  const [correcting, setCorrecting] = useState<Payment | null>(null);
   const query = useDonation(id);
   const [recordOpen, setRecordOpen] = useState(false);
   const [reversing, setReversing] = useState<Payment | null>(null);
@@ -114,12 +117,19 @@ export function DonationDetailView({ id }: { id: string }) {
           </>
         }
         actions={
-          canRecord && outstanding ? (
-            <Button onClick={() => setRecordOpen(true)}>
-              <Plus aria-hidden="true" />
-              Record payment
-            </Button>
-          ) : null
+          <>
+            {canEdit && (
+              <Button variant="secondary" onClick={() => setEditing(true)}>
+                <Pencil aria-hidden="true" /> Edit
+              </Button>
+            )}
+            {canRecord && outstanding ? (
+              <Button onClick={() => setRecordOpen(true)}>
+                <Plus aria-hidden="true" />
+                Record payment
+              </Button>
+            ) : null}
+          </>
         }
       />
 
@@ -214,6 +224,12 @@ export function DonationDetailView({ id }: { id: string }) {
               </CardDescription>
             </div>
           </CardHeader>
+          {canRecord && donation.receiptNo && donation.payments.some((p) => !p.isReversed) && (
+            <p className="px-4 pb-3 text-sm" id="receipt-lock">
+              Receipt {donation.receiptNo} shows these details.{" "}
+              {canVoid ? "Void the receipt first." : "Ask someone who can void receipts."}
+            </p>
+          )}
           {donation.payments.length === 0 ? (
             <EmptyState
               icon={Banknote}
@@ -231,7 +247,7 @@ export function DonationDetailView({ id }: { id: string }) {
                     <TableHead className="hidden md:table-cell">Reference</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-end">Amount</TableHead>
-                    {canReverse ? (
+                    {canRecord || canReverse ? (
                       <TableHead className="w-12">
                         <span className="sr-only">Actions</span>
                       </TableHead>
@@ -269,9 +285,20 @@ export function DonationDetailView({ id }: { id: string }) {
                           )}
                         />
                       </TableCell>
-                      {canReverse ? (
+                      {canRecord || canReverse ? (
                         <TableCell className="text-end">
-                          {payment.isReversed ? null : (
+                          {canRecord && !payment.isReversed && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={!!donation.receiptNo}
+                              aria-describedby={donation.receiptNo ? "receipt-lock" : undefined}
+                              onClick={() => setCorrecting(payment)}
+                            >
+                              Correct details
+                            </Button>
+                          )}
+                          {canReverse && !payment.isReversed && (
                             <Button
                               variant="danger-ghost"
                               size="icon-sm"
@@ -293,9 +320,11 @@ export function DonationDetailView({ id }: { id: string }) {
       </div>
 
       <div className="mt-6">
-        <DonationMediaCard donationId={donation.id} canWrite={canShare} />
+        <DonationMediaCard donationId={donation.id} canWrite={canEdit} />
       </div>
 
+      {canEdit && <EditDonationSheet donation={editing ? donation : null} onClose={() => setEditing(false)} />}
+      {canRecord && <CorrectPaymentDialog payment={correcting} onClose={() => setCorrecting(null)} />}
       {canRecord ? (
         <RecordPaymentDialog open={recordOpen} onOpenChange={setRecordOpen} donation={donation} />
       ) : null}

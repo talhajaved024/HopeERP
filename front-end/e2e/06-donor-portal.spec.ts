@@ -80,7 +80,14 @@ test("with reduced motion the switch still works, at once", async ({ browser }) 
   await page.goto("/login");
   await page.getByRole("tab", { name: "Donor" }).click();
   await expect(page.getByRole("form", { name: "Donor sign in" })).toBeVisible();
-  expect(((await page.locator("aside").boundingBox())?.x ?? 0) > 300).toBe(true);
+  // Motion applies even a zero-duration layout change on a frame. Check after one
+  // paint so we don't sample the old position or wait out a real spring animation.
+  const panelX = await page.locator("aside").evaluate((panel) =>
+    new Promise<number>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(panel.getBoundingClientRect().x))),
+    ),
+  );
+  expect(panelX).toBeGreaterThan(300);
   await context.close();
 });
 

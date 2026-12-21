@@ -140,6 +140,15 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 
 Donor pages are rendered on the server (`lib/donor-auth.ts`); the browser posts account forms, phone updates and announcement read marks (`lib/donor-client.ts`, with the donor's own CSRF cookie). Status wording comes from the database with each record, because donors cannot read `/v1/lookups`. The CSP has `media-src` for videos from storage. Staff share media on the donation page (`features/donations/components/donation-media-card.tsx`).
 
+### Editing and removal as built (21 Dec 2026, FE-007)
+
+- A donor, beneficiary, project photo or donation photo/video can be removed only with both the relevant write permission and `records:remove`. The donor must also be editable (`mine`). Editing and uploads remain available with write access. Read-only impersonation hides all these actions.
+- **Edit donation** opens from the Donations row menu or the donation page with `donations:write`. The sheet shows the donor, currency and projects as text. The amount hint uses the larger of the paid and allocated totals. An issued receipt stays unchanged. Only changed fields are submitted, and clearing an optional value sends `null`.
+- **Correct payment details** opens from Payments or the donation page with `payments:write`. Staff can correct the date, Paid Via and Transaction ID. The amount is fixed. Reversed payments have no action. An active receipt disables correction on the donation page. The Payments dialog shows conflicts from the API. Staff without `receipts:void` are directed to someone who can void receipts.
+- **Change amount** in a project's Funding sources card requires `allocations:write` and saves the new total. Without `allocations:reduce`, the dialog refuses reductions locally and closed projects hide the action.
+- Project managers can now issue, preview, download, email and send receipts on WhatsApp for donations in their scope. They cannot void receipts or reverse payments. The UI checks the individual permissions in the session.
+- **Issue receipt** waits for a donor selection before loading donations. Switching donors clears the selected donation immediately. The picker only offers paid or partially paid donations matching the current donor ID, including while the new list loads.
+
 ### Donor identity as built (16 Dec 2026, FE-001)
 
 - Donors sign in with an email or Donor ID. At `/donor/setup` they check their Donor ID and one-time code, then enter a new password twice. Success opens `/my`. Donors without email can ask staff for another code.
@@ -232,6 +241,7 @@ const csp = [
 - `next-intl`, English now; use logical CSS properties (`ms-`, `me-`, `ps-`) so Urdu RTL can be added.
 
 ## 9. Testing
+- **Editing and permissions (FE-007).** `src/features/project-manager.test.tsx` covers permission combinations, read-only views, PATCH bodies, refreshes and errors with MSW. The project manager's existing session in `e2e/02-workflow.spec.ts` covers donor creation, donations, payments, funding and receipt issuance. `e2e/03-screens.spec.ts` scans the three edit forms in light and dark at 1280 and 360 px.
 - **Users password resets as built (FE-006).** MSW tests cover both entry points, session wording, unsaved edits, eligibility and API errors. In `e2e/staff-invite.spec.ts`, Manager Operations requests a personal link, reloads the protected Users page and continues inviting a colleague in the same session.
 - Vitest + Testing Library + MSW for components/hooks/forms.
 - Storybook for every `components/ui` item in light/dark.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress |
+| **Status** | Accepted (2026-12-21) |
 | **Written by** | Claude Code, 2026-12-21 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "We need to allow the project manager to add and update Data: i) Donors ii) Donations iii) Payments iv) Projects v) Reports. As they also will contribute in addition of data. But cannot remove any data." Later the same day: "The Project Manager also be able to issue reciepts of its projects to the its donors." |
@@ -172,37 +172,66 @@ permission alone.
 
 ## Codex report
 
-*Filled in by Codex when the work is done. Set the status at the top to "Done, in review" (or
-"Blocked"), and update the row in `team/handoffs/README.md`.*
-
-**Date:** YYYY-MM-DD
+**Date:** 2026-12-21
 
 ### Summary
-What was built, in a few lines.
+Added Edit donation, Correct payment details and Change amount for staff with the corresponding write permissions. Removal also requires `records:remove`. Project managers can issue and send receipts under the revised FE-007. They cannot void receipts, reverse payments or lower allocations.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
-| AC1 | Yes / No / Partly | test name, browser check, … |
+| AC1 | Yes | MSW tested the donor menu and detail, project gallery, beneficiaries and shared media with and without removal permission. The edit and upload controls remained available. |
+| AC2 | Yes | Playwright used the existing project manager session to create a project and donor, save a donation with the project and an installment, edit the donation, add another payment, correct it, increase the allocation and issue the receipt. |
+| AC3 | Yes | MSW checked the exact PATCH, clearing text, no request on unchanged values, the Amount field error and refresh of both the grid and detail. Playwright verified the new total on the donation page. |
+| AC4 | Yes | MSW checked a retired method, date and method changes, clearing the reference, fixed amount, reversed payment, inline 409 and both receipt instructions. Playwright corrected the reference and verified the lock after issuing. |
+| AC5 | Yes | MSW checked that a decrease sends no request without permission, an increase sends the total and a permitted decrease can show a funding error. Closed projects were tested with both permission sets. Playwright increased the allocation and checked the updated row. |
+| AC6 | Yes | Playwright issued a receipt and checked Preview and the absence of Void and Reverse. MSW checked that Preview, Download, Email and WhatsApp were enabled. |
+| AC7 | Yes | MSW rendered the donation and project pages under read-only impersonation and checked all three actions were absent. The grid actions use the same session permission checks. |
+| AC8 | Yes | Added 22 Vitest cases. Extended the existing workflow without another sign-in and scanned each new form with axe in light and dark at 1280 and 360 px. |
+| AC9 | Yes | Both typechecks, front-end lint and all 401 unit tests passed. |
 
 ### Files changed
-- `front-end/src/…`
+- Under `front-end/src/features/`, changed `lazy-forms.ts` and added `project-manager.test.tsx`.
+- Donors — `donors/components/donors-view.tsx`, `donors/components/donor-detail-view.tsx`.
+- Donations — under `donations/components/`, changed `donations-view.tsx`, `donation-detail-view.tsx`, `donation-media-card.tsx`, `new-donation-sheet.tsx` and added `donation-fields.tsx`, `edit-donation-sheet.tsx`. Also changed `donations/hooks/use-donations.ts`.
+- Payments and receipts — `payments/api.ts`, `payments/hooks/use-payments.ts`, `payments/components/payments-view.tsx`, new `payments/components/correct-payment-dialog.tsx`, `receipts/components/receipts-view.tsx`, `receipts/components/receipt-dialogs.tsx`.
+- Projects — `allocations/api.ts`, new `allocations/components/change-allocation-dialog.tsx`, `projects/components/beneficiaries-card.tsx`, `projects/components/gallery-card.tsx`, `projects/components/project-detail-view.tsx`.
+- Fixtures and Playwright — `front-end/src/test/lookups.ts`, `front-end/e2e/02-workflow.spec.ts`, `front-end/e2e/03-screens.spec.ts`, `front-end/e2e/06-donor-portal.spec.ts`, `front-end/e2e/receipt-whatsapp.spec.ts`.
+- Documentation — `hope-erp/docs/01-frontend.md`, `app_context.md`, `team/handoffs/FE-007-project-manager-adds-and-updates.md`, `team/handoffs/README.md`.
 
 ### Tests
-- Commands run and results (counts): typecheck, lint, `npm test -w front-end`, browser tests (which
-  files, pass/fail, or "not run" and why).
+- `npm run typecheck -w front-end`, `npm run typecheck -w packages/shared` and `npm run lint -w front-end` passed.
+- `npm test -w front-end` passed 401 tests across 53 files. Vitest initially got `spawn EPERM` inside the sandbox. Docker access was also denied there. Both ran with approval outside it.
+- The final Playwright run passed 36/36 in 3.8 minutes on the disposable stack. Used `NEXT_DIST_DIR=.next/e2e` and restored `next-env.d.ts`.
+- The production build passed. `npm run test:perf -w front-end` failed the 170 kB initial JavaScript budget on all 11 routes (309–349.9 kB). Local LCP was 44–112 ms and CLS was 0–0.001, both within budget. The build plan already records a bundle-size issue. No same-build baseline was measured to isolate this change.
+
+| Route | JS (kB) | LCP (ms) | CLS |
+|---|---:|---:|---:|
+| /dashboard | 309 | 112 | 0.001 |
+| /donors | 342 | 68 | 0 |
+| /donations | 343.6 | 56 | 0 |
+| /payments | 342.9 | 48 | 0 |
+| /projects | 349.9 | 60 | 0 |
+| /allocations | 317.8 | 56 | 0 |
+| /receipts | 344.1 | 52 | 0 |
+| /reports | 316.8 | 44 | 0 |
+| /admin/users | 344 | 56 | 0 |
+| /admin/audit | 338.9 | 68 | 0 |
+| /admin/import | 317.1 | 52 | 0 |
 
 ### Checked in a browser
-Which screens, light/dark, desktop/phone. Or "not checked" and why.
+Inspected Chromium screenshots of Edit donation, Correct payment details and Change amount at 1280×800 and 360×800 in both light and dark. The screenshots used the disposable admin session. Project manager checks were automated. No real messages were sent.
 
 ### Deviations from the handoff
-Anything built differently, and why.
+Used the revised receipt rules from migration 0053. The Payments grid shows the API conflict in the dialog and replaces the instruction to void it with a referral when the caller lacks `receipts:void`. No new dependencies, API changes or shared schema changes.
 
 ### Requests to Claude
-API, shared schema, seed data or permission changes needed. Say whether each one blocks you.
+No blockers. A distinct problem code for an active receipt would let the payment dialog tailor the final instruction without matching the API's English sentence.
 
 ### Questions for the owner
-Business-rule questions that came up.
+None.
 
 ### Found along the way
-Defects or risks noticed outside this handoff (and which ones you fixed).
+- Updated the Finance lookup fixture to match migration 0054. Actual scope still comes from the session.
+- After extending the browser flow, the reduced-motion sign-in check failed at `06-donor-portal.spec.ts:83` (expected true, received false). The form was visible before the panel had finished its zero-duration layout update. The check now measures after one paint and retains the position threshold. No sign-in code changed.
+- A later run failed in `receipt-whatsapp.spec.ts:43`. The issue dialog offered the unfiltered list while the selected donor's query loaded, and the test issued a different donor's receipt. This happened on the disposable stack. Fixed by waiting for a donor before querying, dropping the previous list on a donor change and filtering candidates by donor ID. A delayed-response MSW test switches donors and checks that the previous donation disappears and Issue is disabled. The WhatsApp test selects its own donation ID explicitly.

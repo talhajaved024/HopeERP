@@ -98,6 +98,41 @@ test("the WhatsApp receipt window passes axe on desktop and phone", async () => 
   }
 });
 
+test("donation, payment and allocation edits are accessible", async () => {
+  test.setTimeout(180_000);
+  const size = page.viewportSize();
+  async function scan(title: string) {
+    const dialog = page.getByRole("dialog", { name: title });
+    await expect(dialog).toBeVisible();
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [1280, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expectAccessible(page, title + " " + theme + " " + width);
+      }
+    }
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+    if (size) await page.setViewportSize(size);
+  }
+  try {
+    await page.goto("/donations");
+    await page.getByRole("button", { name: /^Actions for donation/ }).first().click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await scan("Edit donation");
+    await page.goto("/payments");
+    await page.getByRole("button", { name: /^Actions for payment/ }).first().click();
+    await page.getByRole("menuitem", { name: "Correct details" }).click();
+    await scan("Correct payment details");
+    await page.goto("/projects");
+    await page.getByRole("link", { name: /^Hand pump / }).first().click();
+    await page.getByRole("button", { name: "Change amount" }).first().click();
+    await scan("Change amount");
+  } finally {
+    if (size) await page.setViewportSize(size);
+  }
+});
+
 async function openDashboardForShortcuts() {
   await page.goto("/dashboard");
   // Wait for the dashboard and its keyboard listeners to replace the loading skeleton.

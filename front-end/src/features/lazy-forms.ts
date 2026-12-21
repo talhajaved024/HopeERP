@@ -16,6 +16,21 @@ export const NewDonationSheet = lazyOnOpen(
   (props) => props.open,
 );
 
+export const EditDonationSheet = lazyOnOpen(
+  () => import("@/features/donations/components/edit-donation-sheet").then((m) => m.EditDonationSheet),
+  (props) => !!props.donation,
+);
+
+export const CorrectPaymentDialog = lazyOnOpen(
+  () => import("@/features/payments/components/correct-payment-dialog").then((m) => m.CorrectPaymentDialog),
+  (props) => !!props.payment,
+);
+
+export const ChangeAllocationDialog = lazyOnOpen(
+  () => import("@/features/allocations/components/change-allocation-dialog").then((m) => m.ChangeAllocationDialog),
+  (props) => !!props.allocation,
+);
+
 export const RecordPaymentDialog = lazyOnOpen(
   () => import("@/features/payments/components/record-payment-dialog").then((m) => m.RecordPaymentDialog),
   (props) => props.open,

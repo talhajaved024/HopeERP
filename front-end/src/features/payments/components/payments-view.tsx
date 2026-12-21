@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "@/components/shell/portal-link";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Banknote, CalendarRange, ExternalLink, MoreHorizontal, Plus, Undo2, X } from "lucide-react";
+import { Banknote, CalendarRange, ExternalLink, MoreHorizontal, Pencil, Plus, Undo2, X } from "lucide-react";
 import { useQueryStates } from "nuqs";
 import type { PaymentListItem } from "@hope/shared";
 import { DataTable } from "@/components/data-table";
@@ -34,13 +34,14 @@ import { formatDate } from "@/lib/format";
 import { PaymentMethodName, useLookups } from "@/components/shell/lookups-context";
 import { cn } from "@/lib/utils";
 import { normalizePaymentFilters } from "@/features/payments/api";
-import { RecordPaymentDialog } from "@/features/lazy-forms";
+import { CorrectPaymentDialog, RecordPaymentDialog } from "@/features/lazy-forms";
 import { ReversePaymentDialog } from "@/features/lazy-forms";
 import { usePaymentPage } from "@/features/payments/hooks/use-payments";
 import { paymentSearchParams } from "@/features/payments/search-params";
 import { OwnRecordsHint } from "@/components/own-records-hint";
 
 function buildColumns(
+  onCorrect: ((p: PaymentListItem) => void) | null,
   canReverse: boolean,
   onReverse: (p: PaymentListItem) => void,
 ): ColumnDef<PaymentListItem>[] {
@@ -133,6 +134,12 @@ function buildColumns(
                 View donation
               </Link>
             </DropdownMenuItem>
+            {onCorrect && !row.original.isReversed && (
+              <DropdownMenuItem onSelect={() => onCorrect(row.original)}>
+                <Pencil aria-hidden="true" />
+                Correct details
+              </DropdownMenuItem>
+            )}
             {canReverse && !row.original.isReversed ? (
               <DropdownMenuItem tone="danger" onSelect={() => onReverse(row.original)}>
                 <Undo2 aria-hidden="true" />
@@ -165,6 +172,7 @@ export function PaymentsView() {
   const hasFilters = Boolean(filters.method || filters.from || filters.to);
   const changed = Boolean(filters.method) || !range.isDefault;
 
+  const [correcting, setCorrecting] = useState<PaymentListItem | null>(null);
   const [reversing, setReversing] = useState<PaymentListItem | null>(null);
   const recordOpen = canRecord && params.new;
   const setRecordOpen = (open: boolean) => void setParams({ new: open ? true : null });
@@ -176,7 +184,7 @@ export function PaymentsView() {
   );
   const query = usePaymentPage(filters, pager.cursor);
   const payments = query.data?.data ?? [];
-  const columns = buildColumns(canReverse, setReversing);
+  const columns = buildColumns(canRecord ? setCorrecting : null, canReverse, setReversing);
   const turningPage = query.isFetching && query.isPlaceholderData;
   const refreshing = query.isFetching && !query.isPending && !query.isPlaceholderData;
 
@@ -307,6 +315,7 @@ export function PaymentsView() {
         </div>
       </Card>
 
+      {canRecord && <CorrectPaymentDialog payment={correcting} onClose={() => setCorrecting(null)} />}
       {canRecord ? <RecordPaymentDialog open={recordOpen} onOpenChange={setRecordOpen} /> : null}
       {canReverse ? (
         <ReversePaymentDialog

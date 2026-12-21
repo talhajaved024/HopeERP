@@ -50,9 +50,11 @@ function DonorPickerField({
 }) {
   const [donor, setDonor] = useState<Donor | null>(null);
   const [donationId, setDonationId] = useState("");
-  const donationsQuery = useDonationList(normalizeDonationFilters({ donorId: donor?.id ?? "" }));
+  const donationsQuery = useDonationList(normalizeDonationFilters({ donorId: donor?.id ?? "" }), !!donor);
   const candidates = donor
-    ? (donationsQuery.data?.pages.flatMap((page) => page.data) ?? []).filter((d) => d.amountPaid !== "0.00")
+    ? (donationsQuery.data?.pages.flatMap((page) => page.data) ?? []).filter(
+        (d) => d.donorId === donor.id && d.amountPaid !== "0.00",
+      )
     : [];
 
   return (

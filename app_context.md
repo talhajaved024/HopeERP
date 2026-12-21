@@ -2409,3 +2409,37 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Files:** migration `0054_finance_sees_all_records.sql` (one setting; no code change). A super admin can still change it in Admin → Roles. The migration itself writes no audit entry. Docs: `README.md`, `03-database.md`, `hope-erp/CLAUDE.md`.
 - **Tests:** a new test that Finance corrects a project manager's receipt and payment. `data-scope.test.ts` switches Finance to own records to test the rules; `receipt-whatsapp.test.ts` uses a project manager as the person who can't see a record. Shared helper `restoreDefaultScopes`. Backend 502 pass; typecheck and lint clean.
 - **Not verified:** the browser suite was not run; it runs with the FE-007 review. The front-end test data (`front-end/src/test/lookups.ts`) still lists Finance as own records; it affects no screen.
+
+## 2026-12-21 — Project managers can edit records and issue receipts (FE-007)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-007-project-manager-adds-and-updates.md`.**
+
+### Behaviour
+- The Donations grid and detail page offer Edit. Staff can correct a payment's date, Paid Via and Transaction ID until a receipt is issued. The amount stays fixed. The project page lets staff change an allocation by entering its new total.
+- Project managers can issue and send receipts for donations they can see. They can increase allocations. They cannot lower them, remove records, reverse payments or void receipts. The portal checks the session permissions and hides write actions during read-only impersonation.
+
+### Files
+- Under `front-end/src/features/`, changed the donor list and detail, donation grid, detail and media card, project detail, beneficiaries, gallery, Payments and Receipts. Added `edit-donation-sheet.tsx`, `correct-payment-dialog.tsx` and `change-allocation-dialog.tsx` through `lazy-forms.ts`. New and Edit donation share `donation-fields.tsx`. Updated the payment and allocation clients and payment hooks.
+- Updated `front-end/src/test/lookups.ts`, `hope-erp/docs/01-frontend.md`, the handoff and the index.
+
+### Tests
+- `front-end/src/features/project-manager.test.tsx` adds 22 MSW tests. All 401 tests in 53 files passed. Front-end and shared typechecks and front-end lint passed.
+- `front-end/e2e/02-workflow.spec.ts` reuses the project manager sign-in through issuing the receipt. `03-screens.spec.ts` scans all three forms. The final Playwright run passed 36/36 in 3.8 minutes on the disposable stack.
+- The production build passed. `npm run test:perf -w front-end` failed the 170 kB initial JavaScript budget on all 11 routes (309–349.9 kB). Local LCP was 44–112 ms and CLS was 0–0.001, both within budget. The build plan already records a bundle-size issue. No same-build baseline was measured to isolate this change.
+
+### Not verified, and things to know
+- Reviewed screenshots of the three forms in light and dark at 1280 and 360 px. Tests used disposable data and fake senders. No live receipt delivery was attempted.
+- The Finance lookup fixture now reflects migration 0054. The Payments dialog adapts the current API message for staff who cannot void receipts. A distinct conflict code would avoid depending on its wording.
+- Fixed an issue found during browser checks. The Issue receipt picker could offer a different donor's donation while loading. Updated `donations/hooks/use-donations.ts` and `receipts/components/receipt-dialogs.tsx` to wait for the donor and discard the previous list. Added a delayed-response test. `receipt-whatsapp.spec.ts` selects the intended donation by ID. `06-donor-portal.spec.ts` checks the reduced-motion sign-in panel after one paint.
+
+## 2026-12-21 — FE-007 accepted (project managers add, update and issue receipts)
+
+**Review by Claude Code.** Every acceptance criterion is met.
+- **Read:** the whole diff. The new actions check permission codes only, and removal needs `records:remove` as well as the write permission in all five places.
+- **Checks, run again by Claude:** root typecheck and lint clean; front-end 401 unit tests (53 files); **full browser suite 36/36 (4.8 minutes)**. Backend 502 (run for migration `0054`; no backend change since).
+- **Tried separately:** Edit donation while the campaign list is still loading, with and without a campaign and with and without a change (8 cases). It sends exactly what changed. The temporary test was not kept.
+- **Codex's extra fix accepted:** the Issue receipt picker could offer another donor's donation while the new donor's list loaded, so a receipt could be issued for the wrong donation. This was already in the live version.
+- **Open, not blocking:**
+  - Codex asked for a separate error code for "this donation has an active receipt". For now the payment dialog matches the API's sentence "Void the receipt first, then correct the payment."; changing that sentence means changing the dialog too.
+  - The JavaScript size budget (170 kB) is exceeded on all 11 measured pages (309–350 kB, Codex's measurement). How much of it this change added was not measured.
+- **Not verified:** no real email or WhatsApp message was sent. Claude did not look at the screens by eye; Codex checked screenshots of the three new forms.

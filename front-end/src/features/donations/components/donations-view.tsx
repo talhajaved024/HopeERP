@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import Link from "@/components/shell/portal-link";
 import type { ColumnDef } from "@tanstack/react-table";
-import { CalendarRange, HandCoins, Plus, X } from "lucide-react";
+import { CalendarRange, HandCoins, MoreHorizontal, Pencil, Plus, X } from "lucide-react";
 import { useQueryStates } from "nuqs";
 import type { Donation } from "@hope/shared";
 import { DataTable } from "@/components/data-table";
@@ -27,12 +29,12 @@ import { ANY_DATE, currentMonthRange, dateParam, resolveDateRange } from "@/lib/
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { normalizeDonationFilters } from "@/features/donations/api";
-import { NewDonationSheet } from "@/features/lazy-forms";
+import { EditDonationSheet, NewDonationSheet } from "@/features/lazy-forms";
 import { useDonationPage } from "@/features/donations/hooks/use-donations";
 import { donationSearchParams } from "@/features/donations/search-params";
 import { OwnRecordsHint } from "@/components/own-records-hint";
 
-const columns: ColumnDef<Donation>[] = [
+const baseColumns: ColumnDef<Donation>[] = [
   {
     id: "recordNo",
     header: "Record No",
@@ -148,6 +150,27 @@ const chipClass =
 
 export function DonationsView() {
   const canCreate = useCan("donations:write");
+  const [editing, setEditing] = useState<Donation | null>(null);
+  const columns: ColumnDef<Donation>[] = canCreate ? [...baseColumns, {
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    meta: { align: "end", className: "w-12" },
+    cell: ({ row }) => (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label={`Actions for donation ${row.original.recordNo}`}>
+            <MoreHorizontal aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem onSelect={() => setEditing(row.original)}>
+            <Pencil aria-hidden="true" />
+            Edit
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    ),
+  }] : baseColumns;
   const [params, setParams] = useQueryStates(donationSearchParams, {
     shallow: true,
     history: "replace",
@@ -352,6 +375,7 @@ export function DonationsView() {
         </div>
       </Card>
 
+      {canCreate && <EditDonationSheet donation={editing} onClose={() => setEditing(null)} />}
       {canCreate ? <NewDonationSheet open={createOpen} onOpenChange={setCreateOpen} /> : null}
     </>
   );

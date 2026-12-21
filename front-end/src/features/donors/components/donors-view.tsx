@@ -44,6 +44,7 @@ function NoContact({ mine }: { mine: boolean }) {
 
 function buildColumns(
   canWrite: boolean,
+  canRemove: boolean,
   onEdit: (d: Donor) => void,
   onDelete: (d: Donor) => void,
 ): ColumnDef<Donor>[] {
@@ -134,10 +135,12 @@ function buildColumns(
                 <Pencil aria-hidden="true" />
                 Edit
               </DropdownMenuItem>
-              <DropdownMenuItem tone="danger" onSelect={() => onDelete(row.original)}>
-                <Trash2 aria-hidden="true" />
-                Remove
-              </DropdownMenuItem>
+              {canRemove && (
+                <DropdownMenuItem tone="danger" onSelect={() => onDelete(row.original)}>
+                  <Trash2 aria-hidden="true" />
+                  Remove
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null,
@@ -148,6 +151,7 @@ function buildColumns(
 
 export function DonorsView() {
   const canWrite = useCan("donors:write");
+  const canRemove = useCan("records:remove");
   const [params, setParams] = useQueryStates(donorSearchParams, {
     shallow: true,
     history: "replace",
@@ -182,7 +186,7 @@ export function DonorsView() {
   );
   const query = useDonorPage(filters, pager.cursor);
   const donors = query.data?.data ?? [];
-  const columns = buildColumns(canWrite, setEditing, setDeleting);
+  const columns = buildColumns(canWrite, canRemove, setEditing, setDeleting);
   const turningPage = query.isFetching && query.isPlaceholderData;
   const refreshing = query.isFetching && !query.isPending && !query.isPlaceholderData;
 
@@ -318,7 +322,9 @@ export function DonorsView() {
             onOpenChange={(open) => !open && setEditing(null)}
             donor={editing}
           />
-          <DeleteDonorDialog donor={deleting} onOpenChange={(open) => !open && setDeleting(null)} />
+          {canRemove && (
+            <DeleteDonorDialog donor={deleting} onOpenChange={(open) => !open && setDeleting(null)} />
+          )}
         </>
       ) : null}
     </>

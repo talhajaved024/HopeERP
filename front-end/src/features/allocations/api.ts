@@ -1,6 +1,6 @@
 import Decimal from "decimal.js";
-import type { Allocation, AllocationCreate, Donation, Paginated } from "@hope/shared";
-import { bffGet, bffPost } from "@/lib/bff-client";
+import type { Allocation, AllocationCreate, AllocationUpdate, Donation, Paginated } from "@hope/shared";
+import { bffGet, bffPatch, bffPost } from "@/lib/bff-client";
 import { toQueryString } from "@/lib/utils";
 import { donationKeys } from "@/features/donations/api";
 
@@ -17,6 +17,9 @@ export const fetchUnallocatedDonations = (cursor: string | null, signal?: AbortS
 
 export const createAllocation = (body: AllocationCreate) =>
   bffPost<Allocation>("/allocations", body);
+
+export const updateAllocation = (id: string, body: AllocationUpdate) =>
+  bffPatch<Allocation>(`/allocations/${encodeURIComponent(id)}`, body);
 
 // ---------- Decimal-exact helpers for the split dialog ----------------
 

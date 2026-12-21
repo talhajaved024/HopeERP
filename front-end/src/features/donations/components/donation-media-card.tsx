@@ -1,5 +1,7 @@
 "use client";
 
+import { useCan } from "@/components/shell/session-context";
+
 import { useRef, useState, type DragEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eye, EyeOff, Images, Play, Trash2, Upload } from "lucide-react";
@@ -84,7 +86,7 @@ function MediaDialog({
   media: DonationMedia;
   canWrite: boolean;
   onClose: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }) {
   const queryClient = useQueryClient();
   const [caption, setCaption] = useState(media.caption ?? "");
@@ -132,10 +134,12 @@ function MediaDialog({
         </DialogBody>
         {canWrite ? (
           <DialogFooter>
-            <Button variant="danger-ghost" className="me-auto" onClick={onDelete}>
-              <Trash2 aria-hidden="true" />
-              Remove
-            </Button>
+            {onDelete && (
+              <Button variant="danger-ghost" className="me-auto" onClick={onDelete}>
+                <Trash2 aria-hidden="true" />
+                Remove
+              </Button>
+            )}
             <Button variant="secondary" onClick={onClose}>
               Close
             </Button>
@@ -154,6 +158,7 @@ function MediaDialog({
  * together with the photos of the projects the donation funds.
  */
 export function DonationMediaCard({ donationId, canWrite }: { donationId: string; canWrite: boolean }) {
+  const canRemove = useCan("records:remove") && canWrite;
   const queryClient = useQueryClient();
   const key = donationMediaKey(donationId);
   const query = useQuery({ queryKey: key, queryFn: ({ signal }) => fetchDonationMedia(donationId, signal), refetchInterval: REFRESH_MS });
@@ -334,19 +339,21 @@ export function DonationMediaCard({ donationId, canWrite }: { donationId: string
           media={viewing}
           canWrite={canWrite}
           onClose={() => setViewing(null)}
-          onDelete={() => setDeleting(viewing)}
+          onDelete={canRemove ? () => setDeleting(viewing) : undefined}
         />
       ) : null}
-      <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(open) => !open && setDeleting(null)}
-        title={`Remove this ${deleting?.kind === "video" ? "video" : "photo"}?`}
-        description="The donor will no longer see it. The file is deleted and cannot be brought back."
-        confirmLabel="Remove"
-        destructive
-        loading={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting)}
-      />
+      {canRemove && (
+        <ConfirmDialog
+          open={deleting !== null}
+          onOpenChange={(open) => !open && setDeleting(null)}
+          title={`Remove this ${deleting?.kind === "video" ? "video" : "photo"}?`}
+          description="The donor will no longer see it. The file is deleted and cannot be brought back."
+          confirmLabel="Remove"
+          destructive
+          loading={remove.isPending}
+          onConfirm={() => deleting && remove.mutate(deleting)}
+        />
+      )}
     </Card>
   );
 }

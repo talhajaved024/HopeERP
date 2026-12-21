@@ -22,13 +22,14 @@ import { donorKeys } from "@/features/donors/api";
 import { paymentKeys } from "@/features/payments/api";
 
 /** Batches of 50 with "load more": for pick-lists and the board/map, which need every row. */
-export function useDonationList(filters: DonationFilters) {
+export function useDonationList(filters: DonationFilters, enabled = true) {
   return useInfiniteQuery({
     queryKey: donationKeys.list(filters),
     queryFn: ({ pageParam, signal }) => fetchDonations(filters, pageParam, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
-    placeholderData: keepPreviousData,
+    // A previous donor's rows must never be selectable while the next donor loads.
+    enabled,
   });
 }
 
