@@ -226,6 +226,16 @@ describe("completion report", () => {
     expect((await pm.get(base(noPhoto))).status).toBe(404);
   });
 
+  it("numbers a serial project's report without the donor count, which can change", async () => {
+    const project = await completedProject(pm, finance);
+    await upload(project, "after", await jpeg(300, 200));
+    await query("UPDATE projects SET serial_series = 'H', serial_no = 700178, serial_year = 2026, project_code = 'FH01700178-026' WHERE id = $1", [project.id]);
+    const queued = await pm.post(base(project), {});
+    expect(queued.status, JSON.stringify(queued.body)).toBe(202);
+    expect(queued.body.reportNo).toBe("CR-FH-700178-2026");
+    await drainJobs();
+  });
+
   it("generates the PDF with project facts, donors, families and inlined photos", async () => {
     const project = await createProject({
       title: "Hand pump <Tharparkar>",

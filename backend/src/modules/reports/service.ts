@@ -11,6 +11,7 @@ import { getStorage, isStorageConfigured, storageUnavailable } from "../../lib/s
 import { renderTemplate, type TemplateData } from "../../lib/template";
 import { listRows as listImageRows, variantKeys } from "../images/service";
 import * as projectsRepo from "../projects/repository";
+import type { ProjectRow } from "../projects/repository";
 import { formatDocumentDate, logoDataUri } from "../receipts/document";
 import * as repo from "./repository";
 import type { ReportRow } from "./repository";
@@ -35,8 +36,13 @@ function toReport(row: ReportRow): CompletionReport {
   };
 }
 
-/** `HP-2026-0042` → `CR-2026-0042`: one report per project, so the project code makes it unique. */
-const reportNoFor = (projectCode: string) => `CR-${projectCode.replace(/^HP-/, "")}`;
+/**
+ * One report per project, so its number comes from the project: `HP-2026-0042` → `CR-2026-0042`.
+ * A serial's donor count can change, and its text alone is not unique (migration 0057), so the
+ * count is left out: `FH01178-026` → `CR-FH-178-2026`.
+ */
+const reportNoFor = (p: Pick<ProjectRow, "projectCode" | "serialSeries" | "serialNo" | "serialYear">) =>
+  p.serialSeries ? `CR-F${p.serialSeries}-${p.serialNo}-${p.serialYear}` : `CR-${p.projectCode.replace(/^HP-/, "")}`;
 
 const notReady = (detail: string, path: string, message: string) =>
   unprocessable("report-not-ready", "The project is not ready for a completion report", detail, [
@@ -87,7 +93,7 @@ async function reportHtml(projectId: string, summary: string | null, options: { 
     orgName: org.name,
     orgAddress: org.address,
     orgContact: org.contact,
-    reportNo: reportNoFor(project.projectCode),
+    reportNo: reportNoFor(project),
     generatedOn: formatDocumentDate(new Date().toISOString().slice(0, 10)),
     title: project.title,
     projectCode: project.projectCode,
@@ -122,7 +128,7 @@ export async function generateReport(
 ): Promise<CompletionReportQueued> {
   if (!isStorageConfigured()) throw storageUnavailable();
   const { project } = await loadReportable(projectId);
-  const reportNo = reportNoFor(project.projectCode);
+  const reportNo = reportNoFor(project);
   const year = (project.completionDate ?? "").slice(0, 4) || "undated";
 
   await withAuditTx(actor, async (tx) => {

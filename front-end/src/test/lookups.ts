@@ -24,7 +24,7 @@ export const TEST_LOOKUPS: Lookups = {
     { code: "water", label: "Water" },
     { code: "gaza", label: "Gaza" },
   ],
-  projectTypes: [{ code: "water_bottles", label: "Water Bottles", projectCode: "water" }],
+  projectTypes: [{ code: "water_bottles", label: "Water Bottles", projectCode: "water", serialSeries: null }],
   donationSources: [
     { code: "whatsapp_direct", label: "WhatsApp - Direct" },
     { code: "regular_donor", label: "Regular donor" },

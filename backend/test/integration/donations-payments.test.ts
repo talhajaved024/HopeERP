@@ -458,7 +458,8 @@ describe("POST /v1/donations/:id/payments is idempotent", () => {
       expect(res.status).toBe(409);
       expect(slug(res)).toBe("idempotency-key-reused");
       // The refusal says nothing about the payment the key belongs to.
-      expect(JSON.stringify(res.body)).not.toContain("250");
+      // (Its random IDs are left out: one can contain "250" by chance.)
+      expect(JSON.stringify({ ...res.body, requestId: "", instance: "" })).not.toContain("250");
     }
     expect(await paymentRows(donation.id)).toHaveLength(1);
     expect(await paymentRows(other.id)).toEqual([]);

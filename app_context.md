@@ -2569,3 +2569,27 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Checks run in the review:** backend 521 tests (one new, one extended), front-end 432, browser 37 existing and 2 new tests (39 of 39), typecheck and lint pass. The browser run started before the two fixes; the backend tests cover them.
 - **Ready for the owner to push.** A push releases FE-007, FE-008, FE-009 and migrations `0052`–`0056`.
 - **Not verified:** the real storage server and a phone's camera. After the release, add one vendor with CNIC images and check that they open. Claude did not look at the screens by eye; Codex inspected screenshots in both themes at desktop and phone width.
+
+## 2026-12-21 — Project serials as in the club's Excel files (API); handoff FE-010
+
+**Owner's decision:** use the `FH01178-026` series now, by project type, with the donor count going up as donors are attached. `FHF-00-0178-2026-Q4` may replace it in the near future; it is written down in `hope-erp/docs/project-serials.md` and not built.
+
+### Behaviour
+- H-Full and H-Half projects get `FH…`, M-Full and M-Half `FM…`, Solar `FS…`. Each of the three counts on its own. The donor count starts at `00` and goes up when a new donor's donation is allocated to the project.
+- The counts continue from the owner's Excel file: last used H 183, M 1060, Solar 50, so the next are `FH00184-026`, `FM001061-026` and `FS0051-026`. An administrator can raise them, never below a number already in use. Three typing mistakes in the file were left out: `FM012519-026` (tab Ali por South Punjab, rows 241 and 242), `FM016776-026` (Sindh, row 140) and `FS01120-026` (Shakkher, row 93).
+- Full can become Half and back. A project cannot leave its series. Other types and existing projects keep `HP-…` codes.
+- Searching for a serial from an older receipt finds the project, whatever its donor count is now.
+- Completion reports of these projects are numbered without the donor count (`CR-FH-178-2026`), so the number stays the same.
+
+### Files
+- `hope-erp/db/migrations/0057_project_serials.sql` and `0058_project_serial_start.sql`, `packages/shared/src/project-serials.ts`, `backend/src/modules/projects/{series,service,repository}.ts`, `backend/src/modules/reports/service.ts`, `backend/src/modules/lookups/{admin,catalog}.ts`.
+- Handoff `team/handoffs/FE-010-project-serials.md`. Three front-end test fixtures got the new `serialSeries` field.
+
+### Tests
+- `backend/test/integration/project-serials.test.ts` (12) and one report number test. All pass: backend 534, front-end 432, shared 40, typecheck and lint.
+
+### Not verified, and things to know
+- Nothing changes after a release until the new types are linked to a project in Admin → Lookups. If more projects are added to Excel first, raise the numbers before the first project is added here (screen in FE-010).
+- If production already has a type named "Solar" linked to a project, it joins the FS series at once, and new Solar projects get FS serials.
+- The projects in the Excel file were only read for their numbers. None were imported.
+- The donor count is part of the serial, so a donor who sees the serial also sees how many donors the project has, not who they are.

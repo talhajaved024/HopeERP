@@ -1,5 +1,5 @@
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
-import type { ProjectCreate, ProjectListQuery, ProjectStatus } from "@hope/shared";
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { serialSearch, type ProjectCreate, type ProjectListQuery, type ProjectSeries, type ProjectStatus } from "@hope/shared";
 import type { Executor } from "../../db/client";
 import { beneficiaries, donationAllocations, projects, vendors } from "../../db/tables";
 import type { CursorKey } from "../../lib/pagination";
@@ -24,6 +24,9 @@ const fundingJoin = sql`true`;
 const projectColumns = {
   id: projects.id,
   projectCode: projects.projectCode,
+  serialSeries: projects.serialSeries,
+  serialNo: projects.serialNo,
+  serialYear: projects.serialYear,
   projectType: projects.projectType,
   title: projects.title,
   vendorId: projects.vendorId,
@@ -72,7 +75,12 @@ export function list(
   if (query.search) {
     const contains = `%${likeLiteral(query.search)}%`;
     const prefix = `${likeLiteral(query.search)}%`;
-    where.push(sql`(${projects.title} ILIKE ${contains} OR ${projects.projectCode} ILIKE ${prefix})`);
+    // An older receipt can show an earlier donor count: series and number still find the project.
+    const serial = serialSearch(query.search);
+    const bySerial = serial?.numbers.length
+      ? sql` OR (${projects.serialSeries} = ${serial.series} AND ${inArray(projects.serialNo, serial.numbers)})`
+      : sql``;
+    where.push(sql`(${projects.title} ILIKE ${contains} OR ${projects.projectCode} ILIKE ${prefix}${bySerial})`);
   }
   if (cursor) {
     where.push(
@@ -98,6 +106,8 @@ export async function lockById(ex: Executor, id: string) {
       title: projects.title,
       projectType: projects.projectType,
       vendorId: projects.vendorId,
+      projectCode: projects.projectCode,
+      serialSeries: projects.serialSeries,
       status: projects.status,
       currency: projects.currency,
       estimatedCost: projects.estimatedCost,
@@ -118,12 +128,23 @@ const coordinate = (value: number | null | undefined) =>
 
 const today = sql<string>`current_date`;
 
-export async function insert(ex: Executor, input: ProjectCreate, createdBy: string): Promise<string> {
+/** Its place in a serial series, when its type has one. */
+export interface ProjectSerial {
+  series: ProjectSeries;
+  no: number;
+  year: number;
+}
+
+export async function insert(ex: Executor, input: ProjectCreate, createdBy: string, serial: ProjectSerial | null): Promise<string> {
   const completed = input.status === "completed";
   const [row] = await ex
     .insert(projects)
     .values({
-      projectCode: sql`app.next_project_code()`,
+      // No donors yet: 00. The database raises it as donors are attached (migration 0057).
+      projectCode: serial ? sql`app.project_serial(${serial.series}, 0, ${serial.no}::int, ${serial.year}::int)` : sql`app.next_project_code()`,
+      serialSeries: serial?.series ?? null,
+      serialNo: serial?.no ?? null,
+      serialYear: serial?.year ?? null,
       projectType: input.projectType ?? null,
       title: input.title,
       vendorId: input.vendorId ?? null,

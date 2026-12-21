@@ -7,10 +7,12 @@ import {
   lookupItemParamsSchema,
   lookupItemUpdateSchema,
   lookupListParamsSchema,
+  serialSeriesFor,
   type LookupItem,
   type LookupItemCreate,
   type LookupItemUpdate,
   type LookupList,
+  type ProjectSeries,
 } from "@hope/shared";
 import { db, type Executor } from "../../db/client";
 import { audit, withAuditTx, type Actor } from "../../db/tx";
@@ -44,6 +46,7 @@ interface Row extends Record<string, unknown> {
   account_number: string | null;
   details: string | null;
   project_code: string | null;
+  serial_series: ProjectSeries | null;
 }
 
 /** Columns a list does not have answer NULL, so every list has one shape. */
@@ -51,7 +54,7 @@ function columns(list: LookupList): SQL {
   const bank = TABLES[list].hasBankDetails
     ? sql`bank_name, account_title, account_number, details`
     : sql`NULL::text AS bank_name, NULL::text AS account_title, NULL::text AS account_number, NULL::text AS details`;
-  const project = list === "project_types" ? sql`project_code` : sql`NULL::text AS project_code`;
+  const project = list === "project_types" ? sql`project_code, serial_series` : sql`NULL::text AS project_code, NULL::text AS serial_series`;
   return sql`code, label, sort_order, is_active, ${bank}, ${project}`;
 }
 
@@ -65,6 +68,7 @@ const toItem = (row: Row): LookupItem => ({
   accountNumber: row.account_number,
   details: row.details,
   projectCode: row.project_code,
+  serialSeries: row.serial_series,
 });
 
 function checkLabel(list: LookupList, label: string): void {
@@ -124,7 +128,8 @@ export function createItem(list: LookupList, body: LookupItemCreate, actor: Acto
           RETURNING ${columns(list)}`)
       : list === "project_types"
         ? await tx.execute<Row>(sql`
-          INSERT INTO ${tableOf(list)} (code, label, sort_order, project_code) VALUES (${code}, ${body.label}, ${next}, ${projectCode})
+          INSERT INTO ${tableOf(list)} (code, label, sort_order, project_code, serial_series)
+          VALUES (${code}, ${body.label}, ${next}, ${projectCode}, ${body.serialSeries === undefined ? serialSeriesFor(body.label) : body.serialSeries})
           RETURNING ${columns(list)}`)
         : await tx.execute<Row>(sql`
           INSERT INTO ${tableOf(list)} (code, label, sort_order) VALUES (${code}, ${body.label}, ${next})
@@ -150,6 +155,7 @@ export function updateItem(list: LookupList, code: string, patch: LookupItemUpda
     if (patch.isActive !== undefined) sets.push(sql`is_active = ${patch.isActive}`);
     // A type that moves goes to the end of its new project's list.
     if (moved) sets.push(sql`project_code = ${projectCode}`);
+    if (list === "project_types" && patch.serialSeries !== undefined) sets.push(sql`serial_series = ${patch.serialSeries}`);
     if (patch.sortOrder !== undefined) sets.push(sql`sort_order = ${patch.sortOrder}`);
     else if (moved) sets.push(sql`sort_order = ${nextPosition(list, projectCode)}`);
     if (TABLES[list].hasBankDetails) {
@@ -169,7 +175,7 @@ export function updateItem(list: LookupList, code: string, patch: LookupItemUpda
       actorId: actor.id,
       ip: actor.ip,
       tableName: TABLES[list].table,
-      data: { code, label: updated.label, changed, ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}), ...(moved ? { projectCode } : {}) },
+      data: { code, label: updated.label, changed, ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}), ...(moved ? { projectCode } : {}), ...(patch.serialSeries !== undefined ? { serialSeries: updated.serial_series } : {}) },
     });
     return toItem(updated);
   });

@@ -205,6 +205,14 @@ Purpose, Notes, then Payment mode (Full payment / Installment / No payment yet) 
 Date of payment. Outstanding amount is worked out, never typed. Choosing a Project allocates the whole donation to
 it. The person signed in is recorded as the representative. Donors have a Gender field, and a phone number is required when staff add or edit a donor.
 
+## Project serials
+
+Projects are numbered as in the club's Excel files (since 21 Dec 2026, migrations `0057` and `0058`): `FH01178-026` is series FH, 1 donor,
+number 178, year 2026. H-Full and H-Half use `FH`, M-Full and M-Half `FM`, Solar `FS`. The donor count goes up when a new
+donor's donation is allocated to the project; the number never changes. The counts continue from Excel (last used: FH 183,
+FM 1060, FS 50), and an administrator can raise them. Other types keep `HP-YYYY-NNNN`. The full rules, and the
+format that may replace this one later, are in `hope-erp/docs/project-serials.md`.
+
 ## Vendors
 
 A vendor carries out projects for the club (since 21 Dec 2026, migration `0056`). Each gets an ID from its own

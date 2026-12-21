@@ -1,3 +1,4 @@
+import type { ProjectSeries } from "./project-serials";
 import type { DataScope } from "./rbac";
 
 /**
@@ -26,6 +27,8 @@ export interface LookupOption {
 /** A project type and the project name it belongs to (null: not linked yet, so not offered). */
 export interface ProjectTypeOption extends LookupOption {
   projectCode: string | null;
+  /** The serial series its projects are numbered in (FH…, FM…, FS…); null: HP-YYYY-NNNN. */
+  serialSeries: ProjectSeries | null;
 }
 
 export interface StatusOption extends LookupOption {

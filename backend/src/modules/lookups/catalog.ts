@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import {
   PERMISSIONS,
   type DataScope,
@@ -6,6 +6,7 @@ import {
   type LookupOption,
   type LookupTone,
   type Permission,
+  type ProjectSeries,
   type ProjectTypeOption,
   type StatusKind,
   type StatusOption,
@@ -74,7 +75,7 @@ async function load(): Promise<Catalog> {
   // Admin → Lookups: only entries that are switched on, in the order the administrator set.
   const [nameRows, typeRows, sourceRows] = await Promise.all([
     db.select({ code: projectNames.code, label: projectNames.label }).from(projectNames).where(eq(projectNames.isActive, true)).orderBy(asc(projectNames.sortOrder), asc(projectNames.label)),
-    db.select({ code: projectTypes.code, label: projectTypes.label, projectCode: projectTypes.projectCode }).from(projectTypes).where(eq(projectTypes.isActive, true)).orderBy(asc(projectTypes.sortOrder), asc(projectTypes.label)),
+    db.select({ code: projectTypes.code, label: projectTypes.label, projectCode: projectTypes.projectCode, serialSeries: sql<ProjectSeries | null>`${projectTypes.serialSeries}` }).from(projectTypes).where(eq(projectTypes.isActive, true)).orderBy(asc(projectTypes.sortOrder), asc(projectTypes.label)),
     db.select({ code: donationSources.code, label: donationSources.label }).from(donationSources).where(eq(donationSources.isActive, true)).orderBy(asc(donationSources.sortOrder), asc(donationSources.label)),
   ]);
   const [roleRows, grantRows, permissionRows, methodRows, statusRows, kindRows, subscriptionRows] = await Promise.all([

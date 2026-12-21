@@ -38,6 +38,7 @@ export {
   statusLabelsInApp as statusLabels,
   projectImagesInApp as projectImages,
   projectNamesInApp as projectNames,
+  projectSeriesInApp as projectSeries,
   projectStatusHistoryInApp as projectStatusHistory,
   projectTypesInApp as projectTypes,
   projectsInApp as projects,

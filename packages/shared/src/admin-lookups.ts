@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { nullableText, optionalText } from "./common";
+import { projectSeriesSchema, type ProjectSeries } from "./project-serials";
 
 /**
  * Lookups an administrator manages in Admin → Lookups (migration 0032). The form fields that use
@@ -46,6 +47,8 @@ export const lookupItemCreateSchema = z.object({
   label,
   /** Required by the API for `project_types`. */
   projectCode: projectCode.optional(),
+  /** `project_types` only. Left out: taken from the name (`serialSeriesFor`). null: no series. */
+  serialSeries: projectSeriesSchema.nullable().optional(),
   bankName: optionalText(120),
   accountTitle: optionalText(160),
   accountNumber: optionalText(60),
@@ -60,6 +63,8 @@ export const lookupItemUpdateSchema = z
     label: label.optional(),
     /** Moves a project type to another project, or links one that has none. It cannot be unlinked. */
     projectCode: projectCode.optional(),
+    /** For projects created from now on; existing projects keep their serial. */
+    serialSeries: projectSeriesSchema.nullable().optional(),
     isActive: z.boolean().optional(),
     sortOrder: z.number().int().min(0).max(30_000).optional(),
     ...bankFields,
@@ -78,6 +83,8 @@ export interface LookupItem {
   isActive: boolean;
   /** `project_types` only: the project it belongs to; null while not linked, and in other lists. */
   projectCode: string | null;
+  /** `project_types` only: see `ProjectTypeOption.serialSeries`. */
+  serialSeries: ProjectSeries | null;
   /** `payment_methods` only; null elsewhere. */
   bankName: string | null;
   accountTitle: string | null;

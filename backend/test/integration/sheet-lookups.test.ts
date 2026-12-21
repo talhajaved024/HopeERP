@@ -156,7 +156,7 @@ describe("a project type belongs to a project (migration 0055)", () => {
   };
 
   it("links the water types to Water, and tells every form which project a type belongs to", async () => {
-    expect((await lookups()).projectTypes.find((t) => t.code === "water_bottles")).toEqual({ code: "water_bottles", label: "Water Bottles", projectCode: "water" });
+    expect((await lookups()).projectTypes.find((t) => t.code === "water_bottles")).toEqual({ code: "water_bottles", label: "Water Bottles", projectCode: "water", serialSeries: null });
     expect((await items("project_types")).find((t) => t.code === "water_bottles")?.projectCode).toBe("water");
     // Lists without a parent answer null.
     expect((await items("project_names"))[0]?.projectCode).toBeNull();

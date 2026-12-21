@@ -38,6 +38,7 @@ const item = (overrides: Partial<LookupItem>): LookupItem => ({
   sortOrder: 0,
   isActive: true,
   projectCode: null,
+  serialSeries: null,
   bankName: null,
   accountTitle: null,
   accountNumber: null,

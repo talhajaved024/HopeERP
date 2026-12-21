@@ -125,6 +125,10 @@ export type ProjectListQuery = z.infer<typeof projectListQuerySchema>;
 
 export interface Project {
   id: string;
+  /**
+   * "FH01178-026" for types with a serial series: the two digits after the letters count the
+   * project's donors, so the text changes. Refer to a project by `id`, never by this.
+   */
   projectCode: string;
   /** null: the project's name has no types in Admin → Lookups. */
   projectType: string | null;

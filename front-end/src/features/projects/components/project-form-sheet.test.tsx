@@ -88,9 +88,9 @@ const lookups = {
   projectNames: [...TEST_LOOKUPS.projectNames, { code: "aid", label: "Aid" }],
   projectTypes: [
     ...TEST_LOOKUPS.projectTypes,
-    { code: "food", label: "Food", projectCode: "aid" },
-    { code: "shelter", label: "Shelter", projectCode: "aid" },
-    { code: "other", label: "Other", projectCode: null },
+    { code: "food", label: "Food", projectCode: "aid", serialSeries: null },
+    { code: "shelter", label: "Shelter", projectCode: "aid", serialSeries: null },
+    { code: "other", label: "Other", projectCode: null, serialSeries: null },
   ],
 };
 const title = () => screen.getByLabelText(/^Title/);
@@ -131,7 +131,7 @@ it("does not carry a shared label to another project with multiple choices", asy
     ...lookups,
     projectTypes: [
       ...lookups.projectTypes,
-      { code: "aid_water", label: "Water Bottles", projectCode: "aid" },
+      { code: "aid_water", label: "Water Bottles", projectCode: "aid", serialSeries: null },
     ],
   });
   await user.selectOptions(title(), "Water");

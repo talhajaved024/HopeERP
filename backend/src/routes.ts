@@ -30,6 +30,7 @@ import { securityRouter } from "./modules/security/routes";
 import { reportsRouter } from "./modules/reports/routes";
 import { paymentsRouter } from "./modules/payments/routes";
 import { projectsRouter } from "./modules/projects/routes";
+import { projectSeriesRouter } from "./modules/projects/series";
 import { receiptsRouter } from "./modules/receipts/routes";
 import { usersRouter } from "./modules/users/routes";
 import { rolesRouter } from "./modules/roles/routes";
@@ -89,6 +90,7 @@ export function buildV1Router(): Router {
   business.use("/security", securityRouter);
   business.use("/admin/users", usersRouter);
   business.use("/admin/lookups", adminLookupsRouter);
+  business.use("/admin/project-series", projectSeriesRouter);
   business.use("/admin/roles", rolesRouter);
   business.use("/announcements", announcementsRouter);
   business.use("/", paymentsRouter);
