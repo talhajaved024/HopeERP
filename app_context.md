@@ -2625,4 +2625,5 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Result:** the status call from the `api-a` container answers 200, ready, 100 people left today.
 - **Correction:** the note of 16 Dec that sending works from the VPS did not cover the installed app, which could not send until today.
 - **Docs:** `hope-erp/docs/deployment-hostinger.md`, "WhatsApp is refused".
-- **Not verified yet:** `api-b`, and a real receipt arriving on a phone.
+- **Confirmed by the owner:** a test receipt was sent to WhatsApp from the live site.
+- **Not verified:** that the second API copy (`api-b`) also has the new key.
