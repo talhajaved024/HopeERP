@@ -16,7 +16,8 @@ import {
 import { Client, clientFor, query, slug, uniquePhone } from "../helpers";
 
 let finance: Client;
-let otherFinance: Client;
+/** May issue receipts, but sees only their own records (Finance sees all since 0054). */
+let colleague: Client;
 let viewer: Client;
 
 const objects = new Map<string, Buffer>();
@@ -60,7 +61,7 @@ beforeAll(async () => {
   setStorage(storage);
   setPdfRenderer(async (html) => Buffer.from(`%PDF-test\n${html}`));
   ({ client: finance } = await clientFor("finance"));
-  ({ client: otherFinance } = await clientFor("finance"));
+  ({ client: colleague } = await clientFor("project_manager"));
   ({ client: viewer } = await clientFor("viewer"));
 });
 
@@ -129,10 +130,10 @@ describe("GET /v1/receipts/:id/whatsapp", () => {
 
   it("masks the number for staff who did not add the donor", async () => {
     const donor = await createDonor(finance);
-    // Another finance user records the donation and issues the receipt: they see the receipt, not the donor's contacts.
-    const receipt = await readyReceipt(otherFinance, donor);
+    // A project manager records the donation and issues the receipt: they see the receipt, not the donor's contacts.
+    const receipt = await readyReceipt(colleague, donor);
 
-    const preview = (await otherFinance.get(`/v1/receipts/${receipt.receiptId}/whatsapp`)).body as ReceiptWhatsappPreview;
+    const preview = (await colleague.get(`/v1/receipts/${receipt.receiptId}/whatsapp`)).body as ReceiptWhatsappPreview;
     const digits = digitsOf(donor.phone!);
     expect(preview.masked).toBe(true);
     expect(preview.to).toBe(`+92 ${digits.slice(2, 5)} ••• ${digits.slice(-4)}`);
@@ -260,9 +261,9 @@ describe("POST /v1/receipts/:id/whatsapp", () => {
     expect((await new Client().get(`/v1/receipts/${receipt.receiptId}/whatsapp`)).status).toBe(401);
     expect((await viewer.get(`/v1/receipts/${receipt.receiptId}/whatsapp`)).status).toBe(403);
     expect((await viewer.post(`/v1/receipts/${receipt.receiptId}/whatsapp`, body)).status).toBe(403);
-    // otherFinance did not record this donation.
-    expect((await otherFinance.get(`/v1/receipts/${receipt.receiptId}/whatsapp`)).status).toBe(404);
-    expect((await otherFinance.post(`/v1/receipts/${receipt.receiptId}/whatsapp`, body)).status).toBe(404);
+    // The project manager did not record this donation.
+    expect((await colleague.get(`/v1/receipts/${receipt.receiptId}/whatsapp`)).status).toBe(404);
+    expect((await colleague.post(`/v1/receipts/${receipt.receiptId}/whatsapp`, body)).status).toBe(404);
     expect(sent).toHaveLength(0);
   });
 });

@@ -2400,3 +2400,12 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Tests:** one new test in `project-manager.test.ts` (every receipt action on their own donation, none on someone else's); `rbac`, `receipts`, `insights` and `security-sweep` updated. Backend 501 pass; typecheck and lint clean.
 - **Things to know:** with own records, Finance and Manager Operations don't see a project manager's donations. Until Finance is set to all records (Admin → Roles), only a super admin can void a receipt a project manager issued by mistake, or reverse the payment.
 - **Not verified:** the browser suite was not run (no screen has changed yet), and no real email or WhatsApp message was sent.
+
+## 2026-12-21 — Finance sees all records
+
+**Implemented by Claude Code.** Owner's decision: "Finance should see all the records." It settles the open question in the two entries above: Finance can now void a project manager's receipt and reverse their payment.
+
+- **Behaviour:** Finance sees every donation, payment, receipt and allocation, and every donor's email and phone. As for any role on all records, this is not view-only: Finance can also edit or remove any donor and edit any donation. It does not open other users' portals (that needs `users:manage`). Manager Operations, project managers and viewers stay on their own records.
+- **Files:** migration `0054_finance_sees_all_records.sql` (one setting; no code change). A super admin can still change it in Admin → Roles. The migration itself writes no audit entry. Docs: `README.md`, `03-database.md`, `hope-erp/CLAUDE.md`.
+- **Tests:** a new test that Finance corrects a project manager's receipt and payment. `data-scope.test.ts` switches Finance to own records to test the rules; `receipt-whatsapp.test.ts` uses a project manager as the person who can't see a record. Shared helper `restoreDefaultScopes`. Backend 502 pass; typecheck and lint clean.
+- **Not verified:** the browser suite was not run; it runs with the FE-007 review. The front-end test data (`front-end/src/test/lookups.ts`) still lists Finance as own records; it affects no screen.

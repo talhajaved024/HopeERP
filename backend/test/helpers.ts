@@ -132,19 +132,26 @@ export async function makeUser(role: UserRole, options: { enrolled?: boolean } =
 }
 
 /**
- * Lets every role see all records for the rest of this file, and restores "own records" (the
- * migration's default, 0043) after it. Most suites test money rules and permissions, where one
+ * Lets every role see all records for the rest of this file, and restores the
+ * migrations' settings (Finance all records, the others their own: 0043, 0054) after it. Most suites test money rules and permissions, where one
  * user reads what another recorded; who sees whose records is covered by data-scope.test.ts with
  * the real defaults. Files run one at a time, so this never leaks into another file.
  * Call at the top level of a test file.
  */
 export function seeAllRecordsInThisFile(): void {
-  const set = async (scope: "all" | "own") => {
-    await asOperator((db) => db.query("UPDATE app.roles SET data_scope = $1 WHERE NOT is_super", [scope]));
+  beforeAll(async () => {
+    await asOperator((db) => db.query("UPDATE app.roles SET data_scope = 'all'"));
     invalidateCatalog();
-  };
-  beforeAll(() => set("all"));
-  afterAll(() => set("own"));
+  });
+  afterAll(restoreDefaultScopes);
+}
+
+/** Puts every role's data scope back to what the migrations set (0043, 0054). */
+export async function restoreDefaultScopes(): Promise<void> {
+  await asOperator((db) =>
+    db.query("UPDATE app.roles SET data_scope = CASE WHEN is_super OR code = 'finance' THEN 'all' ELSE 'own' END"),
+  );
+  invalidateCatalog();
 }
 
 /** Runs `fn` as the database owner (test container superuser): what an operator could do. */

@@ -78,8 +78,8 @@ Nobody types another person's password.
 ### Who sees which records (data scope)
 
 Each role sees either **all records** or only its **own records** (`roles.data_scope`, migration
-`0043`). The super admin always sees all; every other role (Manager Operations, Finance, Project
-manager, Viewer) starts as own records. A super admin changes it in **Admin → Roles**.
+`0043`). The super admin always sees all. **Finance sees all records** since 21 Dec 2026 (migration `0054`).
+Manager Operations, Project manager and Viewer see their own. A super admin changes it in **Admin → Roles**.
 
 - A donation and everything on it (payments, receipts, allocations, photos and videos) belongs to
   whoever recorded it; a donor to whoever added it.
@@ -107,8 +107,8 @@ The administrator role is labelled **Manager Operations** (its code stays `admin
 - **Correcting a payment** (anyone with `payments:write`): the date, Paid Via and Transaction ID. The amount
   never changes: a wrong amount is reversed and recorded again. While the donation has an active receipt,
   the receipt is voided first.
-- With own records, a donation a project manager records is not visible to Finance, so Finance can't void its
-  receipt or reverse its payments unless the Finance role sees all records.
+- **Finance puts mistakes right:** it sees all records, so it can void a project manager's receipt or reverse
+  their payment. Seeing all records also means Finance can edit or remove any donor and edit any donation.
 
 ## Data protection
 

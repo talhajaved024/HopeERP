@@ -93,10 +93,18 @@ describe("a project manager adds and updates", () => {
     expect((await pm.patch(`/v1/payments/${payment!.id}`, { paymentDate: "2026-08-05" })).status).toBe(404);
     expect((await pm.patch(`/v1/donors/${theirs.donorId}`, { city: "x" })).status).toBe(403);
     expect((await pm.post("/v1/receipts", { donationId: theirs.id })).status).toBe(404);
-    // The other way round: Finance does not see what a project manager recorded either.
+  });
+
+  it("Finance sees all records, so it puts a project manager's mistakes right (0054)", async () => {
     const mine = await donate({ payment: cash("100") });
-    expect((await finance.post("/v1/receipts", { donationId: mine.id })).status).toBe(404);
-    expect((await superAdmin.post("/v1/receipts", { donationId: mine.id })).status).toBe(202);
+    const issued = (await pm.post("/v1/receipts", { donationId: mine.id })).body as ReceiptIssued;
+    const [payment] = (await finance.get(`/v1/donations/${mine.id}`)).body.payments as { id: string }[];
+    expect((await finance.post(`/v1/receipts/${issued.receiptId}/void`, { reason: "Wrong amount" })).status).toBe(200);
+    expect((await finance.post(`/v1/payments/${payment!.id}/reverse`, { reason: "Wrong amount" })).status).toBe(200);
+    expect((await pm.get(`/v1/donations/${mine.id}`)).body).toMatchObject({ amountPaid: "0.00", receiptNo: null });
+    // All records, but not other people's portals: that needs users:manage as well.
+    expect((await finance.get("/v1/auth/me")).body.canImpersonate).toBeUndefined();
+    expect((await finance.post(`/v1/admin/users/${pmUser.id}/impersonate`)).status).toBe(403);
   });
 
   it("receipts for their own donations: issue, preview, download, email and WhatsApp, and only those", async () => {

@@ -1,6 +1,7 @@
 /**
- * Who sees which records (owner's rule, 4 Dec 2026; migration 0043). Every role but the super
- * admin starts as "own records": a donation and everything on it belongs to whoever recorded the
+ * Who sees which records (owner's rule, 4 Dec 2026; migration 0043). Finance and the super
+ * admin see all records (0054); every other role starts as "own records". The rules are tested with
+ * two Finance users, so this file switches Finance to own records first. With own records, a donation and everything on it belongs to whoever recorded the
  * donation, a donor to whoever added it. Donor names and codes and projects are shared.
  */
 import { randomUUID } from "node:crypto";
@@ -9,7 +10,7 @@ import type { AuditEntry, Donation, Donor, Lookups, NotificationList, Paginated,
 import { setPdfRenderer } from "../../src/lib/browser-pool";
 import { setStorage } from "../../src/lib/storage";
 import { invalidateCatalog } from "../../src/modules/lookups/catalog";
-import { asOperator, Client, clientFor, memoryStorage, query, slug, type TestUser } from "../helpers";
+import { Client, clientFor, memoryStorage, query, restoreDefaultScopes, slug, type TestUser } from "../helpers";
 
 const key = () => ({ "Idempotency-Key": randomUUID() });
 const tag = randomUUID().slice(0, 8);
@@ -28,6 +29,8 @@ let donationA: Donation;
 let paymentA: Payment;
 let receiptA: string;
 let projectId: string;
+/** Read before this file changes anything. */
+let defaults: { lookups: Lookups; financeScope: string };
 
 async function setScope(role: string, dataScope: "all" | "own"): Promise<void> {
   const res = await superAdmin.patch(`/v1/admin/roles/${role}`, { dataScope });
@@ -45,6 +48,11 @@ beforeAll(async () => {
   ({ client: manager } = await clientFor("admin"));
   ({ client: viewer } = await clientFor("viewer"));
   ({ client: superAdmin } = await clientFor("super_admin"));
+  defaults = {
+    lookups: (await superAdmin.get("/v1/lookups")).body as Lookups,
+    financeScope: (await financeA.get("/v1/auth/me")).body.dataScope as string,
+  };
+  await setScope("finance", "own");
 
   donorA = (await financeA.post("/v1/donors", { fullName: `Scoped Donor ${tag}`, email, phone })).body as Donor;
   const project = await superAdmin.post("/v1/projects", { title: `Scope project ${tag}`, projectType: "Water pump", estimatedCost: "5000" });
@@ -63,21 +71,17 @@ beforeAll(async () => {
   receiptA = issued.body.receiptId as string;
 });
 
-afterAll(async () => {
-  // Other files share the database: leave every role as the migration set it.
-  for (const role of ["admin", "finance", "project_manager", "viewer"]) {
-    await asOperator((db) => db.query("UPDATE app.roles SET data_scope = 'own' WHERE code = $1", [role]));
-  }
-  invalidateCatalog();
-});
+// Other files share the database: leave every role as the migrations set it.
+afterAll(restoreDefaultScopes);
 
-describe("defaults (migration 0043)", () => {
-  it("renames the administrator to Manager Operations and starts every role but the super admin as own records", async () => {
-    const lookups = (await superAdmin.get("/v1/lookups")).body as Lookups;
+describe("defaults (migrations 0043 and 0054)", () => {
+  it("renames the administrator to Manager Operations; Finance and the super admin see all, the others their own", async () => {
+    const { lookups } = defaults;
     const scopes = Object.fromEntries(lookups.roles.map((r) => [r.code, r.dataScope]));
-    expect(scopes).toEqual({ super_admin: "all", admin: "own", finance: "own", project_manager: "own", viewer: "own" });
+    expect(scopes).toEqual({ super_admin: "all", admin: "own", finance: "all", project_manager: "own", viewer: "own" });
     expect(lookups.roles.find((r) => r.code === "admin")?.label).toBe("Manager Operations");
     expect(lookups.statuses.data_scope.map((s) => s.code)).toEqual(["all", "own"]);
+    expect(defaults.financeScope).toBe("all");
     expect((await financeA.get("/v1/auth/me")).body.dataScope).toBe("own");
     expect((await superAdmin.get("/v1/auth/me")).body.dataScope).toBe("all");
   });
