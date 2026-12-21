@@ -149,7 +149,7 @@ describe("with a session of the wrong role", () => {
     expect(attempts.map((r) => r.status)).toEqual(attempts.map(() => 403));
   });
 
-  it("finance cannot manage users or lookups; a project manager cannot remove records, reverse payments or handle receipts", async () => {
+  it("finance cannot manage users or lookups; a project manager cannot remove records, reverse payments or void receipts", async () => {
     const finance = clients.get("finance")!;
     const pm = clients.get("project_manager")!;
     expect((await finance.patch(`/v1/admin/users/${users.get("viewer")!.id}`, { role: "admin" })).status).toBe(403);
@@ -157,7 +157,6 @@ describe("with a session of the wrong role", () => {
     expect((await pm.delete(`/v1/donors/${donor.id}`)).status).toBe(403);
     expect((await pm.post(`/v1/payments/${id}/reverse`, { reason: "because" })).status).toBe(403);
     expect((await pm.post(`/v1/receipts/${receipt.receiptId}/void`, { reason: "because" })).status).toBe(403);
-    expect((await pm.post("/v1/receipts", { donationId: donation.id })).status).toBe(403);
   });
 });
 

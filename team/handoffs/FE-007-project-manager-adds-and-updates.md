@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | In progress |
 | **Written by** | Claude Code, 2026-12-21 |
 | **For** | Codex (lead front-end developer) |
-| **Owner's request** | "We need to allow the project manager to add and update Data: i) Donors ii) Donations iii) Payments iv) Projects v) Reports. As they also will contribute in addition of data. But cannot remove any data." |
-| **Backend** | Done and tested (`app_context.md` entry 2026-12-21, migration `0052`) |
+| **Owner's request** | "We need to allow the project manager to add and update Data: i) Donors ii) Donations iii) Payments iv) Projects v) Reports. As they also will contribute in addition of data. But cannot remove any data." Later the same day: "The Project Manager also be able to issue reciepts of its projects to the its donors." |
+| **Backend** | Done and tested (`app_context.md` entry 2026-12-21, migrations `0052` and `0053`) |
 | **Depends on** | nothing |
 | **Size** | M (1–2 days) |
 
@@ -29,7 +29,9 @@ These forms are for everyone with the permission, Finance and Manager Operations
 - **Receipts:** a payment can't be corrected while the donation has an active receipt, because the receipt prints these
   details. It is voided first.
 - **Allocations (owner, 21 Dec):** a project manager assigns and increases, and never lowers.
-- **Receipts and reversals stay as they are:** a project manager can't issue or void receipts, or reverse payments.
+- **Receipts (owner, 21 Dec, added after this handoff was first written):** a project manager issues receipts for the
+  donations they see, and previews, downloads, emails and sends them on WhatsApp. They can't void one.
+- **Reversals stay as they are:** a project manager can't reverse payments.
 - **Data scope is unchanged:** a project manager sees their own donations and donors until a super admin changes the
   role in Admin → Roles.
 - **Check permissions, never role names.**
@@ -43,7 +45,7 @@ Two new permission codes in `PERMISSIONS` (`packages/shared/src/constants.ts`):
 | `records:remove` | super admin, Manager Operations, Finance | the four `DELETE` routes below, **as well as** the write permission |
 | `allocations:reduce` | super admin, Manager Operations, Finance | `PATCH /allocations/:id` with a lower amount |
 
-Project managers gained `donors:write`, `donations:write`, `payments:write` and `allocations:write`.
+Project managers gained `donors:write`, `donations:write`, `payments:write`, `allocations:write` and `receipts:issue`.
 
 **Remove routes** (403 `forbidden` without `records:remove`):
 
@@ -108,7 +110,8 @@ permission alone.
   again."
 - If the payment's Paid Via is no longer in the lookups, still show it as the selected option.
 - On the donation page, when `donation.receiptNo` is set, disable the action and say why: "Receipt <no> shows these
-  details. Void the receipt first." The Payments grid doesn't know about the receipt: there, show the API's 409 message
+  details. Void the receipt first." Without `receipts:void`, end with "Ask someone who can void receipts." instead.
+  The Payments grid doesn't know about the receipt: there, show the API's 409 message
   inside the dialog.
 - After saving, refresh payments, donations and donors (`invalidateMoney`).
 
@@ -122,31 +125,37 @@ permission alone.
   they can't lower it.
 - After saving, refresh the project, its allocations, the unallocated donations and donations.
 
-### 4.5 Wording
-- `front-end/src/test/lookups.ts`: update the Project manager description to the new text in migration `0052`.
+### 4.5 Receipts for someone who can't void
+- The Receipts screen, its menu entry and Issue receipt open up to project managers by themselves (`receipts:issue`).
+- Check that the screen reads well with `receipts:issue` but without `receipts:void`: nobody has had that combination
+  before. No Void action, no empty menu or column, and no text telling the person to void a receipt themselves.
+
+### 4.6 Wording
+- `front-end/src/test/lookups.ts`: update the Project manager description to the new text in migration `0053`.
 
 ## 5. Acceptance criteria
 
 - **AC1:** With the project manager's permissions, no "remove" action for a donor, beneficiary, project photo or shared
   photo/video appears anywhere, while Edit and Upload still do. With `records:remove` all of them appear as today.
-- **AC2:** A project manager can add a donor, record a donation with a project and a first payment, and record another
-  payment, from the screens.
+- **AC2:** A project manager can add a donor, record a donation with a project and a first payment, record another
+  payment and issue the receipt, from the screens.
 - **AC3:** Edit donation saves only the changed fields, shows the API's field errors on their fields, and refreshes the
   page and the grid.
 - **AC4:** Correct payment details saves the date, Paid Via and Transaction ID. The amount isn't editable. Reversed
   payments don't offer it. The receipt case is explained in both places (4.3).
 - **AC5:** Change amount works for an increase. Without `allocations:reduce`, a lower amount is refused in the dialog
   without a request.
-- **AC6:** A project manager sees no Reverse payment, no Issue or Void receipt, and no Receipts screen, as today.
+- **AC6:** A project manager can open Receipts, issue a receipt and use preview, download, email and WhatsApp. They see
+  no Void receipt and no Reverse payment.
 - **AC7:** In a read-only view of someone else's portal, none of the new actions appears (as for the other write actions).
-- **AC8:** Unit tests (MSW) for AC1 and AC3–AC6. A browser test for AC2, plus correcting a payment, as the project
-  manager. Reuse the sign-in of `e2e/02-workflow.spec.ts` ("a project manager creates a project…"): at most 4 sign-ins
+- **AC8:** Unit tests (MSW) for AC1 and AC3–AC6. A browser test for AC2, plus correcting a payment (before
+  the receipt is issued), as the project manager. Reuse the sign-in of `e2e/02-workflow.spec.ts` ("a project manager creates a project…"): at most 4 sign-ins
   per account per run. The new sheet and dialogs are in the accessibility scan (`e2e/03-screens.spec.ts`).
 - **AC9:** Typecheck, lint and all front-end unit tests pass. I'll run the browser suite if you can't.
 
 ## 6. Out of scope
 
-- Changing which records a role sees, or who can issue receipts.
+- Changing which records a role sees, or who can void receipts.
 - Moving a donation to another donor, or changing its currency.
 - Removing an allocation. The API has no such route.
 

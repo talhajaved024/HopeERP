@@ -161,7 +161,7 @@ Check **permissions**, never role names, in routes.
 | `allocations:write` | ✔ | ✔ | ✔ | |
 | `allocations:reduce` | ✔ | ✔ | | |
 | `records:remove` | ✔ | ✔ | | |
-| `receipts:issue` | ✔ | ✔ | | |
+| `receipts:issue` | ✔ | ✔ | ✔ | |
 | `receipts:void` | ✔ | ✔ | | |
 | `reports:generate` | ✔ | | ✔ | |
 | `exports:run` | ✔ | ✔ | ✔ | |

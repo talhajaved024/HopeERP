@@ -2389,3 +2389,14 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Own records:** Finance doesn't see donations a project manager records, so Finance can't issue their receipts unless the Finance role is set to all records (Admin → Roles). Owner to decide.
 - While a release is installed, the old copy runs for a moment with the new grants, and it would let a project manager remove donors and shared photos. The same applies if the app is rolled back without reverting the grants.
 - Noticed, not changed: Announcements shows "read by" out of accounts linked to a donor record, although accounts not linked yet also see announcements.
+
+## 2026-12-21 — Project managers issue receipts (API; screens in FE-007)
+
+**Implemented by Claude Code.** Owner's request: "The Project Manager also be able to issue receipts of its projects to its donors." This changes the previous entry, which left receipts out.
+
+- **Behaviour:** project managers got `receipts:issue`: issue, preview, download, email and WhatsApp, and the receipts export. It covers the donations their role sees: the ones they recorded, while the role is on own records. Someone else's receipt answers "not found".
+- **Choices made:** the donation doesn't have to be assigned to a project first. Voiding stays with super admin, Manager Operations and Finance, because project managers remove nothing.
+- **Files:** migration `0053_project_manager_issues_receipts.sql` (a grant and the role description; no code change). FE-007 updated before Codex started. Docs: `README.md`, `02-backend.md`, `03-database.md`, `04-build-plan.md`, `hope-erp/CLAUDE.md`.
+- **Tests:** one new test in `project-manager.test.ts` (every receipt action on their own donation, none on someone else's); `rbac`, `receipts`, `insights` and `security-sweep` updated. Backend 501 pass; typecheck and lint clean.
+- **Things to know:** with own records, Finance and Manager Operations don't see a project manager's donations. Until Finance is set to all records (Admin → Roles), only a super admin can void a receipt a project manager issued by mistake, or reverse the payment.
+- **Not verified:** the browser suite was not run (no screen has changed yet), and no real email or WhatsApp message was sent.

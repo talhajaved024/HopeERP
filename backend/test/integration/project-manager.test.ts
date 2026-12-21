@@ -1,6 +1,6 @@
 /**
- * Project managers add and update donors, donations, payments, projects and reports, and never
- * remove anything (owner's rule, 21 Dec 2026; migration 0052). Also the correction of a payment's
+ * Project managers add and update donors, donations, payments, projects and reports, issue
+ * receipts, and never remove anything (owner's rules, 21 Dec 2026; migrations 0052 and 0053). Also the correction of a payment's
  * details, which everyone with payments:write may do. Runs with the real default data scope
  * ("own records"), so it also shows what the role can reach.
  */
@@ -92,17 +92,50 @@ describe("a project manager adds and updates", () => {
     expect((await pm.post(`/v1/donations/${theirs.id}/payments`, cash("10"), key())).status).toBe(404);
     expect((await pm.patch(`/v1/payments/${payment!.id}`, { paymentDate: "2026-08-05" })).status).toBe(404);
     expect((await pm.patch(`/v1/donors/${theirs.donorId}`, { city: "x" })).status).toBe(403);
-    // The other way round: Finance does not see what a project manager recorded either, so its
-    // receipt needs a role that sees all records.
+    expect((await pm.post("/v1/receipts", { donationId: theirs.id })).status).toBe(404);
+    // The other way round: Finance does not see what a project manager recorded either.
     const mine = await donate({ payment: cash("100") });
     expect((await finance.post("/v1/receipts", { donationId: mine.id })).status).toBe(404);
     expect((await superAdmin.post("/v1/receipts", { donationId: mine.id })).status).toBe(202);
   });
 
+  it("receipts for their own donations: issue, preview, download, email and WhatsApp, and only those", async () => {
+    const donor = (await pm.post("/v1/donors", { phone: uniquePhone(), fullName: "Receipt Donor", email: `r-${randomUUID()}@example.org` })).body as Donor;
+    const project = await newProject();
+    const made = await pm.post(
+      "/v1/donations",
+      { donorId: donor.id, donationDate: "2026-08-03", amount: "500", projectId: project.id, payment: cash("500") },
+      key(),
+    );
+    const donation = made.body as Donation;
+    const issued = await pm.post("/v1/receipts", { donationId: donation.id, email: true });
+    expect(issued.status, JSON.stringify(issued.body)).toBe(202);
+    await drainJobs();
+    const { receiptId, receiptNo } = issued.body as ReceiptIssued;
+    expect((await pm.get(`/v1/receipts/${receiptId}`)).body).toMatchObject({ receiptNo, amount: "500.00", donorEmail: donor.email });
+    expect((await pm.get(`/v1/receipts/${receiptId}/preview`)).text).toContain(receiptNo);
+    expect((await pm.get(`/v1/receipts/${receiptId}/download`)).status).toBe(302);
+    expect((await pm.post(`/v1/receipts/${receiptId}/email`)).status).toBe(202);
+    await drainJobs();
+    expect((await pm.get(`/v1/receipts/${receiptId}/whatsapp`)).status).toBe(200);
+
+    // Someone else's receipt does not exist for them, on any route or in the list.
+    const other = await donate({ payment: cash("100") }, finance);
+    const theirs = (await finance.post("/v1/receipts", { donationId: other.id })).body as ReceiptIssued;
+    await drainJobs();
+    for (const path of ["", "/preview", "/download", "/whatsapp"]) {
+      expect((await pm.get(`/v1/receipts/${theirs.receiptId}${path}`)).status, path).toBe(404);
+    }
+    expect((await pm.post(`/v1/receipts/${theirs.receiptId}/email`)).status).toBe(404);
+    const listed = (await pm.get("/v1/receipts?limit=100")).body.data as { id: string }[];
+    expect(listed.map((r) => r.id)).toContain(receiptId);
+    expect(listed.map((r) => r.id)).not.toContain(theirs.receiptId);
+  });
+
   it("the portal is told the permissions, without any that removes", async () => {
     const { permissions } = (await pm.get("/v1/auth/me")).body as MeResponse;
-    expect(permissions).toEqual(expect.arrayContaining(["donors:write", "donations:write", "payments:write", "projects:write", "allocations:write", "reports:generate"]));
-    for (const denied of ["records:remove", "allocations:reduce", "payments:reverse", "receipts:issue", "receipts:void", "users:manage"]) {
+    expect(permissions).toEqual(expect.arrayContaining(["donors:write", "donations:write", "payments:write", "projects:write", "allocations:write", "reports:generate", "receipts:issue"]));
+    for (const denied of ["records:remove", "allocations:reduce", "payments:reverse", "receipts:void", "users:manage"]) {
       expect(permissions, denied).not.toContain(denied);
     }
   });
@@ -141,12 +174,11 @@ describe("a project manager removes nothing", () => {
     for (const path of paths) expect((await superAdmin.delete(path)).status, path).toBe(204);
   });
 
-  it("cannot reverse a payment, nor issue or void a receipt", async () => {
+  it("cannot reverse a payment, nor void a receipt, even one they issued", async () => {
     const donation = await donate();
     const { payment } = await pay(donation.id, cash("100"));
     expect((await pm.post(`/v1/payments/${payment.id}/reverse`, { reason: "Wrong amount" })).status).toBe(403);
-    expect((await pm.post("/v1/receipts", { donationId: donation.id })).status).toBe(403);
-    const issued = (await superAdmin.post("/v1/receipts", { donationId: donation.id })).body as ReceiptIssued;
+    const issued = (await pm.post("/v1/receipts", { donationId: donation.id })).body as ReceiptIssued;
     expect((await pm.post(`/v1/receipts/${issued.receiptId}/void`, { reason: "Wrong name" })).status).toBe(403);
     expect((await pm.get(`/v1/donations/${donation.id}`)).body).toMatchObject({ amountPaid: "100.00", receiptNo: issued.receiptNo });
   });

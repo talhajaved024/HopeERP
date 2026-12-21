@@ -150,7 +150,7 @@ describe("every /v1 route declares access and validation", () => {
   });
 });
 
-/** The matrix of docs/02-backend.md §6 as seeded by migration 0007 and changed since, last by 0052 (roles are data now). */
+/** The matrix of docs/02-backend.md §6 as seeded by migration 0007 and changed since, last by 0053 (roles are data now). */
 describe("permission matrix (docs/02-backend.md §6)", () => {
   const yes: Record<Permission, UserRole[]> = {
     "donors:read": ["super_admin", "admin", "finance", "project_manager", "viewer"],
@@ -162,7 +162,7 @@ describe("permission matrix (docs/02-backend.md §6)", () => {
     "projects:write": ["super_admin", "admin", "project_manager"],
     "allocations:write": ["super_admin", "admin", "finance", "project_manager"],
     "allocations:reduce": ["super_admin", "admin", "finance"],
-    "receipts:issue": ["super_admin", "admin", "finance"],
+    "receipts:issue": ["super_admin", "admin", "finance", "project_manager"],
     "receipts:void": ["super_admin", "admin", "finance"],
     "reports:generate": ["super_admin", "admin", "project_manager"],
     "exports:run": ["super_admin", "admin", "finance", "project_manager"],

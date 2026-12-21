@@ -145,8 +145,8 @@ describe("GET /v1/search", () => {
     const many = (await viewer.get(`/v1/search?q=${encodeURIComponent(`Bulk ${tag}`)}`)).body as SearchResults;
     expect(many.donors).toHaveLength(5);
 
-    // Viewer and project manager cannot list receipts, so search does not reveal them either.
-    for (const client of [viewer, pm]) {
+    // A viewer cannot list receipts, so search does not reveal them either.
+    for (const client of [viewer]) {
       const results = (await client.get(`/v1/search?q=${receiptNo}`)).body as SearchResults;
       expect(results.receipts).toEqual([]);
     }
@@ -232,9 +232,10 @@ describe("POST /v1/exports/:resource", () => {
 
   it("needs exports:run and the right to list the resource; 422 for bad input", async () => {
     expect((await viewer.post("/v1/exports/donors", {})).status).toBe(403);
-    // A project manager may export projects and donors, but not receipts.
+    // A viewer exports nothing; a project manager may export receipts too (their own, by scope).
     expect((await pm.post("/v1/exports/projects", {})).status).toBe(200);
-    expect((await pm.post("/v1/exports/receipts", {})).status).toBe(403);
+    expect((await pm.post("/v1/exports/receipts", {})).status).toBe(200);
+    expect((await viewer.post("/v1/exports/receipts", {})).status).toBe(403);
     expect((await finance.post("/v1/exports/receipts", {})).status).toBe(200);
 
     expect((await finance.post("/v1/exports/users", {})).status).toBe(422);

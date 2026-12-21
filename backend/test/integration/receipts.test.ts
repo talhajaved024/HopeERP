@@ -13,7 +13,6 @@ import { Client, clientFor, problem, query, slug, type TestUser, uniquePhone } f
 let finance: Client;
 let financeUser: TestUser;
 let otherFinance: Client;
-let pm: Client;
 let viewer: Client;
 
 const objects = new Map<string, { body: Buffer; contentType: string }>();
@@ -51,7 +50,6 @@ beforeAll(async () => {
   setMailer({ send: async (mail) => void outbox.push(mail) });
   ({ client: finance, user: financeUser } = await clientFor("finance"));
   ({ client: otherFinance } = await clientFor("finance"));
-  ({ client: pm } = await clientFor("project_manager"));
   ({ client: viewer } = await clientFor("viewer"));
 });
 
@@ -210,7 +208,7 @@ describe("POST /v1/receipts", () => {
     const donor = await createDonor();
     const donation = await createDonation(donor, "100", "100");
     expect((await new Client().get("/v1/receipts")).status).toBe(401);
-    for (const client of [pm, viewer]) {
+    for (const client of [viewer]) {
       expect((await client.post("/v1/receipts", { donationId: donation.id })).status).toBe(403);
       expect((await client.get("/v1/receipts")).status).toBe(403);
     }
@@ -375,7 +373,8 @@ describe("download and preview", () => {
     expect(voided.text).toContain("has been voided and is not valid");
     expect(voided.text).toContain(">VOID<");
     expect(voided.text).toContain("Typo &lt;script&gt;");
-    expect((await pm.get(url)).status).toBe(403);
+    const { client: noReceipts } = await clientFor("viewer");
+    expect((await noReceipts.get(url)).status).toBe(403);
   });
 });
 
