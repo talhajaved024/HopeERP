@@ -156,6 +156,8 @@ async function withImages<T>(vendorId: string, input: ImageKeys, write: (keys: I
   return result;
 }
 
+/** True when `next` really differs: sealing the same text again would look like a change in the audit log. */
+const differs = (next: string | null | undefined, stored: Buffer | null) => next !== undefined && next !== openField(stored);
 const seal = (value: string | null | undefined) => (value ? encryptField(value) : null);
 
 export async function createVendor(input: VendorCreate, actor: Actor & { id: string }): Promise<Vendor> {
@@ -184,7 +186,14 @@ export async function updateVendor(id: string, patch: VendorUpdate, actor: Actor
   const replaced = await withImages(id, patch, (keys) =>
     withAuditTx(actor, async (tx) => {
       const [current] = await tx
-        .select({ photoKey: vendors.photoKey, cnicFrontKey: vendors.cnicFrontKey, cnicBackKey: vendors.cnicBackKey })
+        .select({
+          phoneEnc: vendors.phoneEnc,
+          accountTitleEnc: vendors.accountTitleEnc,
+          accountNumberEnc: vendors.accountNumberEnc,
+          photoKey: vendors.photoKey,
+          cnicFrontKey: vendors.cnicFrontKey,
+          cnicBackKey: vendors.cnicBackKey,
+        })
         .from(vendors)
         .where(eq(vendors.id, id))
         .for("update");
@@ -192,11 +201,12 @@ export async function updateVendor(id: string, patch: VendorUpdate, actor: Actor
       await tx
         .update(vendors)
         .set({
+          updatedAt: sql`now()`,
           ...(patch.name !== undefined ? { name: patch.name } : {}),
-          ...(patch.phone !== undefined ? { phoneEnc: encryptField(patch.phone) } : {}),
+          ...(patch.phone !== undefined && differs(patch.phone, current.phoneEnc) ? { phoneEnc: encryptField(patch.phone) } : {}),
           ...(patch.bankName !== undefined ? { bankName: patch.bankName } : {}),
-          ...(patch.accountTitle !== undefined ? { accountTitleEnc: seal(patch.accountTitle) } : {}),
-          ...(patch.accountNumber !== undefined ? { accountNumberEnc: seal(patch.accountNumber) } : {}),
+          ...(differs(patch.accountTitle, current.accountTitleEnc) ? { accountTitleEnc: seal(patch.accountTitle) } : {}),
+          ...(differs(patch.accountNumber, current.accountNumberEnc) ? { accountNumberEnc: seal(patch.accountNumber) } : {}),
           ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}),
           ...keys,
         })

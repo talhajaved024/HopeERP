@@ -14,6 +14,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Split,
+  Store,
   UserCog,
   UserPlus,
   Users,
@@ -40,6 +41,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/donations", label: "Donations", icon: HandCoins, permission: "donors:read", shortcut: "o" },
   { href: "/payments", label: "Payments", icon: Banknote, permission: "donors:read", shortcut: "p" },
   { href: "/projects", label: "Projects", icon: FolderKanban, permission: "projects:read", shortcut: "r" },
+  { href: "/vendors", label: "Vendors", icon: Store, permission: "vendors:manage", shortcut: "v" },
   { href: "/allocations", label: "Allocations", icon: Split, permission: "allocations:write", shortcut: "a" },
   { href: "/receipts", label: "Receipts", icon: ReceiptText, permission: "receipts:issue", shortcut: "c" },
   { href: "/reports", label: "Reports", icon: FileText, permission: "reports:generate", shortcut: "t" },
@@ -90,5 +92,12 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
     description: "Add a well, solar unit or shelter",
     icon: FolderPlus,
     permission: "projects:write",
+  },
+  {
+    href: "/vendors?new=true",
+    label: "New vendor",
+    description: "Add a vendor for projects",
+    icon: Store,
+    permission: "vendors:manage",
   },
 ];

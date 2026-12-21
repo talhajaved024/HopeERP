@@ -37,7 +37,9 @@ vi.mock("maplibre-gl", () => ({
   },
 }));
 const endpoint = "https://portal.test/bff";
-const server = setupServer();
+const server = setupServer(
+  http.get(endpoint + "/vendors/options", () => HttpResponse.json({ data: [] })),
+);
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
@@ -174,6 +176,7 @@ it("creates a project without a type and omits the empty field", async () => {
   await user.click(screen.getByText("Create project"));
   await waitFor(() => expect(sent).toHaveBeenCalledOnce());
   expect(sent.mock.calls[0]?.[0]).not.toHaveProperty("projectType");
+  expect(sent.mock.calls[0]?.[0]).not.toHaveProperty("vendorId");
 });
 it("offers all distinct active labels alongside a legacy title's saved type", async () => {
   const user = show({ ...project, title: "Legacy", projectType: "Former" });
@@ -291,4 +294,150 @@ it("shows a clean donation hint and review without a type", async () => {
   for (let i = 0; i < 2; i++) await user.click(screen.getByRole("button", { name: "Continue" }));
   expect(await screen.findByText("Whole donation allocated")).toBeVisible();
   expect(screen.getByRole("dialog").textContent).not.toContain("null");
+});
+
+const firstVendor = {
+  id: "10000000-0000-4000-8000-000000000021",
+  name: "Harbour Works",
+  vendorCode: "VN-000021",
+};
+const secondVendor = {
+  ...firstVendor,
+  id: "10000000-0000-4000-8000-000000000022",
+  vendorCode: "VN-000022",
+};
+const vendorBox = () => screen.getByRole("combobox", { name: /Vendor/ });
+
+it("selects a vendor by ID even with duplicate names, and shows a rejected selection on the field", async () => {
+  get("/vendors/options", { data: [firstVendor, secondVendor] });
+  const sent = vi.fn();
+  server.use(
+    http.post(endpoint + "/projects", async ({ request }) => {
+      sent(await request.json());
+      return HttpResponse.json(
+        {
+          status: 422,
+          title: "Invalid",
+          type: "invalid",
+          errors: [{ path: "vendorId", message: "Choose an active vendor" }],
+        },
+        { status: 422 },
+      );
+    }),
+  );
+  const user = show();
+  await user.selectOptions(title(), "Gaza");
+  await waitFor(() => expect(vendorBox()).toBeEnabled());
+  await user.click(vendorBox());
+  await user.type(screen.getByPlaceholderText("Search vendors by name or ID"), "022");
+  expect(screen.queryByRole("option", { name: /VN-000021/ })).toBeNull();
+  await user.click(screen.getByRole("option", { name: /Harbour Works.*VN-000022/ }));
+  await user.click(screen.getByText("Create project"));
+  expect(await screen.findByText("Choose an active vendor")).toBeVisible();
+  expect(sent).toHaveBeenCalledWith(expect.objectContaining({ vendorId: secondVendor.id }));
+});
+
+it.each([
+  ["change", /VN-000022/, secondVendor.id],
+  ["remove", /No vendor/, null],
+] as const)(
+  "can %s a vendor even if the existing one is switched off",
+  async (_action, label, expected) => {
+    get("/vendors/options", { data: [secondVendor] });
+    const sent = vi.fn();
+    server.use(
+      http.patch(endpoint + "/projects/" + project.id, async ({ request }) => {
+        sent(await request.json());
+        return HttpResponse.json(project);
+      }),
+    );
+    const user = show({ ...project, vendor: firstVendor });
+    await waitFor(() => expect(vendorBox()).toBeEnabled());
+    expect(vendorBox()).toHaveTextContent(firstVendor.vendorCode);
+    await user.click(vendorBox());
+    expect(screen.getByRole("option", { name: /VN-000021/ })).toBeVisible();
+    await user.click(screen.getByRole("option", { name: label }));
+    await user.click(screen.getByText("Save changes"));
+    await waitFor(() =>
+      expect(sent).toHaveBeenCalledWith(expect.objectContaining({ vendorId: expected })),
+    );
+  },
+);
+
+it.each([true, false])(
+  "leaves the saved vendor alone when editing other fields (options fail: %s)",
+  async (fail) => {
+    const sent = vi.fn();
+    server.use(
+      http.get(endpoint + "/vendors/options", () =>
+        fail ? new HttpResponse(null, { status: 503 }) : HttpResponse.json({ data: [] }),
+      ),
+      http.patch(endpoint + "/projects/" + project.id, async ({ request }) => {
+        sent(await request.json());
+        return HttpResponse.json(project);
+      }),
+    );
+    const user = show({ ...project, vendor: firstVendor });
+    if (fail)
+      expect(await screen.findByText(/Saving will leave the vendor unchanged/)).toBeVisible();
+    else await waitFor(() => expect(vendorBox()).toBeEnabled());
+    expect(vendorBox()).toHaveTextContent(firstVendor.vendorCode);
+    await user.type(screen.getByLabelText(/^Representative/), "Staff");
+    await user.click(screen.getByText("Save changes"));
+    await waitFor(() => expect(sent).toHaveBeenCalledOnce());
+    expect(sent.mock.calls[0]?.[0]).not.toHaveProperty("vendorId");
+  },
+);
+
+it.each([true, false])(
+  "shows just the vendor reference on a project and gates the link (manage: %s)",
+  async (manage) => {
+    get("/projects/" + project.id, {
+      ...project,
+      vendor: firstVendor,
+      allocatedReceived: "0.00",
+      familiesServed: 0,
+    });
+    get("/projects/" + project.id + "/images", empty);
+    get("/projects/" + project.id + "/beneficiaries", empty);
+    get("/allocations", empty);
+    renderWithQuery(
+      <SessionProvider
+        session={{
+          ...session,
+          permissions: manage ? [...session.permissions, "vendors:manage"] : session.permissions,
+        }}
+      >
+        <ProjectDetailView id={project.id} />
+      </SessionProvider>,
+    );
+    const row = (await screen.findByText("Vendor", { selector: "dt" })).parentElement!;
+    expect(row).toHaveTextContent(firstVendor.vendorCode);
+    expect(row).toHaveTextContent(firstVendor.name);
+    if (manage)
+      expect(within(row).getByRole("link")).toHaveAttribute("href", "/vendors/" + firstVendor.id);
+    else expect(within(row).queryByRole("link")).toBeNull();
+  },
+);
+
+it("renders donor progress without exposing or fetching the project vendor", () => {
+  const request = vi.spyOn(globalThis, "fetch");
+  try {
+    const staffProject = { ...project, vendor: firstVendor };
+    const { container } = renderWithQuery(
+      <ProjectProgress
+        project={{
+          ...staffProject,
+          amount: "10.00",
+          statusLabel: { label: "Planned", tone: "neutral" },
+        }}
+      />,
+    );
+    expect(container).toHaveTextContent(project.title);
+    expect(container).not.toHaveTextContent(/vendor|Harbour Works|VN-000021/i);
+    expect(container.querySelector('a[href*="/vendors"]')).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    request.mockRestore();
+  }
 });

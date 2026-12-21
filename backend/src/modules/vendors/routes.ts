@@ -14,7 +14,7 @@ import {
 import { actorOf } from "../../middleware/actor";
 import { authorize } from "../../middleware/authorize";
 import { input, validate } from "../../middleware/validate";
-import { recordRead } from "../audit/reads";
+import { recordVisit } from "../audit/reads";
 import { presignImage } from "./images";
 import * as service from "./service";
 
@@ -30,7 +30,7 @@ const list: RequestHandler = async (req, res) => {
 };
 const get: RequestHandler = async (req, res) => {
   const vendor = await service.getVendor(input<unknown, unknown, IdParams>(req).params.id);
-  await recordRead(req, "VIEW", "vendors", vendor.id);
+  await recordVisit(req, "vendors", vendor.id);
   res.set(...NO_STORE).json(vendor);
 };
 const presign: RequestHandler = async (req, res) => {

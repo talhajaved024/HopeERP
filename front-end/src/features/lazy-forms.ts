@@ -46,6 +46,11 @@ export const ProjectTypeDialog = lazyOnOpen(
   (props) => !!props.target,
 );
 
+export const VendorFormSheet = lazyOnOpen(
+  () => import("@/features/vendors/components/vendor-form-sheet").then((m) => m.VendorFormSheet),
+  (props) => props.open,
+);
+
 export const ProjectFormSheet = lazyOnOpen(
   () => import("@/features/projects/components/project-form-sheet").then((m) => m.ProjectFormSheet),
   (props) => props.open,

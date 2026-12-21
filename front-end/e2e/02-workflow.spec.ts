@@ -1,3 +1,4 @@
+import { vendorImages } from "./vendor-images";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { bffPost, expectAccessible, signIn } from "./helpers";
@@ -11,9 +12,12 @@ test.describe.configure({ mode: "serial" });
 
 const stamp = Date.now().toString(36);
 const donorName = `Bilal Ahmed ${stamp}`;
+const vendorName = "Clear Water Services";
+let vendorCode = "";
 const projectTitle = `Hand pump ${stamp}`;
 let finance: Page;
 let admin: Page;
+let manager: Page;
 let donationId = "";
 
 test.beforeAll(async ({ browser }) => {
@@ -24,6 +28,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
   await finance.context().close();
   await admin?.context().close();
+  await manager?.context().close();
 });
 
 test("finance creates a donor", async () => {
@@ -141,16 +146,91 @@ test("an administrator adds a project name and a project type in Admin → Looku
   await expect(admin.getByRole("cell", { name: "HC UBL", exact: true })).toBeVisible();
 });
 
+// Reuse the MFA test session so Manager Operations stays within the sign-in budget.
+test("an administrator signs in with an authenticator code and reaches the dashboard (M2.4)", async ({ browser }) => {
+  manager = await (await browser.newContext()).newPage();
+  const page = manager;
+  await signIn(page, "admin");
+  await expect(page.getByRole("link", { name: "Users" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Audit log" })).toBeVisible();
+
+  // Security headers on a real page response (build plan M7.2).
+  const response = await page.goto("/dashboard");
+  const headers = response!.headers();
+  expect(headers["content-security-policy"]).toMatch(/default-src 'self'/);
+  expect(headers["content-security-policy"]).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
+  expect(headers["content-security-policy"]).toMatch(/frame-ancestors 'none'/);
+  expect(headers["content-security-policy"]).toMatch(/object-src 'none'/);
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+  expect(headers["permissions-policy"]).toContain("geolocation=()");
+  expect(headers["x-powered-by"]).toBeUndefined();
+
+  // The session lives in httpOnly cookies only — nothing a script could read or steal.
+  const cookies = await page.context().cookies();
+  for (const name of ["__Host-hope_at", "__Host-hope_rt"]) {
+    const cookie = cookies.find((c) => c.name === name);
+    expect(cookie, name).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
+  }
+  const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
+  expect(stored).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}\./); // no JWT anywhere in web storage
+});
+
+test("Manager Operations adds a vendor with a picture and both CNIC images", async () => {
+  const { slots, file } = await vendorImages(manager);
+  await manager.goto("/vendors?new=true");
+  const sheet = manager.getByRole("dialog", { name: "Add vendor" });
+  await sheet.getByRole("textbox", { name: "Name", exact: true }).fill(vendorName);
+  await sheet.getByRole("textbox", { name: "Phone", exact: true }).fill("0300 1234567");
+  for (const label of ["Vendor picture", "CNIC front", "CNIC back"]) {
+    await sheet.getByLabel(label, { exact: true }).setInputFiles(file);
+    await expect(sheet.getByAltText(label + " preview")).toBeVisible();
+  }
+  expect(slots).toHaveLength(0);
+  await sheet.getByRole("button", { name: "Save vendor" }).click();
+  await expect(sheet).toBeHidden();
+  expect(slots.sort()).toEqual(["cnic_back", "cnic_front", "photo"]);
+  const row = manager.getByRole("row").filter({ hasText: vendorName });
+  vendorCode = await row.getByText(/^VN-\d{6}$/).filter({ visible: true }).innerText();
+  await expect(row.getByText("Missing bank details").filter({ visible: true })).toBeVisible();
+  const opened: string[] = [];
+  manager.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (/^\/bff\/vendors\/[a-f0-9-]{36}$/.test(path)) opened.push(path);
+  });
+  const link = row.getByRole("link", { name: vendorName });
+  await link.hover();
+  await manager.waitForLoadState("networkidle");
+  expect(opened).toHaveLength(0);
+  await link.click();
+  await expect(manager.getByRole("button", { name: "Enlarge CNIC back" })).toBeVisible();
+  expect(opened.length).toBeGreaterThan(0);
+  const stored = await manager.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
+  for (const value of [vendorCode, vendorName, "0300 1234567", "/e2e-storage/"]) {
+    expect(stored).not.toContain(value);
+    expect(decodeURIComponent(manager.url())).not.toContain(value);
+  }
+});
+
 test("a project manager creates a project, records a donation, corrects payment details and issues a receipt", async ({ browser }) => {
   test.setTimeout(180_000);
   const pm = await (await browser.newContext()).newPage();
   await signIn(pm, "project_manager");
+  const vendorRequests: string[] = [];
+  pm.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/bff/vendors")) vendorRequests.push(request.method() + " " + path);
+  });
   await pm.goto("/projects?new=true");
   const sheet = pm.getByRole("dialog");
   // Title and Type are picked from the lists the administrator just added to.
   await sheet.getByLabel("Title").selectOption({ label: projectTitle });
   await expect(sheet.getByLabel("Type")).toHaveValue("Water pump");
   await expect(sheet.getByLabel("Type").locator("option")).toHaveText(["Choose a type…", "Water pump"]);
+  await sheet.getByRole("combobox", { name: /Vendor/ }).click();
+  await pm.getByPlaceholder("Search vendors by name or ID").fill(vendorCode);
+  await pm.getByRole("option", { name: new RegExp(vendorName + ".*" + vendorCode) }).click();
   await sheet.getByLabel("Estimated cost").fill("150000");
   await sheet.getByLabel("Latitude").fill("24.7461");
   await sheet.getByLabel("Longitude").fill("69.8");
@@ -159,6 +239,12 @@ test("a project manager creates a project, records a donation, corrects payment 
   await expect(pm.getByRole("link", { name: projectTitle })).toBeVisible();
   await expect(pm.getByText(/^HP-\d{4}-\d{4}$/).first()).toBeVisible();
 
+  await pm.getByRole("link", { name: projectTitle }).click();
+  const vendor = pm.locator("dd").filter({ hasText: vendorCode });
+  await expect(vendor).toContainText(vendorName);
+  await expect(vendor.getByRole("link")).toHaveCount(0);
+  expect([...new Set(vendorRequests)]).toEqual(["GET /bff/vendors/options"]);
+  await pm.goto("/projects");
   await pm.getByRole("button", { name: "Board", exact: true }).click();
   await expect(pm.getByRole("listitem", { name: /^Planned, \d+ project/ }).getByRole("link", { name: projectTitle })).toBeVisible();
 

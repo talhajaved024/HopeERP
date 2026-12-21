@@ -1,3 +1,4 @@
+import { vendorImages } from "./vendor-images";
 import { randomUUID } from "node:crypto";
 import { invitationPath } from "./invitation";
 import { expect, test, type Page } from "@playwright/test";
@@ -93,6 +94,54 @@ test("the WhatsApp receipt window passes axe on desktop and phone", async () => 
       await expectAccessible(page, "Send receipt on WhatsApp " + theme);
     }
     await dialog.getByRole("button", { name: "Cancel" }).click();
+  } finally {
+    if (size) await page.setViewportSize(size);
+  }
+});
+
+test("vendor list, record and dialogs work at both widths in both themes", async () => {
+  test.setTimeout(180_000);
+  const size = page.viewportSize();
+  await vendorImages(page);
+  try {
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [1280, 360]) {
+        await page.setViewportSize({ width, height: 720 });
+        const check = async (screen: string) => {
+          await expectAccessible(page, screen + " " + theme + " " + width);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        };
+        await page.goto("/vendors");
+        const link = page.getByRole("link", { name: "Clear Water Services" });
+        await expect(link).toBeVisible();
+        await expect(page.locator("[aria-busy='true']")).toHaveCount(0);
+        if (width === 1280) {
+          const footer = page.locator("aside").getByText(/Donor data is confidential/);
+          await expect(footer).toBeInViewport({ ratio: 1 });
+        }
+        await check("list");
+        await page.getByRole("button", { name: "Add vendor" }).click();
+        await expect(page.getByRole("dialog", { name: "Add vendor" })).toBeVisible();
+        await check("add");
+        await page.getByRole("button", { name: "Cancel" }).click();
+        await link.click();
+        await expect(page.getByRole("button", { name: "Enlarge CNIC front" })).toBeVisible();
+        await check("record");
+        await page.getByRole("button", { name: "Edit", exact: true }).click();
+        await expect(page.getByRole("dialog", { name: "Edit vendor" })).toBeVisible();
+        await check("edit");
+        await page.getByRole("button", { name: "Cancel" }).click();
+        await page.getByRole("button", { name: "Enlarge CNIC front" }).click();
+        await expect(page.getByRole("dialog", { name: "CNIC front" })).toBeVisible();
+        await check("cnic");
+        await page.getByRole("button", { name: "Close", exact: true }).click();
+        await page.getByRole("button", { name: "Switch off" }).click();
+        await expect(page.getByRole("alertdialog")).toBeVisible();
+        await check("confirm");
+        await page.getByRole("button", { name: "Cancel" }).click();
+      }
+    }
   } finally {
     if (size) await page.setViewportSize(size);
   }

@@ -11,13 +11,16 @@ import {
   HandCoins,
   MapPin,
   Pencil,
+  Store,
   Tag,
   UserRound,
 } from "lucide-react";
 import { isProjectClosed, type Allocation, type ProjectDetail } from "@hope/shared";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
-import { useCan } from "@/components/shell/session-context";
+import { can } from "@/lib/rbac";
+import { VendorLabel } from "@/features/vendors/components/vendor-labels";
+import { useCan, useSession } from "@/components/shell/session-context";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CodeText } from "@/components/ui/code-text";
@@ -245,6 +248,7 @@ function FundingChecks({ project }: { project: ProjectDetail }) {
 
 export function ProjectDetailView({ id }: { id: string }) {
   const canWrite = useCan("projects:write");
+  const canOpenVendor = can(useSession().permissions, "vendors:manage");
   const canReport = useCan("reports:generate");
   const projectQuery = useProject(id);
   const [editOpen, setEditOpen] = useState(false);
@@ -314,6 +318,13 @@ export function ProjectDetailView({ id }: { id: string }) {
           <CardContent>
             <dl className="flex flex-col gap-4">
               {project.projectType && <DetailRow icon={Tag} label="Type">{project.projectType}</DetailRow>}
+              <DetailRow icon={Store} label="Vendor">
+                {!project.vendor ? "None" : canOpenVendor ? (
+                  <Link href={"/vendors/" + project.vendor.id} prefetch={false} className="inline-flex max-w-full rounded-sm text-primary-text hover:underline">
+                    <VendorLabel vendor={project.vendor} />
+                  </Link>
+                ) : <VendorLabel vendor={project.vendor} />}
+              </DetailRow>
               <DetailRow icon={UserRound} label="Representative">
                 {project.representative ?? none}
               </DetailRow>

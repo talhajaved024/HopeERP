@@ -1,5 +1,6 @@
 "use client";
 
+import { ProjectVendorField, useVendorOptions } from "./project-vendor-field";
 import { useForm, useWatch } from "react-hook-form";
 import {
   COMPLETION_REASON_MAX,
@@ -37,6 +38,7 @@ import { useCreateProject, useUpdateProject } from "@/features/projects/hooks/us
 interface ProjectFormValues {
   title: string;
   projectType: string;
+  vendorId: string;
   representative: string;
   deploymentArea: string;
   address: string;
@@ -55,6 +57,7 @@ interface ProjectFormValues {
 const FIELDS = [
   "title",
   "projectType",
+  "vendorId",
   "representative",
   "deploymentArea",
   "address",
@@ -74,6 +77,7 @@ function toFormValues(project: Project | null): ProjectFormValues {
   return {
     title: project?.title ?? "",
     projectType: project?.projectType ?? "",
+    vendorId: project?.vendor?.id ?? "",
     representative: project?.representative ?? "",
     deploymentArea: project?.deploymentArea ?? "",
     address: project?.address ?? "",
@@ -153,6 +157,8 @@ function ProjectForm({
   });
   const title = useWatch({ control, name: "title" });
   const type = useWatch({ control, name: "projectType" });
+  const vendors = useVendorOptions();
+  const vendorId = useWatch({ control, name: "vendorId" });
   const catalog = { projectNames, projectTypes };
   const available = title ? projectTypesFor(catalog, title) : [];
   const originalType = title === project?.title ? project.projectType : null;
@@ -184,6 +190,8 @@ function ProjectForm({
   const needsReason = statusCheck?.ok === true && statusCheck.shortfall !== null;
 
   const onSubmit = handleSubmit(async (values) => {
+    // Never clear a saved association because the options request failed.
+    if (!vendors.isSuccess || vendorId === (project?.vendor?.id ?? "")) delete values.vendorId;
     // An unchanged older record may have no type even if its title now has types.
     if (needsType && !values.projectType) {
       setError("projectType", { message: "Choose a project type" }, { shouldFocus: true });
@@ -266,6 +274,17 @@ function ProjectForm({
             {(control) => <Input {...control} autoComplete="off" {...register("deploymentArea")} />}
           </Field>
         </div>
+        <ProjectVendorField
+          options={vendors}
+          current={project?.vendor}
+          value={vendorId}
+          error={errors.vendorId?.message}
+          onChange={(id) => {
+            setValue("vendorId", id, { shouldDirty: true });
+            clearErrors("vendorId");
+          }}
+        />
+
         <Field label="Representative" optional error={errors.representative?.message}>
           {(control) => <Input {...control} autoComplete="off" {...register("representative")} />}
         </Field>

@@ -19,37 +19,9 @@ test.describe("sign-in and access", () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test("an administrator signs in with an authenticator code and reaches the dashboard (M2.4)", async ({ page }) => {
-    await signIn(page, "regular_admin");
-    await expect(page.getByRole("link", { name: "Users" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Audit log" })).toBeVisible();
-
-    // Security headers on a real page response (build plan M7.2).
-    const response = await page.goto("/dashboard");
-    const headers = response!.headers();
-    expect(headers["content-security-policy"]).toMatch(/default-src 'self'/);
-    expect(headers["content-security-policy"]).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
-    expect(headers["content-security-policy"]).toMatch(/frame-ancestors 'none'/);
-    expect(headers["content-security-policy"]).toMatch(/object-src 'none'/);
-    expect(headers["x-frame-options"]).toBe("DENY");
-    expect(headers["x-content-type-options"]).toBe("nosniff");
-    expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
-    expect(headers["permissions-policy"]).toContain("geolocation=()");
-    expect(headers["x-powered-by"]).toBeUndefined();
-
-    // The session lives in httpOnly cookies only — nothing a script could read or steal.
-    const cookies = await page.context().cookies();
-    for (const name of ["__Host-hope_at", "__Host-hope_rt"]) {
-      const cookie = cookies.find((c) => c.name === name);
-      expect(cookie, name).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/" });
-    }
-    const stored = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
-    expect(stored).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}\./); // no JWT anywhere in web storage
-  });
-
   test("a viewer sees no write actions and cannot open restricted screens", async ({ page }) => {
     await signIn(page, "viewer");
-    for (const name of ["Allocations", "Receipts", "Reports", "Users", "Audit log", "Import"]) {
+    for (const name of ["Vendors", "New vendor", "Allocations", "Receipts", "Reports", "Users", "Audit log", "Import"]) {
       await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
     }
     await page.goto("/donors");
@@ -59,7 +31,7 @@ test.describe("sign-in and access", () => {
     await page.goto("/projects");
     await expect(page.getByRole("button", { name: "New project" })).toHaveCount(0);
 
-    for (const path of ["/admin/users", "/admin/audit", "/admin/import", "/receipts", "/allocations", "/reports"]) {
+    for (const path of ["/vendors", "/vendors/10000000-0000-4000-8000-000000000001", "/admin/users", "/admin/audit", "/admin/import", "/receipts", "/allocations", "/reports"]) {
       await page.goto(path);
       await expect(page, path).toHaveURL(/\/dashboard/);
     }

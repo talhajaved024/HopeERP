@@ -2531,3 +2531,41 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - Images were tested with in-memory storage, not the real storage server.
 - Safe to release before FE-009: today's screens keep working, there is just no Vendors screen yet.
 - Two vendors may have the same phone number; nothing checks for duplicates.
+
+## 2026-12-21 — Vendors and project assignments (FE-009)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-009-vendors.md`.**
+
+### Behaviour
+- Staff with `vendors:manage` can open Vendors after Projects or with `g v`. They can search by name or ID, filter by status, see missing details and open each vendor’s projects.
+- Name and phone are enough to save a vendor. Managers can add or replace a picture and either side of the CNIC, fill in bank details, copy the account number and switch the vendor off or back on. Images upload on Save. A validation error keeps completed uploads for the next attempt.
+- Project staff can select, change or remove an optional vendor by name and ID. An existing assignment survives switching a vendor off. If the picker cannot load, the project can still be saved with its assignment intact. Only managers can open the linked record. Donor screens are unchanged.
+
+### Files
+- Routes in `front-end/src/app/(portal)/vendors/` — `access.ts`, `page.tsx`, `loading.tsx`, `[id]/page.tsx` and `[id]/loading.tsx`.
+- Navigation and lazy loading in `front-end/src/components/shell/nav.ts`, `front-end/src/proxy.ts` and `front-end/src/features/lazy-forms.ts`.
+- Vendor requests, filtering and refresh in `front-end/src/features/vendors/` — `api.ts`, `search-params.ts` and `use-vendors.ts`.
+- In `front-end/src/features/vendors/components/` — `vendors-view.tsx`, `vendor-detail-view.tsx`, `vendor-form-sheet.tsx`, `vendor-picture.tsx`, `vendor-labels.tsx` and `vendors.test.tsx`.
+- In `front-end/src/features/projects/components/` — `project-vendor-field.tsx`, `project-form-sheet.tsx`, `project-form-sheet.test.tsx` and `project-detail-view.tsx`.
+- Browser coverage in `front-end/e2e/` — `01-auth.spec.ts`, `02-workflow.spec.ts`, `03-screens.spec.ts` and `vendor-images.ts`. Also added the directory to `front-end/perf/budgets.spec.ts`.
+- `hope-erp/docs/01-frontend.md`, `app_context.md`, `team/handoffs/FE-009-vendors.md` and `team/handoffs/README.md`.
+
+### Tests
+- Added 16 unit tests covering permissions, private search, paging, field errors, image retries and renewal, record updates, vendor selection and donor privacy. All 432 tests in 55 files passed. Front-end and shared typechecks and front-end lint passed.
+- All 39 browser tests passed. Manager Operations uploaded three synthetic images. A project manager chose that vendor and saw the saved name and ID. The new vendor screens and dialogs passed axe. Inspected all six views at 1280 and 360 px in both themes.
+
+### Not verified, and things to know
+- The browser suite used the disposable stack with mocked image storage. A physical phone camera and live storage were not tested. No development records were created.
+- Hovering does not load an audited record. Refreshing an open vendor to renew private image links makes another audited request.
+- The existing Change role unit test reported a disabled pointer once and passed on the full rerun without a change.
+- The separate performance test failed the 170 kB JavaScript budget on all 13 measured routes. Vendors measured 338.7 kB. All routes passed the paint and layout shift checks. The handoff lists the results by route.
+
+## 2026-12-21 — FE-009 accepted (Vendors), with two audit fixes in the API
+
+**Reviewed by Claude Code.** No changes were needed to Codex's work.
+
+- **Fixed: one visit, one audit entry.** The open vendor page reloads every few minutes for fresh image links, and each reload was logged as another opening. The same person opening the same vendor from the same address is now logged once per 30 minutes (`recordVisit` in `backend/src/modules/audit/reads.ts`). Donors, donations and other records are logged as before.
+- **Fixed: unchanged details no longer look changed.** Saving a vendor encrypted the phone and account details again even when they were the same, so the audit log showed them as changed (`backend/src/modules/vendors/service.ts`).
+- **Checks run in the review:** backend 521 tests (one new, one extended), front-end 432, browser 37 existing and 2 new tests (39 of 39), typecheck and lint pass. The browser run started before the two fixes; the backend tests cover them.
+- **Ready for the owner to push.** A push releases FE-007, FE-008, FE-009 and migrations `0052`–`0056`.
+- **Not verified:** the real storage server and a phone's camera. After the release, add one vendor with CNIC images and check that they open. Claude did not look at the screens by eye; Codex inspected screenshots in both themes at desktop and phone width.

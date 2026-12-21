@@ -13,7 +13,8 @@ export interface Actor {
 
 export const SYSTEM_ACTOR: Actor = { id: null, ip: null };
 
-function cleanIp(ip: string | null): string {
+/** The address, or "" when it is not one (a forwarded header can hold anything). */
+export function cleanIp(ip: string | null): string {
   return ip && isIP(ip) !== 0 ? ip : "";
 }
 

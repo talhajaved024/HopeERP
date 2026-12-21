@@ -256,7 +256,7 @@ Conventions: JSON only; camelCase fields; money as decimal strings; dates `YYYY-
 | GET | `/vendors/options` | projects:read | `{id, vendorCode, name}` of the vendors that are switched on: all that staff without `vendors:manage` ever get. Never add a field here |
 | GET | `/vendors?search=&active=` | vendors:manage | phone, picture, what is missing, number of projects |
 | POST | `/vendors/image-uploads` | vendors:manage | `{slot: photo\|cnic_front\|cnic_back, mimeType, bytes}` → `{uploadUrl, key}`; the key goes into the vendor form |
-| POST / GET / PATCH | `/vendors`, `/vendors/:id` | vendors:manage | name and phone required; opening one is audited (`VIEW`); image links live 5 minutes; no DELETE, `isActive: false` instead |
+| POST / GET / PATCH | `/vendors`, `/vendors/:id` | vendors:manage | name and phone required; opening one is audited (`VIEW`, once per person, address and 30 minutes, because the open page reloads itself for fresh image links); image links live 5 minutes; no DELETE, `isActive: false` instead |
 | GET | `/projects/:id/funding` | projects:read | from `v_project_funding` |
 | POST / PATCH / DELETE | `/projects/:id/beneficiaries[/:bid]` | projects:write | DELETE also needs `records:remove` |
 | POST | `/projects/:id/images/presign` | projects:write | `{mimeType,bytes,stage}` → `{uploadUrl,key}` |

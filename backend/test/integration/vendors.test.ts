@@ -89,6 +89,20 @@ describe("vendor records", () => {
     for (const secret of ["9998887", "Secret Title", "PK36MEZN", "PK00CHANGED"]) expect(text).not.toContain(secret);
   });
 
+  it("saving a form without changing the bank details does not show them as changed", async () => {
+    const same = { phone: "0311 5556667", accountTitle: "Same Title", accountNumber: "PK11SAME" };
+    const v = await vendor(same);
+    expect((await admin.patch(`${V}/${v.id}`, { ...same, name: "Renamed Vendor" })).status).toBe(200);
+    expect((await admin.patch(`${V}/${v.id}`, { ...same, accountNumber: "PK22NEW" })).body.accountNumber).toBe("PK22NEW");
+    expect((await admin.patch(`${V}/${v.id}`, { accountTitle: null })).body.accountTitle).toBeNull();
+    const rows = await query<{ changed: string[] }>(
+      `SELECT ARRAY(SELECT key FROM jsonb_each(new_data) WHERE value IS DISTINCT FROM old_data -> key AND key <> 'updated_at') AS changed
+       FROM audit_log WHERE table_name = 'vendors' AND record_id = $1 AND action = 'UPDATE' ORDER BY id`,
+      [v.id],
+    );
+    expect(rows.map((r) => r.changed)).toEqual([["name"], ["account_number_enc"], ["account_title_enc"]]);
+  });
+
   it("publishes the three images without metadata, replaces and removes them, and leaves nothing behind", async () => {
     const [photoKey, cnicFrontKey, cnicBackKey] = [await upload("photo"), await upload("cnic_front"), await upload("cnic_back")];
     const v = await vendor({ photoKey, cnicFrontKey, cnicBackKey });
@@ -157,6 +171,15 @@ describe("who sees vendors", () => {
     expect(opened.status).toBe(200);
     expect(opened.headers["cache-control"]).toContain("no-store");
     expect(await views()).toBe(1);
+    // An open page reloads itself for fresh image links: still the same visit. Someone else is another.
+    await superAdmin.get(`${V}/${v.id}`);
+    expect(await views()).toBe(1);
+    await admin.get(`${V}/${v.id}`);
+    expect(await views()).toBe(2);
+    const later = await vendor();
+    await query("INSERT INTO audit_log (actor_id, action, table_name, record_id, occurred_at) VALUES ($1, 'VIEW', 'vendors', $2, now() - interval '31 minutes')", [adminUser.id, later.id]);
+    await admin.get(`${V}/${later.id}`);
+    expect((await query("SELECT 1 FROM audit_log WHERE action = 'VIEW' AND record_id = $1", [later.id])).length).toBe(2);
   });
 
   it("other staff get exactly the ID and name, of vendors that are switched on", async () => {

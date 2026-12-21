@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In progress |
+| **Status** | Accepted (2026-12-21) |
 | **Written by** | Claude Code, 2026-12-21 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "We need to add one more Tab named "Vendor". Now the Super Admin and Manager Operations will be able to add a new vendor. […] when we add a new project there will be a new lookup drop down containing Vendor Name and Id. And when selected then it is attached to the Project. And only visible to the hope club staff not to the donors." |
@@ -123,37 +123,69 @@ Image links on that stack don't load; answer them with `page.route` too if a che
 
 ## Codex report
 
-*Filled in by Codex when the work is done. Set the status at the top to "Done, in review" (or
-"Blocked"), and update the row in `team/handoffs/README.md`.*
-
-**Date:** YYYY-MM-DD
+**Date:** 2026-12-21
 
 ### Summary
-What was built, in a few lines.
+Added the Vendors directory, vendor record and add/edit sheet for staff with `vendors:manage`. Project staff can choose one vendor, change it or clear it. They see the vendor name and ID on the project page. The donor portal is unchanged.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
-| AC1 | Yes / No / Partly | test name, browser check, … |
+| AC1 | Yes | Component tests create a vendor with name and phone, add bank details, copy the account number, replace and remove pictures, confirm switching off and switch back on. The list refreshes after creation. PATCH updates the open record directly to avoid a second audit read. |
+| AC2 | Yes | Checked menu and action permissions, both route redirects for a viewer and suppressed requests without permission. The project manager's browser saw only `GET /bff/vendors/options` among vendor calls. |
+| AC3 | Yes | MSW fails a CNIC upload then returns 422 on phone and CNIC front. The sheet retains the entries, shows the errors on their fields, retries only the failed upload and reuses the keys after 422. |
+| AC4 | Yes | Project tests cover a new project without a vendor, search by ID, duplicate names, a 422, changing or removing a vendor, keeping an inactive vendor and saving when options fail. Browser creation verifies the chosen vendor is saved. |
+| AC5 | Yes | Component tests check the reference with and without a management link. Playwright confirms the name and ID on the project manager's project page. |
+| AC6 | Yes | No donor portal changes. A regression test gives donor progress a project with extra staff fields and checks for no vendor text, link or request. The donor browser flows pass. |
+| AC7 | Yes | Read-only session with `?new=true` gets no sheet, add, edit or switch controls. Record and project links keep the view prefix. |
+| AC8 | Yes | Vendor search stays local to the screen. Tests check web storage, the address bar, logging and hover. The audited detail GET happens on the mounted record. A timer test checks signed link renewal and stops it on unmount. |
+| AC9 | Yes | Manager Operations added a vendor with all three images. A project manager selected it by ID and inspected the saved project. The directory, record, Add, Edit, CNIC viewer and confirmation passed axe in both themes at both widths. |
+| AC10 | Yes | Typechecks, lint and both full suites passed. Updated the route table, screen notes and testing notes in the front-end spec. |
 
 ### Files changed
-- `front-end/src/…`
+- Routes in `front-end/src/app/(portal)/vendors/` — `access.ts`, `page.tsx`, `loading.tsx`, `[id]/page.tsx` and `[id]/loading.tsx`.
+- Navigation and lazy loading in `front-end/src/components/shell/nav.ts`, `front-end/src/proxy.ts` and `front-end/src/features/lazy-forms.ts`.
+- Vendor requests, filtering and refresh in `front-end/src/features/vendors/` — `api.ts`, `search-params.ts` and `use-vendors.ts`.
+- In `front-end/src/features/vendors/components/` — `vendors-view.tsx`, `vendor-detail-view.tsx`, `vendor-form-sheet.tsx`, `vendor-picture.tsx`, `vendor-labels.tsx` and `vendors.test.tsx`.
+- In `front-end/src/features/projects/components/` — `project-vendor-field.tsx`, `project-form-sheet.tsx`, `project-form-sheet.test.tsx` and `project-detail-view.tsx`.
+- Browser coverage in `front-end/e2e/` — `01-auth.spec.ts`, `02-workflow.spec.ts`, `03-screens.spec.ts` and `vendor-images.ts`. Also added the directory to `front-end/perf/budgets.spec.ts`.
+- `hope-erp/docs/01-frontend.md`, `app_context.md`, `team/handoffs/FE-009-vendors.md` and `team/handoffs/README.md`.
 
 ### Tests
-- Commands run and results (counts): typecheck, lint, `npm test -w front-end`, browser tests (which
-  files, pass/fail, or "not run" and why).
+- `npm run typecheck -w front-end`, `npm run typecheck -w packages/shared` and `npm run lint -w front-end` passed.
+- `npm test -w front-end` passed 432 tests in 55 files, including 16 new tests.
+- From `front-end/`, `npx playwright test --max-failures=1` with `NEXT_DIST_DIR=.next/e2e` passed all 39 tests. Vendor coverage is in `01-auth.spec.ts`, `02-workflow.spec.ts` and `03-screens.spec.ts`.
+- Extra check `npm run test:perf` in `front-end/` built locally with `NEXT_DIST_DIR=.next/perf-fe009`. All 13 routes exceeded the 170 kB JavaScript budget. The 12 previously measured routes already exceeded it in FE-008. All passed the paint and layout shift budgets.
+
+| Route | Gzipped JS (kB) | LCP (ms) | CLS |
+|---|---:|---:|---:|
+| /dashboard | 308.7 | 104 | 0.001 |
+| /donors | 342.8 | 72 | 0 |
+| /donations | 343.6 | 72 | 0 |
+| /payments | 342.7 | 68 | 0 |
+| /projects | 349.4 | 60 | 0 |
+| /vendors | 338.7 | 52 | 0 |
+| /allocations | 317.5 | 48 | 0 |
+| /receipts | 343.8 | 44 | 0 |
+| /reports | 316.5 | 52 | 0 |
+| /admin/users | 343.8 | 68 | 0 |
+| /admin/lookups | 317.6 | 52 | 0.006 |
+| /admin/audit | 338.5 | 376 | 0 |
+| /admin/import | 316.8 | 80 | 0 |
 
 ### Checked in a browser
-Which screens, light/dark, desktop/phone. Or "not checked" and why.
+Inspected 24 Chromium screenshots of the directory, vendor record, Add and Edit sheets, enlarged CNIC front and switch-off confirmation at 1280×720 and 360×720 in light and dark. Verified the sidebar footer stays in the panel at 720 px. Project assignment was checked by Playwright. Test images were synthetic, with the disposable stack's PUT and GET requests answered by `page.route`. I did not test a physical phone camera, live storage or real documents.
 
 ### Deviations from the handoff
-Anything built differently, and why.
+No scope changes. Search text stays out of the browser address bar. The directory uses the regular status and cursor parameters. The picker displays matching options in batches of 50. Active screens request fresh links after 4½ minutes and when refocused. The API audits detail reloads as well as the initial visit.
 
 ### Requests to Claude
-API, shared schema, seed data or permission changes needed. Say whether each one blocks you.
+None.
 
 ### Questions for the owner
-Business-rule questions that came up.
+None.
 
 ### Found along the way
-Defects or risks noticed outside this handoff (and which ones you fixed).
+- Reusing Manager Operations for the existing all-records dashboard test failed at the donor timeline because the project title was absent. Restored the super-admin session there. Moved the existing Manager Operations sign-in and header checks into the serial workflow to reuse that session for vendor creation. Both administrator accounts stay within four sign-ins.
+- Axe initially flagged `label-content-name-mismatch` on Choose image. Fixed the accessible names and repeated the checks.
+- One full unit run reported `pointer-events: none` on Change role in `edit-user-sheet.test.tsx`. It passed on the complete rerun. No user-management code changed.
