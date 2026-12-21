@@ -1,5 +1,6 @@
 "use client";
 
+import type { Ref } from "react";
 import { projectTypesFor, type Donation, type LookupOption } from "@hope/shared";
 import { useLookups } from "@/components/shell/lookups-context";
 import { Field } from "@/components/ui/form";
@@ -35,17 +36,27 @@ export function useProjectChoice(values: Choice, saved?: Donation) {
 }
 
 interface Props {
+  typeRef?: Ref<HTMLSelectElement>;
+  latestName?: string;
+  latestType?: string;
   choice: ReturnType<typeof useProjectChoice>;
   onChange: (name: string, type: string) => void;
   errors: { projectNameCode?: { message?: string }; projectTypeCode?: { message?: string } };
 }
 
-export function DonationProjectFields({ choice, onChange, errors }: Props) {
+export function DonationProjectFields({
+  choice,
+  onChange,
+  errors,
+  typeRef,
+  latestName,
+  latestType,
+}: Props) {
   const lookups = useLookups();
   const { names, name, types, type } = choice;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Project" optional error={errors.projectNameCode?.message}>
+      <Field label="Project" latest={latestName} optional error={errors.projectNameCode?.message}>
         {(control) => (
           <Select
             {...control}
@@ -68,12 +79,14 @@ export function DonationProjectFields({ choice, onChange, errors }: Props) {
       </Field>
       <Field
         label="Project Type"
+        latest={latestType}
         required={types.length > 0}
         error={errors.projectTypeCode?.message}
       >
         {(control) => (
           <Select
             {...control}
+            ref={typeRef}
             value={type?.code ?? ""}
             disabled={!types.length}
             onChange={(event) => onChange(name?.code ?? "", event.target.value)}

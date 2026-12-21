@@ -1,5 +1,7 @@
 "use client";
 
+import { useEditConflict } from "@/features/use-edit-conflict";
+import { fetchDonation } from "@/features/donations/api";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -50,23 +52,37 @@ export function CorrectPaymentDialog({
   );
 }
 
-function Form({ payment, onClose }: { payment: Payment; onClose: () => void }) {
+function toFormValues(payment: Payment): PaymentUpdateInput {
+  return {
+    paymentDate: payment.paymentDate,
+    method: payment.method,
+    transactionRef: payment.transactionRef ?? "",
+  };
+}
+
+async function latestPayment(payment: Payment) {
+  const donation = await fetchDonation(payment.donationId);
+  const latest = donation.payments.find((item) => item.id === payment.id);
+  if (!latest) throw new Error("Payment unavailable");
+  return latest;
+}
+
+function Form({ payment: initial, onClose }: { payment: Payment; onClose: () => void }) {
   const { paymentMethods, paymentMethodLabel } = useLookups();
   const canVoid = useCan("receipts:void");
-  const update = useCorrectPayment(payment.id);
+  const update = useCorrectPayment(initial.id);
+  const form = useForm<PaymentUpdateInput, unknown, PaymentUpdate>({
+    resolver: schemaResolver(paymentUpdateSchema),
+    defaultValues: toFormValues(initial),
+  });
+  const conflict = useEditConflict(initial, form, latestPayment, toFormValues);
+  const payment = conflict.record;
   const {
     register,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
-  } = useForm<PaymentUpdateInput, unknown, PaymentUpdate>({
-    resolver: schemaResolver(paymentUpdateSchema),
-    defaultValues: {
-      paymentDate: payment.paymentDate,
-      method: payment.method,
-      transactionRef: payment.transactionRef ?? "",
-    },
-  });
+  } = form;
   const submit = handleSubmit(async (values) => {
     const body = {
       method: values.method === payment.method ? undefined : values.method,
@@ -76,10 +92,11 @@ function Form({ payment, onClose }: { payment: Payment; onClose: () => void }) {
     };
     if (Object.values(body).every((v) => v === undefined)) return onClose();
     try {
-      await update.mutateAsync(body);
+      await update.mutateAsync({ ...body, expectedRevision: conflict.revision });
       toast.success("Payment details corrected");
       onClose();
     } catch (error) {
+      if (conflict.handle(error)) return;
       if (applyProblemToForm(error, setError, ["method", "transactionRef", "paymentDate"])) return;
       if (isApiError(error) && error.status === 409) {
         const detail = error.problem.detail || error.problem.title;
@@ -108,11 +125,22 @@ function Form({ payment, onClose }: { payment: Payment; onClose: () => void }) {
         </DialogDescription>
       </DialogHeader>
       <DialogBody className="flex flex-col gap-4">
+        {conflict.notice}
         {errors.root && <FormAlert title="Payment not changed">{errors.root.message}</FormAlert>}
-        <Field label="Date of payment" required error={errors.paymentDate?.message}>
+        <Field
+          label="Date of payment"
+          required
+          latest={conflict.latest("paymentDate")}
+          error={errors.paymentDate?.message}
+        >
           {(c) => <Input {...c} type="date" {...register("paymentDate")} />}
         </Field>
-        <Field label="Paid Via" required error={errors.method?.message}>
+        <Field
+          label="Paid Via"
+          required
+          latest={conflict.latest("method", paymentMethodLabel(payment.method))}
+          error={errors.method?.message}
+        >
           {(c) => (
             <Select {...c} {...register("method")}>
               {!paymentMethods.some((m) => m.code === payment.method) && (
@@ -126,7 +154,12 @@ function Form({ payment, onClose }: { payment: Payment; onClose: () => void }) {
             </Select>
           )}
         </Field>
-        <Field label="Transaction ID" optional error={errors.transactionRef?.message}>
+        <Field
+          label="Transaction ID"
+          optional
+          latest={conflict.latest("transactionRef")}
+          error={errors.transactionRef?.message}
+        >
           {(c) => <Input {...c} maxLength={120} {...register("transactionRef")} />}
         </Field>
       </DialogBody>
@@ -134,7 +167,7 @@ function Form({ payment, onClose }: { payment: Payment; onClose: () => void }) {
         <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button type="submit" loading={isSubmitting}>
+        <Button type="submit" loading={isSubmitting || conflict.loading}>
           Save changes
         </Button>
       </DialogFooter>

@@ -126,6 +126,7 @@ it("requires one of the chosen name's types, resets dependent fields and saves a
   expect(screen.queryByText(project.projectCode)).toBeNull();
   await user.click(next());
   expect(await screen.findByText("Choose a project type")).toBeVisible();
+  expect(type()).toHaveFocus();
   await user.selectOptions(type(), "food");
   expect(
     await screen.findByText("No open Aid, Food project yet. You can attach the donation later."),
@@ -225,4 +226,43 @@ it("returns to Donation with all three server errors on their fields and keeps t
   expect(picker()).toHaveTextContent(project.projectCode);
   expect(screen.getByLabelText(/^Notes/)).toHaveValue("Keep this");
   expect(screen.getByLabelText(/^Amount/)).toHaveValue("125");
+});
+
+it("checks the donation first and sends exactly the reviewed draft once on confirmation", async () => {
+  const { user } = await show(false);
+  const requests: Request[] = [];
+  server.use(
+    http.post(api + "/donations", ({ request }) => {
+      requests.push(request.clone());
+      return requests.length === 1
+        ? HttpResponse.json(
+            {
+              status: 409,
+              type: "possible-duplicate",
+              title: "Duplicate",
+              detail: "Check Record No 42.",
+            },
+            { status: 409 },
+          )
+        : HttpResponse.json({ recordNo: 43, donorName: "Ali", amount: "125.00", currency: "PKR" });
+    }),
+  );
+  await user.selectOptions(name(), "water");
+  await user.type(screen.getByLabelText(/^Notes/), "Keep this");
+  await user.click(next());
+  await user.click(next());
+  await user.click(save());
+  expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription("Check Record No 42.");
+  expect(screen.getByText("Go back")).toHaveFocus();
+  await user.tab();
+  expect(screen.getByText("Save anyway")).toHaveFocus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(requests).toHaveLength(2));
+  const key = requests[0]!.headers.get("idempotency-key");
+  expect(key).toBeTruthy();
+  expect(requests[1]!.headers.get("idempotency-key")).toBe(key);
+  const confirmed = await requests[1]!.json();
+  expect(confirmed).toMatchObject({ notes: "Keep this", projectNameCode: "water" });
+  expect(confirmed).not.toHaveProperty("warnIfDuplicate");
+  expect(await requests[0]!.json()).toEqual({ ...confirmed, warnIfDuplicate: true });
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useDuplicateWarning } from "@/features/use-duplicate-warning";
 import { useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { paymentCreateSchema, type Donation, type Donor, type PaymentCreate } from "@hope/shared";
@@ -145,6 +146,7 @@ function RecordPaymentForm({ fixedDonation, onClose }: { fixedDonation: Donation
   const donation = fixedDonation ?? picked;
 
   // One key for the lifetime of this opened form; a retry of the same form reuses it.
+  const duplicate = useDuplicateWarning();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const record = useRecordPayment(idempotencyKey);
   const refreshLists = usePaymentListInvalidation();
@@ -169,7 +171,10 @@ function RecordPaymentForm({ fixedDonation, onClose }: { fixedDonation: Donation
       return;
     }
     try {
-      const result = await record.mutateAsync({ donationId: donation.id, body: values });
+      const result = await duplicate.save(values, (body) =>
+        record.mutateAsync({ donationId: donation.id, body }),
+      );
+      if (!result) return;
       toast.success("Payment recorded", {
         description:
           result.donation.status === "paid"
@@ -309,10 +314,11 @@ function RecordPaymentForm({ fixedDonation, onClose }: { fixedDonation: Donation
         <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button type="submit" loading={isSubmitting} disabled={!donation || exceeds}>
+        <Button type="submit" loading={isSubmitting && !duplicate.confirming} disabled={duplicate.confirming || !donation || exceeds}>
           Record payment
         </Button>
       </DialogFooter>
+      {duplicate.dialog}
     </form>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useDuplicateWarning } from "@/features/use-duplicate-warning";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { usePortalNavigate } from "@/components/shell/portal-link";
 import Decimal from "decimal.js";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
@@ -212,6 +213,7 @@ function NewDonationForm({
   const canAllocate = useCan("allocations:write");
 
   // One key for the lifetime of this opened form; a retry of the same form reuses it.
+  const duplicate = useDuplicateWarning();
   const [idempotencyKey] = useState(() => crypto.randomUUID());
   const [today] = useState(() => todayIsoDate());
   const [step, setStep] = useState(initialDonor ? 1 : 0);
@@ -264,6 +266,7 @@ function NewDonationForm({
     },
   });
   const values = useWatch({ control });
+  const typeRef = useRef<HTMLSelectElement>(null);
   const selection = useProjectChoice(values);
   const chooseProject = (next: Project | null) => {
     setProject(next);
@@ -320,6 +323,7 @@ function NewDonationForm({
     const valid = fields.length === 0 ? true : await trigger([...fields], { shouldFocus: true });
     if (step === 1 && selection.needsType) {
       setError("projectTypeCode", { type: "required", message: "Choose a project type" });
+      typeRef.current?.focus();
       return;
     }
     if (!valid) return;
@@ -334,7 +338,8 @@ function NewDonationForm({
         return;
       }
       try {
-        const donation = await create.mutateAsync(body);
+        const donation = await duplicate.save(body, (draft) => create.mutateAsync(draft));
+        if (!donation) return;
         toast.success(`Donation recorded as No. ${donation.recordNo}`, {
           description: `${formatMoney(donation.amount, donation.currency)} from ${donation.donorName}`,
           action: { label: "View", onClick: () => navigate(`/donations/${donation.id}`) },
@@ -455,6 +460,7 @@ function NewDonationForm({
 
               <DonationProjectFields
                 choice={selection}
+                typeRef={typeRef}
                 errors={errors}
                 onChange={(name, type) => {
                   setValue("projectNameCode", name);
@@ -650,7 +656,7 @@ function NewDonationForm({
               <ArrowRight className="rtl:-scale-x-100" aria-hidden="true" />
             </Button>
           ) : (
-            <Button key="save" type="submit" loading={isSubmitting}>
+            <Button key="save" type="submit" loading={isSubmitting && !duplicate.confirming} disabled={duplicate.confirming}>
               <Check aria-hidden="true" />
               Save donation
             </Button>
@@ -658,6 +664,7 @@ function NewDonationForm({
         </SheetFooter>
       </form>
 
+      {duplicate.dialog}
       {canCreateDonor ? (
         <DonorFormSheet
           open={donorSheet.open}

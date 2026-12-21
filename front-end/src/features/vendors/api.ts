@@ -28,7 +28,8 @@ export const fetchVendors = (filters: Filters, cursor: string | null, signal: Ab
   bffGet<Paginated<VendorListItem>>(vendorListPath(filters, cursor), signal);
 export const fetchVendor = (id: string, signal: AbortSignal) =>
   bffGet<Vendor>("/vendors/" + id, signal);
-export const createVendor = (body: VendorCreate) => bffPost<Vendor>("/vendors", body);
+export const createVendor = (body: VendorCreate, idempotencyKey: string) =>
+  bffPost<Vendor>("/vendors", body, { idempotencyKey });
 export const updateVendor = (id: string, body: VendorUpdate) =>
   bffPatch<Vendor>("/vendors/" + id, body);
 export const fetchVendorOptions = (signal: AbortSignal) =>

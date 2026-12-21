@@ -1,5 +1,7 @@
 "use client";
 
+import { useEditConflict } from "@/features/use-edit-conflict";
+import { fetchDonor } from "../api";
 import { useForm } from "react-hook-form";
 import { donorCreateSchema, donorUpdateSchema, type Donor, type DonorCreate, type DonorUpdate } from "@hope/shared";
 import { Button } from "@/components/ui/button";
@@ -76,23 +78,25 @@ function DonorForm({
   const create = useCreateDonor();
   const update = useUpdateDonor(donor?.id ?? "");
 
-  const {
-    register,
-    handleSubmit,
-    setError,
-    formState: { errors, isSubmitting, isDirty },
-  } = useForm<DonorFormValues, unknown, DonorCreate | DonorUpdate>({
+  const form = useForm<DonorFormValues, unknown, DonorCreate | DonorUpdate>({
     // "" clears a field on edit (→ null) and means "not provided" on create (→ undefined).
     resolver: isEdit
       ? schemaResolver<DonorFormValues, typeof donorUpdateSchema>(donorUpdateSchema)
       : schemaResolver<DonorFormValues, typeof donorCreateSchema>(donorCreateSchema),
     defaultValues: toFormValues(donor, initialName),
   });
+  const conflict = useEditConflict(donor, form, current => fetchDonor(current.id), toFormValues);
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors, isSubmitting, isDirty },
+  } = form;
 
   const onSubmit = handleSubmit(async (values) => {
     try {
       const saved = isEdit
-        ? await update.mutateAsync(values as DonorUpdate)
+        ? await update.mutateAsync({ ...values as DonorUpdate, expectedRevision: conflict.revision })
         : await create.mutateAsync(values as DonorCreate);
       toast.success(isEdit ? "Donor updated" : "Donor created", {
         description: `${saved.fullName} · ${saved.donorCode}`,
@@ -100,6 +104,7 @@ function DonorForm({
       onSaved?.(saved);
       onClose();
     } catch (error) {
+      if (conflict.handle(error)) return;
       if (applyProblemToForm(error, setError, FIELDS) === 0) toastProblem(error, "Couldn't save the donor");
     }
   });
@@ -128,11 +133,12 @@ function DonorForm({
       </SheetHeader>
 
       <SheetBody className="flex flex-col gap-4">
+        {conflict.notice}
         <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
-          <Field label="Full name" required error={errors.fullName?.message}>
+          <Field label="Full name" required latest={conflict.latest("fullName")} error={errors.fullName?.message}>
             {(control) => <Input {...control} autoComplete="off" autoFocus {...register("fullName")} />}
           </Field>
-          <Field label="Gender" optional error={errors.gender?.message}>
+          <Field label="Gender" optional latest={conflict.latest("gender", genders.find(g => g.code === conflict.record?.gender)?.label)} error={errors.gender?.message}>
             {(control) => (
               <Select {...control} {...register("gender")}>
                 <option value="">Not recorded</option>
@@ -146,28 +152,28 @@ function DonorForm({
           </Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Email" optional error={errors.email?.message}>
+          <Field label="Email" optional latest={conflict.latest("email")} error={errors.email?.message}>
             {(control) => (
               <Input {...control} type="email" inputMode="email" autoComplete="off" spellCheck={false} {...register("email")} />
             )}
           </Field>
-          <Field label="Phone" required error={errors.phone?.message}>
+          <Field label="Phone" required latest={conflict.latest("phone")} error={errors.phone?.message}>
             {(control) => (
               <Input {...control} type="tel" inputMode="tel" autoComplete="off" placeholder="+92 300 1234567" {...register("phone")} />
             )}
           </Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
-          <Field label="City" optional error={errors.city?.message}>
+          <Field label="City" optional latest={conflict.latest("city")} error={errors.city?.message}>
             {(control) => <Input {...control} autoComplete="off" {...register("city")} />}
           </Field>
-          <Field label="Country" optional error={errors.country?.message} hint="2-letter code, e.g. PK">
+          <Field label="Country" optional latest={conflict.latest("country")} error={errors.country?.message} hint="2-letter code, e.g. PK">
             {(control) => (
               <Input {...control} autoComplete="off" maxLength={2} className="uppercase placeholder:normal-case" placeholder="PK" {...register("country")} />
             )}
           </Field>
         </div>
-        <Field label="Notes" optional error={errors.notes?.message} hint="Internal only — never shown on receipts.">
+        <Field label="Notes" optional latest={conflict.latest("notes")} error={errors.notes?.message} hint="Internal only — never shown on receipts.">
           {(control) => <Textarea {...control} rows={4} {...register("notes")} />}
         </Field>
       </SheetBody>
@@ -176,7 +182,7 @@ function DonorForm({
         <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button type="submit" loading={isSubmitting} disabled={isEdit && !isDirty}>
+        <Button type="submit" loading={isSubmitting || conflict.loading} disabled={isEdit && !isDirty}>
           {isEdit ? "Save changes" : "Create donor"}
         </Button>
       </SheetFooter>

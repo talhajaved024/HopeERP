@@ -23,12 +23,14 @@ export function ProjectVendorField({
   value,
   onChange,
   error,
+  latest,
 }: {
   options: ReturnType<typeof useVendorOptions>;
   current?: VendorRef | null;
   value: string;
   onChange: (id: string) => void;
   error?: string;
+  latest?: string;
 }) {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(50);
@@ -48,6 +50,7 @@ export function ProjectVendorField({
   return (
     <Field
       label="Vendor"
+      latest={latest}
       optional
       error={error}
       hint={

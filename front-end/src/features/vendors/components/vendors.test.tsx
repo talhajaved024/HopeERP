@@ -216,7 +216,7 @@ it("confirms switching off, switches on directly and uses the PATCH response wit
   server.use(
     http.get(detail, () => {
       opened();
-      return HttpResponse.json(vendor);
+      return HttpResponse.json({ ...vendor, revision: 5 });
     }),
     http.patch(detail, async ({ request }) => {
       const body = (await request.json()) as { isActive: boolean };
@@ -377,4 +377,63 @@ it("renews private links on an open record before expiry and stops after closing
   unmount();
   await vi.advanceTimersByTimeAsync(300000);
   expect(calls).toBe(2);
+});
+
+it.each(["add", "edit"])("shows a vendor phone conflict on Phone during %s", async (mode) => {
+  const message = "This phone belongs to another vendor, Ocean Traders.";
+  const conflict = () =>
+    HttpResponse.json(
+      { type: "conflict", status: 409, title: "Conflict", errors: [{ path: "phone", message }] },
+      { status: 409 },
+    );
+  server.use(http.post(endpoint, conflict), http.patch(detail, conflict));
+  const { user } = show(
+    <VendorFormSheet open vendor={mode === "edit" ? vendor : undefined} onOpenChange={vi.fn()} />,
+  );
+  if (mode === "add") await user.type(screen.getByLabelText(/^Name/), vendor.name);
+  const phone = screen.getByLabelText(/^Phone/);
+  await user.clear(phone);
+  await user.type(phone, "03007654321");
+  await user.click(button(mode === "edit" ? "Save changes" : "Save vendor"));
+  expect(await screen.findByText(message)).toBeVisible();
+  expect(phone).toHaveAccessibleDescription(message);
+  expect(phone).toHaveValue("03007654321");
+});
+
+it("keeps an uploaded photo and typed bank name while loading the latest vendor", async () => {
+  const { puts } = uploads();
+  const sent = vi.fn();
+  const latest = { ...vendor, revision: 8, name: "Updated", bankName: "New bank" };
+  server.use(
+    http.get(detail, () => HttpResponse.json(latest)),
+    http.patch(detail, async ({ request }) => {
+      sent(await request.json());
+      if (sent.mock.calls.length === 1)
+        return HttpResponse.json(
+          { type: "record-changed", status: 409, title: "Changed", detail: "Vendor changed." },
+          { status: 409 },
+        );
+      return HttpResponse.json(latest);
+    }),
+  );
+  const { user } = show(
+    <VendorFormSheet open vendor={{ ...vendor, revision: 7 }} onOpenChange={vi.fn()} />,
+  );
+  await user.type(screen.getByLabelText(/^Bank name/), "My bank");
+  await user.upload(screen.getByLabelText("Vendor picture"), file());
+  await user.click(button("Save changes"));
+  await user.click(await screen.findByText("Load the latest details"));
+  expect(await screen.findByText("Now: New bank")).toBeVisible();
+  expect(screen.getByLabelText(/^Name/)).toHaveValue("Updated");
+  expect(screen.getByLabelText(/^Bank name/)).toHaveValue("My bank");
+  await user.click(button("Save changes"));
+  await waitFor(() => expect(sent).toHaveBeenCalledTimes(2));
+  expect(sent.mock.calls[0]?.[0]).toMatchObject({ expectedRevision: 7 });
+  expect(sent.mock.calls[1]?.[0]).toMatchObject({
+    expectedRevision: 8,
+    bankName: "My bank",
+    name: "Updated",
+    photoKey: sent.mock.calls[0]![0].photoKey,
+  });
+  expect(puts).toHaveBeenCalledOnce();
 });

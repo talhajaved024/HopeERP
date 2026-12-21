@@ -1,6 +1,9 @@
 "use client";
 
+import { useEditConflict } from "@/features/use-edit-conflict";
 import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { isApiError } from "@/lib/problem";
 import { useForm } from "react-hook-form";
 import {
   vendorCreateSchema,
@@ -11,7 +14,7 @@ import {
 } from "@hope/shared";
 import { useCan } from "@/components/shell/session-context";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/form";
+import { Field, FormAlert } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import {
   Sheet,
@@ -25,7 +28,7 @@ import {
 import { toast } from "@/components/ui/toaster";
 import { applyProblemToForm, toastProblem } from "@/lib/form-errors";
 import { schemaResolver } from "@/lib/form-resolver";
-import { createVendor, updateVendor } from "../api";
+import { createVendor, updateVendor, vendorKeys, fetchVendor } from "../api";
 import { useVendorSaved } from "../use-vendors";
 import {
   pictures,
@@ -65,6 +68,21 @@ export function VendorFormSheet({ open, onOpenChange, vendor }: Props) {
   );
 }
 
+// Keep image links in the active vendor query. Only editable text and the revision belong in the draft.
+function snapshot(vendor: Vendor) {
+  return {
+    id: vendor.id,
+    revision: vendor.revision,
+    fields: {
+      name: vendor.name,
+      phone: vendor.phone,
+      bankName: vendor.bankName ?? "",
+      accountTitle: vendor.accountTitle ?? "",
+      accountNumber: vendor.accountNumber ?? "",
+    },
+  };
+}
+
 function VendorForm({
   vendor,
   onClose,
@@ -74,26 +92,35 @@ function VendorForm({
   onClose: () => void;
   setBusy: (busy: boolean) => void;
 }) {
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const client = useQueryClient();
   const saved = useVendorSaved();
   const [choices, setChoices] = useState<Partial<Record<PictureField, PictureChoice>>>({});
   // Keys live for this form only. Replacing or removing a file discards its key.
   const uploaded = useRef<Partial<Record<PictureField, string>>>({});
+  const form = useForm<VendorCreateInput, unknown, VendorCreate>({
+    resolver: schemaResolver(vendorCreateSchema),
+    defaultValues: vendor
+      ? snapshot(vendor).fields
+      : { name: "", phone: "", bankName: "", accountTitle: "", accountNumber: "" },
+  });
+  const conflict = useEditConflict(
+    vendor && snapshot(vendor),
+    form,
+    async ({ id }) => {
+      const fresh = await fetchVendor(id, new AbortController().signal);
+      client.setQueriesData({ queryKey: vendorKeys.detail(id) }, fresh);
+      return snapshot(fresh);
+    },
+    (current) => current.fields,
+  );
   const {
     register,
     handleSubmit,
     setError,
     clearErrors,
     formState: { errors, isSubmitting },
-  } = useForm<VendorCreateInput, unknown, VendorCreate>({
-    resolver: schemaResolver(vendorCreateSchema),
-    defaultValues: {
-      name: vendor?.name ?? "",
-      phone: vendor?.phone ?? "",
-      bankName: vendor?.bankName ?? "",
-      accountTitle: vendor?.accountTitle ?? "",
-      accountNumber: vendor?.accountNumber ?? "",
-    },
-  });
+  } = form;
   const submit = async (values: VendorCreate) => {
     setBusy(true);
     try {
@@ -121,16 +148,23 @@ function VendorForm({
             vendorUpdateSchema.parse({
               ...body,
               ...removed,
+              expectedRevision: conflict.revision,
               bankName: values.bankName ?? null,
               accountTitle: values.accountTitle ?? null,
               accountNumber: values.accountNumber ?? null,
             }),
           )
-        : await createVendor(body);
+        : await createVendor(body, idempotencyKey);
       await saved(result);
       toast.success(vendor ? "Vendor updated" : "Vendor added");
       onClose();
     } catch (error) {
+      if (conflict.handle(error)) return;
+      if (!vendor && isApiError(error) && error.slug === "idempotency-key-reused") {
+        setError("root", { message: error.problem.detail ?? error.problem.title });
+        void client.invalidateQueries({ queryKey: vendorKeys.lists() });
+        return;
+      }
       if (
         !applyProblemToForm(error, setError, [
           "name",
@@ -162,14 +196,25 @@ function VendorForm({
         </SheetDescription>
       </SheetHeader>
       <SheetBody className="space-y-5">
+        {conflict.notice}
         <fieldset className="grid gap-3" disabled={isSubmitting}>
           <legend className="mb-2 text-sm font-semibold text-heading">Vendor</legend>
-          <Field label="Name" required error={errors.name?.message}>
+          <Field
+            label="Name"
+            required
+            latest={conflict.latest("name")}
+            error={errors.name?.message}
+          >
             {(control) => (
               <Input {...control} {...register("name")} required maxLength={160} autoFocus />
             )}
           </Field>
-          <Field label="Phone" required error={errors.phone?.message}>
+          <Field
+            label="Phone"
+            required
+            latest={conflict.latest("phone")}
+            error={errors.phone?.message}
+          >
             {(control) => <Input {...control} {...register("phone")} type="tel" required />}
           </Field>
         </fieldset>
@@ -182,6 +227,7 @@ function VendorForm({
               label={label}
               current={vendor?.[image]?.thumbUrl}
               choice={choices[field]}
+              showLatest={conflict.loaded && choices[field] !== undefined}
               error={errors[field]?.message}
               disabled={isSubmitting}
               onChange={(choice) => {
@@ -197,17 +243,23 @@ function VendorForm({
             Bank details <span className="text-xs font-normal text-muted">Optional</span>
           </legend>
           {bankFields.map(({ name, label, max }) => (
-            <Field key={name} label={label} error={errors[name]?.message}>
+            <Field
+              key={name}
+              label={label}
+              latest={conflict.latest(name)}
+              error={errors[name]?.message}
+            >
               {(control) => <Input {...control} {...register(name)} maxLength={max} />}
             </Field>
           ))}
         </fieldset>
       </SheetBody>
+      {errors.root?.message && <FormAlert className="mx-4">{errors.root.message}</FormAlert>}
       <SheetFooter>
         <Button variant="secondary" disabled={isSubmitting} onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" loading={isSubmitting}>
+        <Button type="submit" loading={isSubmitting || conflict.loading}>
           {vendor ? "Save changes" : "Save vendor"}
         </Button>
       </SheetFooter>

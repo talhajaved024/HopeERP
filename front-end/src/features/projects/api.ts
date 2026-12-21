@@ -115,7 +115,8 @@ export const fetchProjects = (
 export const fetchProject = (id: string, signal?: AbortSignal) =>
   bffGet<ProjectDetail>(projectPaths.detail(id), signal);
 
-export const createProject = (body: ProjectCreate) => bffPost<Project>("/projects", body);
+export const createProject = (body: ProjectCreate, idempotencyKey: string) =>
+  bffPost<Project>("/projects", body, { idempotencyKey });
 
 export const updateProject = (id: string, body: ProjectUpdate) =>
   bffPatch<Project>(projectPaths.detail(id), body);

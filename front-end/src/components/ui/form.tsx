@@ -16,6 +16,7 @@ interface FieldProps {
   /** Validation message; RHF's `errors.x?.message`. */
   error?: unknown;
   hint?: ReactNode;
+  latest?: string;
   required?: boolean;
   optional?: boolean;
   className?: string;
@@ -24,12 +25,13 @@ interface FieldProps {
 }
 
 /** Label + control + hint + error, with the ARIA relationships wired up. */
-export function Field({ label, error, hint, required, optional, className, children }: FieldProps) {
+export function Field({ label, error, hint, latest, required, optional, className, children }: FieldProps) {
   const id = useId();
   const message = typeof error === "string" && error.length > 0 ? error : null;
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = message ? `${id}-error` : undefined;
-  const describedBy = [errorId, hintId].filter(Boolean).join(" ") || undefined;
+  const latestId = latest ? `${id}-latest` : undefined;
+  const describedBy = [errorId, message ? undefined : hintId, latestId].filter(Boolean).join(" ") || undefined;
 
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
@@ -43,6 +45,9 @@ export function Field({ label, error, hint, required, optional, className, child
         {optional ? <span className="text-xs font-normal text-muted">Optional</span> : null}
       </Label>
       {children({ id, "aria-invalid": message ? true : undefined, "aria-describedby": describedBy })}
+      {latest && (
+        <p id={latestId} className="break-words text-xs font-medium text-primary-text">Now: {latest}</p>
+      )}
       {hint && !message ? (
         <p id={hintId} className="text-xs text-muted">
           {hint}

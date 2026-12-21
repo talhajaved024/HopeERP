@@ -2724,3 +2724,54 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **One small fix goes into FE-013:** when Project Type is missing, move the cursor to it. Today the error shows but can be off-screen on a phone.
 - **Before staff use serials:** choose the day serials stop being given out in Excel, check the last numbers in Admin → Lookups → Projects against the file (FH 183, FM 1060 and FS 50 on 21 Dec), then add the five types under their projects.
 - The JavaScript size budget is still exceeded on all 13 screens. It was before this work too, and stays on the backlog.
+
+## 2026-12-21 — Save once and confirm possible duplicates (FE-012)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-012-no-duplicate-records.md`.**
+
+### Behaviour
+- New project and Add vendor keep a single key while open. If a save succeeded but the answer was lost, retrying can recover the same record. A changed draft with a used key stays open with the server message, and the list refreshes.
+- New donation and Record payment request a duplicate check. When the API finds a match, Go back keeps the draft and Save anyway sends it with the original key. Vendor phone conflicts appear beside Phone.
+
+### Files
+- In `front-end/src/features/` — `create-once.test.tsx`, `use-duplicate-warning.tsx`, `project-manager.test.tsx`, `projects/api.ts`, `projects/hooks/use-projects.ts`, `projects/components/project-form-sheet.tsx`.
+- Also in `front-end/src/features/` — `vendors/api.ts`, `vendors/components/vendor-form-sheet.tsx`, `vendors/components/vendors.test.tsx`, `donations/components/new-donation-sheet.tsx`, `donations/components/donation-project-fields.test.tsx`, `payments/components/record-payment-dialog.tsx`.
+- `front-end/e2e/02-workflow.spec.ts`, `front-end/e2e/03-screens.spec.ts`, `hope-erp/docs/01-frontend.md`, `team/handoffs/FE-012-no-duplicate-records.md` and `app_context.md`.
+
+### Tests
+- Front-end and shared typechecks and front-end lint passed. All 453 unit tests in 58 files passed. Six new tests check retries, form reopening, phone conflicts and confirmation requests.
+- All 44 browser tests passed. The workflow verifies real replays after lost responses and duplicate donation and payment confirmation. Axe and screenshot checks covered the warning in both themes at 1280 and 360 px.
+
+### Not verified, and things to know
+- All records were created on the disposable stack. Unit tests supplied the vendor phone and changed-key conflicts. The API decides when a duplicate is possible.
+
+## 2026-12-21 — Review conflicting edits before saving (FE-013)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-013-edit-conflicts.md`.**
+
+### Behaviour
+- Editing a donor, donation, payment, project or vendor checks the revision that filled the form. A background refresh cannot advance the revision of an open draft.
+- If a colleague saved first, the alert offers Load the latest details. This keeps the operator’s edits, refreshes untouched values and shows “Now:” beside differing fields. The operator reviews the draft and saves again.
+- New donation and Edit donation move focus to Project Type when a required type is missing. Moving project cards and switching vendors on or off continue to work without a revision check.
+
+### Files
+- Shared form handling in `front-end/src/components/ui/form.tsx` and `front-end/src/features/use-edit-conflict.tsx`.
+- In `front-end/src/features/donations/components/` — `donation-fields.tsx`, `donation-project-fields.tsx`, `donation-project-fields.test.tsx`, `new-donation-sheet.tsx` and `edit-donation-sheet.tsx`.
+- In `front-end/src/features/` — `donors/components/donor-form-sheet.tsx`, `payments/components/correct-payment-dialog.tsx`, `project-manager.test.tsx`, `projects/components/project-form-sheet.tsx`, `projects/components/project-form-sheet.test.tsx` and `projects/components/project-vendor-field.tsx`.
+- In `front-end/src/features/vendors/components/` — `vendor-form-sheet.tsx`, `vendor-picture.tsx` and `vendors.test.tsx`.
+- `front-end/e2e/02-workflow.spec.ts`, `front-end/e2e/03-screens.spec.ts`, `hope-erp/docs/01-frontend.md`, `team/handoffs/FE-013-edit-conflicts.md` and `app_context.md`.
+
+### Tests
+- Both typechecks and front-end lint passed. All 459 unit tests in 58 files passed, including conflict handling on all five forms, a background refetch, missing revisions and both Project Type focus checks.
+- All 46 browser tests passed. Two staff edited one project. The workflow also saved edits after allocation and payment activity. Axe and screenshot checks covered the warning and refreshed draft in both themes at 1280 and 360 px.
+
+### Not verified, and things to know
+- The project and its dependent type stay together when edited. Payment reloads use the donation’s payment list. Browser checks used the disposable stack. No manual screen reader session.
+
+## 2026-12-21 — FE-012 (no duplicate records) and FE-013 (edit conflicts) accepted
+
+**Reviewed by Claude Code.** All acceptance criteria are met. No changes were needed to Codex's work.
+
+- Checked by reading all the code and with a full run of our own, during which no file changed: front-end unit tests 459, browser tests 46 of 46, typecheck and lint clean. The API has not changed since its own full run (558 tests).
+- Staff now see the questions and messages described in the two API entries above.
+- Not checked: a real screen reader.

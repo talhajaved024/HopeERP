@@ -60,10 +60,10 @@ export function useProject(id: string) {
   });
 }
 
-export function useCreateProject() {
+export function useCreateProject(idempotencyKey: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: ProjectCreate) => createProject(body),
+    mutationFn: (body: ProjectCreate) => createProject(body, idempotencyKey),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: projectKeys.all }),
   });
 }

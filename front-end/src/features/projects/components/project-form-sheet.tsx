@@ -1,5 +1,9 @@
 "use client";
 
+import { useEditConflict } from "@/features/use-edit-conflict";
+import { fetchProject } from "../api";
+import { useState } from "react";
+import { isApiError } from "@/lib/problem";
 import { ProjectVendorField, useVendorOptions } from "./project-vendor-field";
 import { useForm, useWatch } from "react-hook-form";
 import {
@@ -16,7 +20,7 @@ import {
 } from "@hope/shared";
 import { Button } from "@/components/ui/button";
 import { CodeText } from "@/components/ui/code-text";
-import { Field } from "@/components/ui/form";
+import { Field, FormAlert } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import {
@@ -118,7 +122,7 @@ export function ProjectFormSheet({ open, onOpenChange, project, onSaved }: Proje
 }
 
 function ProjectForm({
-  project,
+  project: initial,
   onSaved,
   onClose,
 }: {
@@ -126,7 +130,7 @@ function ProjectForm({
   onSaved?: (project: Project) => void;
   onClose: () => void;
 }) {
-  const isEdit = project !== null;
+  const isEdit = initial !== null;
   const { statuses, projectNames, projectTypes } = useLookups();
   // Title and Type are picked from the lists an administrator manages (Admin → Lookups). A
   // project saved before the lists existed keeps its own wording as an extra option.
@@ -134,12 +138,21 @@ function ProjectForm({
     const labels = Array.from(new Set(options.map((o) => o.label)));
     return current && !labels.includes(current) ? [current, ...labels] : labels;
   };
-  const titleOptions = withCurrent(projectNames, project?.title);
-  const create = useCreateProject();
-  const update = useUpdateProject(project?.id ?? "");
-  // The API refuses a currency change once money is allocated; don't offer it.
-  const currencyLocked = isEdit && project.allocated !== "0.00";
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const create = useCreateProject(idempotencyKey);
+  const update = useUpdateProject(initial?.id ?? "");
 
+  const form = useForm<ProjectFormValues, unknown, ProjectCreate | ProjectUpdate>({
+    // "" clears a field on edit (→ null) and means "not provided" on create (→ undefined).
+    resolver: isEdit
+      ? schemaResolver<ProjectFormValues, typeof projectUpdateSchema>(projectUpdateSchema)
+      : schemaResolver<ProjectFormValues, typeof projectCreateSchema>(projectCreateSchema),
+    defaultValues: toFormValues(initial),
+  });
+  const conflict = useEditConflict(initial, form, current => fetchProject(current.id), toFormValues, ["title", "projectType"]);
+  const project = conflict.record;
+  const titleOptions = withCurrent(projectNames, project?.title);
+  const currencyLocked = initial !== null && initial.allocated !== "0.00";
   const {
     register,
     handleSubmit,
@@ -148,13 +161,7 @@ function ProjectForm({
     setError,
     control,
     formState: { errors, isSubmitting, isDirty },
-  } = useForm<ProjectFormValues, unknown, ProjectCreate | ProjectUpdate>({
-    // "" clears a field on edit (→ null) and means "not provided" on create (→ undefined).
-    resolver: isEdit
-      ? schemaResolver<ProjectFormValues, typeof projectUpdateSchema>(projectUpdateSchema)
-      : schemaResolver<ProjectFormValues, typeof projectCreateSchema>(projectCreateSchema),
-    defaultValues: toFormValues(project),
-  });
+  } = form;
   const title = useWatch({ control, name: "title" });
   const type = useWatch({ control, name: "projectType" });
   const vendors = useVendorOptions();
@@ -181,10 +188,10 @@ function ProjectForm({
   );
   // What moving to the chosen status needs, by the rules the API enforces (shown before saving).
   const statusCheck =
-    isEdit && status !== project.status
+    project && status !== project.status
       ? checkProjectStatus(status as Project["status"], {
           estimatedCost: estimatedCost.trim() || null,
-          allocated: project.allocated,
+          allocated: initial?.allocated ?? project.allocated,
         })
       : null;
   const needsReason = statusCheck?.ok === true && statusCheck.shortfall !== null;
@@ -201,7 +208,7 @@ function ProjectForm({
       // The reason only belongs to a completion below the estimate; the create form has no such field.
       if (!needsReason && "completionReason" in values) delete values.completionReason;
       const saved = isEdit
-        ? await update.mutateAsync(values as ProjectUpdate)
+        ? await update.mutateAsync({ ...values as ProjectUpdate, expectedRevision: conflict.revision })
         : await create.mutateAsync(values as ProjectCreate);
       toast.success(isEdit ? "Project updated" : "Project created", {
         description: `${saved.title} · ${saved.projectCode}`,
@@ -209,6 +216,11 @@ function ProjectForm({
       onSaved?.(saved);
       onClose();
     } catch (error) {
+      if (conflict.handle(error)) return;
+      if (!isEdit && isApiError(error) && error.slug === "idempotency-key-reused") {
+        setError("root", { message: error.problem.detail ?? error.problem.title });
+        return;
+      }
       if (applyProblemToForm(error, setError, FIELDS) === 0)
         toastProblem(error, "Couldn't save the project");
     }
@@ -223,7 +235,7 @@ function ProjectForm({
       <SheetHeader>
         <SheetTitle>{isEdit ? "Edit project" : "New project"}</SheetTitle>
         <SheetDescription>
-          {isEdit ? (
+          {project ? (
             <>
               Editing <CodeText>{project.projectCode}</CodeText>. Changes are recorded in the audit
               log.
@@ -235,10 +247,11 @@ function ProjectForm({
       </SheetHeader>
 
       <SheetBody className="flex flex-col gap-4">
+        {conflict.notice}
         <Field
           label="Title"
           required
-          error={errors.title?.message}
+          latest={conflict.latest("title")} error={errors.title?.message}
           hint={titleOptions.length > 0 ? "From the Projects list in Admin → Lookups" : "No project names yet: an administrator adds them in Admin → Lookups"}
         >
           {(control) => (
@@ -256,7 +269,7 @@ function ProjectForm({
           <Field
             label="Type"
             required={needsType}
-            error={errors.projectType?.message}
+            latest={conflict.latest("projectType")} error={errors.projectType?.message}
             hint={title && typeOptions.length === 0 ? title + " has no types" : undefined}
           >
             {(control) => (
@@ -270,7 +283,7 @@ function ProjectForm({
               </Select>
             )}
           </Field>
-          <Field label="Deployment area" optional error={errors.deploymentArea?.message}>
+          <Field label="Deployment area" optional latest={conflict.latest("deploymentArea")} error={errors.deploymentArea?.message}>
             {(control) => <Input {...control} autoComplete="off" {...register("deploymentArea")} />}
           </Field>
         </div>
@@ -278,20 +291,21 @@ function ProjectForm({
           options={vendors}
           current={project?.vendor}
           value={vendorId}
-          error={errors.vendorId?.message}
+          latest={conflict.latest("vendorId", project?.vendor ? project.vendor.name + " · " + project.vendor.vendorCode : "No vendor")} error={errors.vendorId?.message}
           onChange={(id) => {
             setValue("vendorId", id, { shouldDirty: true });
             clearErrors("vendorId");
           }}
         />
 
-        <Field label="Representative" optional error={errors.representative?.message}>
+        <Field label="Representative" optional latest={conflict.latest("representative")} error={errors.representative?.message}>
           {(control) => <Input {...control} autoComplete="off" {...register("representative")} />}
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
           <Field
             label="Estimated cost"
+            latest={conflict.latest("estimatedCost")}
             optional={status !== "funded" && status !== "completed"}
             error={
               errors.estimatedCost?.message ??
@@ -313,7 +327,7 @@ function ProjectForm({
           </Field>
           <Field
             label="Currency"
-            error={errors.currency?.message}
+            latest={conflict.latest("currency")} error={errors.currency?.message}
             hint={currencyLocked ? "Fixed once donations are allocated" : undefined}
           >
             {(control) => (
@@ -332,6 +346,7 @@ function ProjectForm({
         <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
           <Field
             label="Status"
+            latest={conflict.latest("status", statusOptions.find(s => s.code === project?.status)?.label)}
             error={
               errors.status?.message ??
               (statusCheck?.ok === false && statusCheck.field === "status"
@@ -350,7 +365,7 @@ function ProjectForm({
               </Select>
             )}
           </Field>
-          <Field label="Progress %" error={errors.progressPct?.message}>
+          <Field label="Progress %" latest={conflict.latest("progressPct")} error={errors.progressPct?.message}>
             {(control) => (
               <Input
                 {...control}
@@ -366,13 +381,13 @@ function ProjectForm({
           </Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Start date" optional error={errors.startDate?.message}>
+          <Field label="Start date" optional latest={conflict.latest("startDate")} error={errors.startDate?.message}>
             {(control) => <Input {...control} type="date" {...register("startDate")} />}
           </Field>
           <Field
             label="Completion date"
             optional={status !== "completed"}
-            error={errors.completionDate?.message}
+            latest={conflict.latest("completionDate")} error={errors.completionDate?.message}
             hint={status === "completed" ? "Left empty, today's date is used" : undefined}
           >
             {(control) => <Input {...control} type="date" {...register("completionDate")} />}
@@ -383,7 +398,7 @@ function ProjectForm({
           <Field
             label="Why is it being completed below its estimated cost?"
             required
-            error={errors.completionReason?.message}
+            latest={conflict.latest("completionReason")} error={errors.completionReason?.message}
             hint="The donations allocated to this project are less than its estimated cost. The reason is kept on the project and in the audit log."
           >
             {(control) => (
@@ -397,13 +412,13 @@ function ProjectForm({
           </Field>
         ) : null}
 
-        <Field label="Address" optional error={errors.address?.message}>
+        <Field label="Address" optional latest={conflict.latest("address")} error={errors.address?.message}>
           {(control) => <Textarea {...control} rows={2} {...register("address")} />}
         </Field>
         <Field
           label="Google Maps link"
           optional
-          error={errors.mapsUrl?.message}
+          latest={conflict.latest("mapsUrl")} error={errors.mapsUrl?.message}
           hint="Must start with https://"
         >
           {(control) => (
@@ -418,7 +433,7 @@ function ProjectForm({
           )}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Latitude" optional error={errors.latitude?.message}>
+          <Field label="Latitude" optional latest={conflict.latest("latitude")} error={errors.latitude?.message}>
             {(control) => (
               <Input
                 {...control}
@@ -430,7 +445,7 @@ function ProjectForm({
               />
             )}
           </Field>
-          <Field label="Longitude" optional error={errors.longitude?.message}>
+          <Field label="Longitude" optional latest={conflict.latest("longitude")} error={errors.longitude?.message}>
             {(control) => (
               <Input
                 {...control}
@@ -445,11 +460,12 @@ function ProjectForm({
         </div>
       </SheetBody>
 
+      {errors.root?.message && <FormAlert className="mx-4">{errors.root.message}</FormAlert>}
       <SheetFooter>
         <Button variant="secondary" onClick={onClose} disabled={isSubmitting}>
           Cancel
         </Button>
-        <Button type="submit" loading={isSubmitting} disabled={isEdit && !isDirty}>
+        <Button type="submit" loading={isSubmitting || conflict.loading} disabled={isEdit && !isDirty}>
           {isEdit ? "Save changes" : "Create project"}
         </Button>
       </SheetFooter>

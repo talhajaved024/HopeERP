@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-21) |
 | **Written by** | Claude Code, 2026-12-21 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | Two people editing the same record: tell the second one that someone else changed it, instead of overwriting. |
@@ -53,37 +53,49 @@ Allocation amounts, users, lookups, announcements, campaigns and beneficiaries. 
 
 ## Codex report
 
-*Filled in by Codex when the work is done. Set the status at the top to "Done, in review" (or
-"Blocked"), and update the row in `team/handoffs/README.md`.*
-
-**Date:** YYYY-MM-DD
+**Date:** 2026-12-21
 
 ### Summary
-What was built, in a few lines.
+Edit donor, Edit donation, Correct payment, Edit project and Edit vendor send the revision that supplied their fields. When a save conflicts, the form stays open and focuses Load the latest details. Reloading keeps local edits, refreshes other fields, identifies differing saved values under the controls and takes the new revision for the next save. New and Edit donation focus a missing Project Type.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
-| AC1 | Yes / No / Partly | test name, browser check, … |
+| AC1 | Yes | The project manager saved first. The administrator’s stale form showed the API message. The first editor’s representative and deployment area were still present on reload. |
+| AC2 | Yes | Component tests exercise all five forms. The browser saved the second representative while retaining the first editor’s area. The vendor test also checks that the uploaded picture is reused. |
+| AC3 | Yes | A mounted project query refetches revision 4 while the form is open. The test verifies the PATCH still sends 3 and sends 4 only after the explicit reload. |
+| AC4 | Yes | Finance allocated while Edit project was open. Two payments were recorded while another tab had Edit donation open. Both edits succeeded. |
+| AC5 | Yes | Existing revisionless fixtures save successfully. Tests comparing the exact PATCH body also check omission. |
+| AC6 | Yes | The alert announces the API detail. The button receives focus, Enter reloads, and differing values are associated with their controls. Axe scanned the warning and refreshed form at both widths in both themes. |
+| AC7 | Yes | Two signed-in people edited the same project in the workflow test. |
+| AC8 | Yes | Both donation forms have component assertions for focus after submitting a missing required type. |
+| AC9 | Yes | Both typechecks, lint and both full suites passed. |
 
 ### Files changed
-- `front-end/src/…`
+- Shared form handling in `front-end/src/components/ui/form.tsx` and `front-end/src/features/use-edit-conflict.tsx`.
+- In `front-end/src/features/donations/components/` — `donation-fields.tsx`, `donation-project-fields.tsx`, `donation-project-fields.test.tsx`, `new-donation-sheet.tsx` and `edit-donation-sheet.tsx`.
+- In `front-end/src/features/` — `donors/components/donor-form-sheet.tsx`, `payments/components/correct-payment-dialog.tsx`, `project-manager.test.tsx`, `projects/components/project-form-sheet.tsx`, `projects/components/project-form-sheet.test.tsx` and `projects/components/project-vendor-field.tsx`.
+- In `front-end/src/features/vendors/components/` — `vendor-form-sheet.tsx`, `vendor-picture.tsx` and `vendors.test.tsx`.
+- `front-end/e2e/02-workflow.spec.ts`, `front-end/e2e/03-screens.spec.ts`, `hope-erp/docs/01-frontend.md`, `team/handoffs/FE-013-edit-conflicts.md` and `app_context.md`.
 
 ### Tests
-- Commands run and results (counts): typecheck, lint, `npm test -w front-end`, browser tests (which
-  files, pass/fail, or "not run" and why).
+- `npm run typecheck -w front-end`, `npm run typecheck -w packages/shared` and `npm run lint -w front-end` passed.
+- `npm test -w front-end` passed 459 tests in 58 files, including six new tests.
+- `npx playwright test --max-failures=1` in `front-end/` with `NEXT_DIST_DIR=.next/e2e` passed all 46 tests. Browser changes are in `02-workflow.spec.ts` and `03-screens.spec.ts`.
 
 ### Checked in a browser
-Which screens, light/dark, desktop/phone. Or "not checked" and why.
+Inspected Chromium screenshots of the project warning and the reloaded draft in light and dark at 1280×800 and 360×800. Checked keyboard focus and accessibility through Playwright and axe. No manual screen reader session. Used the disposable stack.
 
 ### Deviations from the handoff
-Anything built differently, and why.
+The owner limited documentation edits to the reports, front-end spec and change log. The status is updated here. The separate handoff index remains unchanged.
+
+The project name and type stay together if either was edited, to avoid pairing a draft type with another name. Correct payment reloads the donation and takes the payment with the matching ID. The vendor form keeps local image choices and the upload keys. Project moves and vendor status switches use their existing single-value requests.
 
 ### Requests to Claude
-API, shared schema, seed data or permission changes needed. Say whether each one blocks you.
+None.
 
 ### Questions for the owner
-Business-rule questions that came up.
+None.
 
 ### Found along the way
-Defects or risks noticed outside this handoff (and which ones you fixed).
+After a reset, blank values for optional donation selects could fail schema validation. The reset now uses the nullable values from the API. The retry test checks that untouched values are left out.

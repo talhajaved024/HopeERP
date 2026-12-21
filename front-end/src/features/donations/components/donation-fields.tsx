@@ -23,11 +23,13 @@ export function DonationFields({
   errors,
   campaigns,
   donation,
+  latest,
 }: {
   register: (name: keyof Fields) => UseFormRegisterReturn;
   errors: FieldErrors<Fields>;
   campaigns: ReturnType<typeof useCampaigns>;
   donation?: Donation;
+  latest?: (name: keyof Fields, label?: string | null) => string | undefined;
 }) {
   const { donationSources } = useLookups();
   return (
@@ -36,6 +38,7 @@ export function DonationFields({
         <Field
           label="Source"
           optional
+          latest={latest?.("source", donation?.sourceLabel)}
           error={errors.source?.message}
           hint="Where the donation came from"
         >
@@ -56,6 +59,7 @@ export function DonationFields({
         <Field
           label="Via HopeClub number"
           optional
+          latest={latest?.("receivedVia")}
           error={errors.receivedVia?.message}
           hint="The club number it came in through"
         >
@@ -75,6 +79,7 @@ export function DonationFields({
         <Field
           label="Beneficiary name"
           optional
+          latest={latest?.("beneficiaryName")}
           error={errors.beneficiaryName?.message}
           hint="Who it is given for or on behalf of"
         >
@@ -90,6 +95,7 @@ export function DonationFields({
         <Field
           label="Reference code"
           optional
+          latest={latest?.("referenceCode")}
           error={errors.referenceCode?.message}
           hint="e.g. DN-02, WD-01"
         >
@@ -108,6 +114,7 @@ export function DonationFields({
       <Field
         label="Purpose"
         optional
+        latest={latest?.("purpose")}
         error={errors.purpose?.message}
         hint="What the donor would like this to support. Printed on the receipt."
       >
@@ -118,6 +125,7 @@ export function DonationFields({
       <Field
         label="Notes"
         optional
+        latest={latest?.("notes")}
         error={errors.notes?.message}
         hint="Internal remarks. Never printed on the receipt."
       >
@@ -128,6 +136,7 @@ export function DonationFields({
       <Field
         label="Campaign"
         optional
+        latest={latest?.("campaignId", donation?.campaignName)}
         error={errors.campaignId?.message}
         hint={
           campaigns.isError

@@ -42,6 +42,7 @@ export function VendorPicture({
   onChange,
   error,
   disabled,
+  showLatest,
 }: {
   label: string;
   current?: string;
@@ -49,6 +50,7 @@ export function VendorPicture({
   onChange: (choice: PictureChoice | undefined) => void;
   error?: string;
   disabled: boolean;
+  showLatest?: boolean;
 }) {
   const camera = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -69,7 +71,13 @@ export function VendorPicture({
   useEffect(() => (preview ? () => URL.revokeObjectURL(preview) : undefined), [preview]);
   const shown = choice === undefined ? current : preview;
   return (
-    <Field label={label} error={problem ?? error}>
+    <Field
+      latest={
+        showLatest ? (current ? "Image on file" : choice ? "No image" : undefined) : undefined
+      }
+      label={label}
+      error={problem ?? error}
+    >
       {(control) => (
         <div className="flex items-center gap-3">
           <div className="grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-input border border-border bg-muted">

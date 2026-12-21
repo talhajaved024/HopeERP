@@ -8,12 +8,16 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import type { Donation, Payment, MeResponse, Permission, Allocation } from "@hope/shared";
 import { SessionProvider } from "@/components/shell/session-context";
 import { renderWithQuery } from "@/test/render";
+import { DonorFormSheet } from "./donors/components/donor-form-sheet";
+import { LookupsProvider } from "@/components/shell/lookups-context";
+import { TEST_LOOKUPS } from "@/test/lookups";
 import { DonorsView } from "./donors/components/donors-view";
 import { DonationsView } from "./donations/components/donations-view";
 import { PaymentsView } from "./payments/components/payments-view";
 import { DonorDetailView } from "./donors/components/donor-detail-view";
 import { DonationDetailView } from "./donations/components/donation-detail-view";
 import { EditDonationSheet } from "./donations/components/edit-donation-sheet";
+import { RecordPaymentDialog } from "./payments/components/record-payment-dialog";
 import { CorrectPaymentDialog } from "./payments/components/correct-payment-dialog";
 import { ChangeAllocationDialog } from "./allocations/components/change-allocation-dialog";
 import { ProjectDetailView } from "./projects/components/project-detail-view";
@@ -526,4 +530,194 @@ it("allows a reduction with allocations:reduce and displays a project funding re
   await user.click(save());
   expect(await screen.findByText("The project needs these funds.")).toBeVisible();
   expect(sent).toHaveBeenCalledWith({ amount: "70" });
+});
+
+it("checks again after Go back and confirms only the current payment with the original key", async () => {
+  const calls: { key: string | null; body: unknown }[] = [];
+  const close = vi.fn();
+  server.use(
+    http.post(api + "/donations/gift/payments", async ({ request }) => {
+      calls.push({ key: request.headers.get("Idempotency-Key"), body: await request.json() });
+      return calls.length <= 2
+        ? HttpResponse.json(
+            {
+              status: 409,
+              type: "possible-duplicate",
+              title: "Duplicate",
+              detail: "Check today's payment.",
+            },
+            { status: 409 },
+          )
+        : HttpResponse.json({ donation, payment });
+    }),
+  );
+  const user = show(<RecordPaymentDialog donation={donation} open onOpenChange={close} />);
+  const amount = screen.getByLabelText(/^Amount/);
+  const submit = screen.getByRole("button", { name: "Record payment" });
+  await user.type(amount, "10");
+  await user.click(submit);
+  expect(await screen.findByRole("alertdialog")).toHaveAccessibleDescription(
+    "Check today's payment.",
+  );
+  expect(screen.getByText("Go back")).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(amount).toHaveValue("10");
+  await user.clear(amount);
+  await user.type(amount, "12");
+  await user.click(submit);
+  await user.click(await screen.findByText("Save anyway"));
+  await waitFor(() => expect(close).toHaveBeenCalledWith(false));
+  expect(calls).toHaveLength(3);
+  expect(calls[0]?.key).toBeTruthy();
+  expect(new Set(calls.map((x) => x.key)).size).toBe(1);
+  expect(calls[0]?.body).toMatchObject({ amount: "10", warnIfDuplicate: true });
+  expect(calls[2]?.body).not.toHaveProperty("warnIfDuplicate");
+  expect(calls[1]?.body).toEqual({
+    ...(calls[2]!.body as object),
+    warnIfDuplicate: true,
+    amount: "12",
+  });
+});
+
+const changed = () =>
+  HttpResponse.json(
+    { type: "record-changed", status: 409, title: "Changed", detail: "This record was edited." },
+    { status: 409 },
+  );
+const loadLatest = () => screen.findByRole("button", { name: "Load the latest details" });
+
+it("loads a donor's new city while preserving the operator's name edit", async () => {
+  const original = {
+    id: "d1",
+    fullName: "Sana",
+    phone: "03001234567",
+    donorCode: "DN-1",
+    gender: null,
+    email: null,
+    country: null,
+    city: null,
+    notes: null,
+    mine: true,
+    createdAt: at,
+    updatedAt: at,
+    revision: 1,
+  };
+  const latest = { ...original, city: "Karachi", fullName: "Sana Ahmed", revision: 2 };
+  get("/donors/d1", latest);
+  let first = true;
+  const sent = patches("/donors/d1", () => {
+    if (first) {
+      first = false;
+      return changed();
+    }
+    return HttpResponse.json(latest);
+  });
+  const user = show(<DonorFormSheet open donor={original} onOpenChange={vi.fn()} />);
+  await user.type(screen.getByLabelText(/^Full name/), " Khan");
+  await user.click(save());
+  await user.click(await loadLatest());
+  expect(await screen.findByText("Now: Sana Ahmed")).toBeVisible();
+  expect(screen.getByLabelText(/^City/)).toHaveValue("Karachi");
+  await user.click(save());
+  await waitFor(() =>
+    expect(sent.mock.calls[1]?.[0]).toMatchObject({
+      fullName: "Sana Khan",
+      city: "Karachi",
+      expectedRevision: 2,
+    }),
+  );
+  expect(sent.mock.calls[0]?.[0]).toMatchObject({ expectedRevision: 1 });
+});
+
+it("compares a retried donation with the loaded baseline and retains the chosen project and type", async () => {
+  get("/campaigns", empty);
+  get("/donations/gift", {
+    ...donation,
+    revision: 6,
+    notes: "Colleague",
+    purpose: "Updated purpose",
+    projectNameCode: "gaza",
+    projectNameLabel: "Gaza",
+  });
+  let first = true;
+  const sent = patches("/donations/gift", () => {
+    if (first) {
+      first = false;
+      return changed();
+    }
+    return HttpResponse.json(donation);
+  });
+  const user = show(
+    <EditDonationSheet donation={{ ...donation, revision: 5 }} onClose={vi.fn()} />,
+  );
+  await user.type(screen.getByLabelText(/^Notes/), "Mine");
+  await user.selectOptions(screen.getByDisplayValue("No project yet"), "water");
+  await user.click(save());
+  await user.click(await loadLatest());
+  expect(await screen.findByText("Now: Colleague")).toBeVisible();
+  expect(screen.getByText("Now: Gaza")).toBeVisible();
+  expect(screen.getByLabelText(/^Purpose/)).toHaveValue("Updated purpose");
+  expect(screen.getByDisplayValue("Water Bottles")).toBeVisible();
+  await user.click(save());
+  await waitFor(() =>
+    expect(sent.mock.calls[1]?.[0]).toEqual({
+      expectedRevision: 6,
+      notes: "Mine",
+      projectNameCode: "water",
+      projectTypeCode: "water_bottles",
+    }),
+  );
+  expect(sent.mock.calls[0]?.[0]).toMatchObject({ expectedRevision: 5 });
+});
+
+it("focuses a missing Project Type before saving a donation edit", async () => {
+  get("/campaigns", empty);
+  const user = show(
+    <LookupsProvider
+      lookups={{
+        ...TEST_LOOKUPS,
+        projectTypes: [
+          ...TEST_LOOKUPS.projectTypes,
+          { code: "well", label: "Well", projectCode: "water", serialSeries: null },
+        ],
+      }}
+    >
+      <EditDonationSheet donation={donation} onClose={vi.fn()} />
+    </LookupsProvider>,
+  );
+  await user.selectOptions(screen.getByDisplayValue("No project yet"), "water");
+  await user.click(save());
+  await screen.findByText("Choose a project type");
+  expect(screen.getByRole("combobox", { name: "Project Type" })).toHaveFocus();
+});
+
+it("reloads the individual payment from the donation and keeps the draft reference", async () => {
+  get("/donations/gift", {
+    ...donation,
+    payments: [
+      { ...payment, id: "other" },
+      { ...payment, method: "cash", revision: 3, transactionRef: "New reference" },
+    ],
+  });
+  let first = true;
+  const sent = patches("/payments/p1", () => {
+    if (first) {
+      first = false;
+      return changed();
+    }
+    return HttpResponse.json({ payment, donation });
+  });
+  const user = show(
+    <CorrectPaymentDialog payment={{ ...payment, revision: 2 }} onClose={vi.fn()} />,
+  );
+  await user.type(screen.getByLabelText(/^Transaction ID/), "123");
+  await user.click(save());
+  await user.click(await loadLatest());
+  expect(await screen.findByText("Now: New reference")).toBeVisible();
+  expect(screen.getByLabelText(/^Paid Via/)).toHaveValue("cash");
+  await user.click(save());
+  await waitFor(() =>
+    expect(sent.mock.calls[1]?.[0]).toEqual({ transactionRef: "OLD123", expectedRevision: 3 }),
+  );
+  expect(sent.mock.calls[0]?.[0]).toMatchObject({ expectedRevision: 2 });
 });

@@ -1,6 +1,6 @@
 import { vendorImages } from "./vendor-images";
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { bffPost, expectAccessible, signIn } from "./helpers";
 
 /**
@@ -18,6 +18,7 @@ const projectTitle = `Hand pump ${stamp}`;
 let finance: Page;
 let admin: Page;
 let manager: Page;
+let pm: Page;
 let donationId = "";
 
 test.beforeAll(async ({ browser }) => {
@@ -29,6 +30,7 @@ test.afterAll(async () => {
   await finance.context().close();
   await admin?.context().close();
   await manager?.context().close();
+  await pm?.context().close();
 });
 
 test("finance creates a donor", async () => {
@@ -177,6 +179,29 @@ test("an administrator signs in with an authenticator code and reaches the dashb
   expect(stored).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}\./); // no JWT anywhere in web storage
 });
 
+// Lose the first response after the API commits. The second POST must replay that one record.
+async function retryLostCreate(page: Page, path: string, save: Locator) {
+  const url = "**/bff/" + path;
+  const lost = page.waitForEvent("requestfailed", r => r.url().endsWith("/bff/" + path) && r.method() === "POST");
+  let id = "";
+  await page.route(url, async route => {
+    const response = await route.fetch();
+    expect(response.status()).toBe(201);
+    id = (await response.json()).id;
+    await route.abort();
+  }, { times: 1 });
+  await save.click();
+  const first = await lost;
+  const replay = page.waitForResponse(r => r.url().endsWith("/bff/" + path) && r.request().method() === "POST");
+  await save.click();
+  const response = await replay;
+  expect(response.status()).toBe(200);
+  expect((await response.json()).id).toBe(id);
+  const key = first.headers()["idempotency-key"];
+  expect(key).toBeTruthy();
+  expect(response.request().headers()["idempotency-key"]).toBe(key);
+}
+
 test("Manager Operations adds a vendor with a picture and both CNIC images", async () => {
   const { slots, file } = await vendorImages(manager);
   await manager.goto("/vendors?new=true");
@@ -188,7 +213,7 @@ test("Manager Operations adds a vendor with a picture and both CNIC images", asy
     await expect(sheet.getByAltText(label + " preview")).toBeVisible();
   }
   expect(slots).toHaveLength(0);
-  await sheet.getByRole("button", { name: "Save vendor" }).click();
+  await retryLostCreate(manager, "vendors", sheet.getByRole("button", { name: "Save vendor" }));
   await expect(sheet).toBeHidden();
   expect(slots.sort()).toEqual(["cnic_back", "cnic_front", "photo"]);
   const row = manager.getByRole("row").filter({ hasText: vendorName });
@@ -215,7 +240,7 @@ test("Manager Operations adds a vendor with a picture and both CNIC images", asy
 
 test("a project manager creates a project, records a donation, corrects payment details and issues a receipt", async ({ browser }) => {
   test.setTimeout(180_000);
-  const pm = await (await browser.newContext()).newPage();
+  pm = await (await browser.newContext()).newPage();
   await signIn(pm, "project_manager");
   const vendorRequests: string[] = [];
   pm.on("request", request => {
@@ -323,7 +348,9 @@ test("a project manager creates a project, records a donation, corrects payment 
   await row.getByRole("link", { name }).click();
   await expect(correct.first()).toBeDisabled();
   await expect(pm.getByText(/Ask someone who can void receipts/)).toBeVisible();
-  await pm.context().close();
+  await pm.goto(path);
+  await pm.getByRole("button", { name: "Edit", exact: true }).click();
+  await expect(pm.getByRole("dialog", { name: "Edit project" })).toBeVisible();
 });
 
 test("finance allocates the donation to the project", async () => {
@@ -342,6 +369,32 @@ test("finance allocates the donation to the project", async () => {
   await expect(donation.getByText("PKR 40,000", { exact: false })).toBeVisible();
   const project = finance.getByRole("listitem").filter({ hasText: projectTitle });
   await expect(project.getByText("41%")).toBeVisible(); // 60,000 plus the manager’s 1,500 of 150,000
+});
+
+test("two people edit a project, review the conflict and save without losing either edit", async () => {
+  // The project manager opened Edit before Finance allocated. That allocation must not conflict.
+  const first = pm.getByRole("dialog", { name: "Edit project" });
+  await admin.goto(pm.url());
+  await admin.getByRole("button", { name: "Edit", exact: true }).click();
+  const second = admin.getByRole("dialog", { name: "Edit project" });
+  await second.getByLabel("Representative").fill("Second draft");
+  await first.getByLabel("Representative").fill("First editor");
+  await first.getByLabel("Deployment area").fill("South district");
+  await first.getByRole("button", { name: "Save changes" }).click();
+  await expect(first).toBeHidden();
+  await second.getByRole("button", { name: "Save changes" }).click();
+  await expect(second.getByRole("alert")).toContainText("changed after you opened it");
+  await expect(second.getByLabel("Representative")).toHaveValue("Second draft");
+  await expect(second.getByRole("button", { name: "Load the latest details" })).toBeFocused();
+  await admin.keyboard.press("Enter");
+  await expect(second.getByLabel("Deployment area")).toHaveValue("South district");
+  await expect(second.getByLabel("Representative")).toHaveValue("Second draft");
+  await expect(second.getByText("Now: First editor")).toBeVisible();
+  await second.getByRole("button", { name: "Save changes" }).click();
+  await expect(second).toBeHidden();
+  await pm.reload();
+  await expect(pm.getByText("Second draft", { exact: true })).toBeVisible();
+  await expect(pm.getByText(/South district/).first()).toBeVisible();
 });
 
 test("an administrator raises a series, assigns a type and sees the serial change after allocation", async () => {
@@ -366,7 +419,7 @@ test("an administrator raises a series, assigns a type and sees the serial chang
   await dialog.getByLabel("Title").selectOption({ label: "Water" });
   await dialog.getByLabel("Type", { exact: false }).selectOption({ label: "H-Full" });
   await dialog.getByLabel("Deployment area").fill("Serial test area");
-  await dialog.getByRole("button", { name: "Create project" }).click();
+  await retryLostCreate(admin, "projects", dialog.getByRole("button", { name: "Create project" }));
   await expect(dialog).toBeHidden();
   const row = admin.getByRole("row").filter({ hasText: firstCode });
   const link = row.getByRole("link", { name: "Water", exact: true });
@@ -433,18 +486,20 @@ test("the administrator sees it all on the dashboard and in the audit log, and i
   await expect(admin.getByRole("link", { name: `Imported Person ${stamp}` })).toBeVisible();
 });
 
-test("a donation can remember its type for later or fund the selected serial immediately", async () => {
-  const sheet = admin.getByRole("dialog");
+// Keep money entry on the existing finance session so the admin stays within the API request limit.
+let secondDonationId = "";
+test("record the same donation twice, confirm the duplicate and fund the selected serial", async () => {
+  const sheet = finance.getByRole("dialog");
   const name = "Sana Ahmed " + stamp;
   const next = sheet.getByRole("button", { name: "Continue" });
   const picker = sheet.getByRole("combobox", { name: /Which project/ });
   const serial = /^FH011178-\d{3}/;
 
   async function give(allocate: boolean) {
-    await admin.goto("/donations?new=true");
+    await finance.goto("/donations?new=true");
     await sheet.getByRole("combobox").click();
-    await admin.getByPlaceholder("Search donors by name, code or full email").fill(name);
-    await admin.getByRole("option", { name: new RegExp(name) }).click();
+    await finance.getByPlaceholder("Search donors by name, code or full email").fill(name);
+    await finance.getByRole("option", { name: new RegExp(name) }).click();
     await next.click();
     await sheet.getByLabel(/^Amount/).fill("325");
     await sheet.getByRole("combobox", { name: /^Project Optional/ }).selectOption({ label: "Water" });
@@ -452,8 +507,8 @@ test("a donation can remember its type for later or fund the selected serial imm
     await expect(picker).toHaveText("Decide later");
     if (allocate) {
       await picker.click();
-      await admin.getByPlaceholder("Search by serial").fill("FH011178");
-      await admin.getByRole("option", { name: serial }).click();
+      await finance.getByPlaceholder("Search by serial").fill("FH011178");
+      await finance.getByRole("option", { name: serial }).click();
       await expect(sheet.getByText("The whole donation is allocated to this project.")).toBeVisible();
     }
     await next.click();
@@ -461,24 +516,32 @@ test("a donation can remember its type for later or fund the selected serial imm
     await next.click();
     await expect(sheet.getByText("H-Full", { exact: true })).toBeVisible();
     await expect(sheet.getByText(allocate ? serial : "Decide later")).toBeVisible();
-    const response = admin.waitForResponse(r => r.url().endsWith("/bff/donations") && r.request().method() === "POST");
+    const response = finance.waitForResponse(r => r.url().endsWith("/bff/donations") && r.request().method() === "POST" && r.ok());
     await sheet.getByRole("button", { name: "Save donation" }).click();
+    if (allocate) {
+      const warning = finance.getByRole("alertdialog", { name: "This may already be recorded" });
+      await expect(warning).toContainText("Record No");
+      await expect(warning.getByRole("button", { name: "Go back" })).toBeFocused();
+      await finance.keyboard.press("Tab");
+      await expect(warning.getByRole("button", { name: "Save anyway" })).toBeFocused();
+      await finance.keyboard.press("Enter");
+    }
     await expect(sheet).toBeHidden();
     return (await (await response).json()) as { id: string; amountAllocated: string };
   }
 
   const later = await give(false);
   expect(later.amountAllocated).toBe("0.00");
-  await admin.goto("/donations/" + later.id);
-  await expect(admin.getByText("Given for")).toBeVisible();
-  await expect(admin.getByText("Water, H-Full")).toBeVisible();
-  await expect(admin.getByText("Not allocated yet")).toBeVisible();
-  await admin.getByRole("button", { name: "Edit", exact: true }).click();
+  await finance.goto("/donations/" + later.id);
+  await expect(finance.getByText("Given for")).toBeVisible();
+  await expect(finance.getByText("Water, H-Full")).toBeVisible();
+  await expect(finance.getByText("Not allocated yet")).toBeVisible();
+  await finance.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(sheet.getByLabel("Project Type").locator("option:checked")).toHaveText("H-Full");
   await sheet.getByRole("button", { name: "Cancel" }).click();
 
-  await admin.goto("/allocations");
-  await admin.getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: "Allocate" }).click();
+  await finance.goto("/allocations");
+  await finance.getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: "Allocate" }).click();
   await expect(sheet.getByText(/Given for Water, H-Full/)).toBeVisible();
   const options = sheet.getByLabel("Project").locator("option");
   await expect(options.nth(1)).toHaveText(serial);
@@ -486,9 +549,39 @@ test("a donation can remember its type for later or fund the selected serial imm
   await sheet.getByRole("button", { name: "Cancel" }).click();
 
   const now = await give(true);
+  expect(now.id).not.toBe(later.id);
+  secondDonationId = now.id;
   expect(now.amountAllocated).toBe("325.00");
-  await admin.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Projects" }).click();
-  await expect(admin.getByText(/^FH021178-\d{3}$/)).toBeVisible();
+  await finance.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Projects" }).click();
+  await expect(finance.getByText(/^FH021178-\d{3}$/)).toBeVisible();
+});
+
+test("a repeated payment can be reviewed before saving anyway", async () => {
+  await finance.goto("/donations/" + secondDonationId);
+  const editor = await finance.context().newPage();
+  await editor.goto(finance.url());
+  await editor.getByRole("button", { name: "Edit", exact: true }).click();
+  await editor.getByLabel("Notes").fill("Entered alongside payments");
+  const dialog = finance.getByRole("dialog", { name: "Record payment" });
+  for (const repeated of [false, true]) {
+    await finance.getByRole("button", { name: "Record payment" }).click();
+    await dialog.getByLabel(/^Amount/).fill("35");
+    await dialog.getByRole("button", { name: "Record payment" }).click();
+    if (repeated) {
+      const warning = finance.getByRole("alertdialog", { name: "This may already be recorded" });
+      await expect(warning.getByRole("button", { name: "Go back" })).toBeFocused();
+      await finance.keyboard.press("Enter");
+      await expect(dialog.getByLabel(/^Amount/)).toHaveValue("35");
+      await dialog.getByRole("button", { name: "Record payment" }).click();
+      await warning.getByRole("button", { name: "Save anyway" }).click();
+    }
+    await expect(dialog).toBeHidden();
+  }
+  await expect(finance.getByRole("button", { name: "Correct details" })).toHaveCount(2);
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await expect(editor.getByRole("dialog")).toBeHidden();
+  await expect(editor.getByText("Entered alongside payments", { exact: true })).toBeVisible();
+  await editor.close();
 });
 
 test("the API is the authority: a forged write from the wrong role is refused", async ({ browser }) => {

@@ -187,6 +187,73 @@ test("project groups and Edit type are accessible on desktop and phone", async (
   }
 });
 
+test("the edit conflict and reloaded fields are accessible in both themes and widths", async () => {
+  const size = page.viewportSize();
+  const colleague = await page.context().newPage();
+  try {
+    await page.goto("/projects");
+    await page.getByRole("link", { name: /^Hand pump / }).first().click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Edit project" });
+    await sheet.getByLabel("Representative").fill("Review draft");
+    await colleague.goto(page.url());
+    await colleague.getByRole("button", { name: "Edit", exact: true }).click();
+    await colleague.getByLabel("Representative").fill("Updated representative");
+    await colleague.getByRole("button", { name: "Save changes" }).click();
+    await expect(colleague.getByRole("dialog")).toBeHidden();
+    await sheet.getByRole("button", { name: "Save changes" }).click();
+    const load = sheet.getByRole("button", { name: "Load the latest details" });
+    await expect(load).toBeFocused();
+    for (const state of ["warning", "review"]) {
+      for (const theme of ["light", "dark"] as const) {
+        await page.emulateMedia({ colorScheme: theme });
+        for (const width of [1280, 360]) {
+          await page.setViewportSize({ width, height: 800 });
+          await expectAccessible(page, "Conflict " + state + " " + theme + " " + width);
+        }
+      }
+      if (state === "warning") {
+        await load.click();
+        await expect(sheet.getByText("Now: Updated representative")).toBeVisible();
+      }
+    }
+    await sheet.getByRole("button", { name: "Cancel" }).click();
+  } finally {
+    await colleague.close();
+    if (size) await page.setViewportSize(size);
+  }
+});
+
+test("the duplicate warning is keyboard accessible in both themes and widths", async () => {
+  const size = page.viewportSize();
+  try {
+    await page.goto("/donations?new=true");
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("combobox").click();
+    await page.getByPlaceholder("Search donors by name, code or full email").fill("Sana Ahmed");
+    await page.getByRole("option", { name: /Sana Ahmed/ }).first().click();
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    await sheet.getByLabel(/^Amount/).fill("325");
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    await sheet.getByRole("radio", { name: /^No payment yet/ }).check();
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    await sheet.getByRole("button", { name: "Save donation" }).click();
+    const warning = page.getByRole("alertdialog", { name: "This may already be recorded" });
+    await expect(warning.getByRole("button", { name: "Go back" })).toBeFocused();
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [1280, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expectAccessible(page, "Duplicate warning " + theme + " " + width);
+      }
+    }
+    await page.keyboard.press("Escape");
+    await expect(sheet.getByRole("button", { name: "Save donation" })).toBeVisible();
+  } finally {
+    if (size) await page.setViewportSize(size);
+  }
+});
+
 test("donation project choices and the serial picker are accessible", async () => {
   test.setTimeout(120_000);
   const size = page.viewportSize();

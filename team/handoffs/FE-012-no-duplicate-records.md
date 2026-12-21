@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-21) |
 | **Written by** | Claude Code, 2026-12-21 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "Multiple users will be issuing payments and projects and donors, some may be able to create more than one. So have we catered the duplication in all cases?" Then: "Sure, let's do 1 to 4 first." |
@@ -53,37 +53,48 @@ Warning about two people editing the same record (the next handoff), and merging
 
 ## Codex report
 
-*Filled in by Codex when the work is done. Set the status at the top to "Done, in review" (or
-"Blocked"), and update the row in `team/handoffs/README.md`.*
-
-**Date:** YYYY-MM-DD
+**Date:** 2026-12-21
 
 ### Summary
-What was built, in a few lines.
+Each New project and Add vendor form has a key for all its attempts. An earlier save with different details keeps the form open and refreshes the list. New donation and Record payment ask before saving a possible duplicate. Go back preserves the draft. Save anyway confirms just the request that triggered the warning.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
-| AC1 | Yes / No / Partly | test name, browser check, … |
+| AC1 | Yes | Playwright discarded the first successful response for a project and a vendor. Retrying sent the original key and returned HTTP 200 with the same ID as the original 201. |
+| AC2 | Yes | Two component tests compare the keys after a lost response, changed details and closing and reopening the form. |
+| AC3 | Yes | Component tests compare the submitted bodies and keys. The browser confirmed a repeated donation and went back before confirming a second payment. |
+| AC4 | Yes | The ordinary saves in the same workflow finish without a question. |
+| AC5 | Yes | POST and PATCH tests verify that Phone has the 409 message as its accessible description and retains the number. |
+| AC6 | Yes | The keyboard tests check initial focus, Enter, Tab and Escape. Axe covered the warning in both themes at both widths. |
+| AC7 | Yes | The two PKR 325.00 donations to the same donor have different IDs after explicit confirmation. |
+| AC8 | Yes | Both typechecks, lint and the two full suites passed. |
 
 ### Files changed
-- `front-end/src/…`
+- In `front-end/src/features/` — `create-once.test.tsx`, `use-duplicate-warning.tsx`, `project-manager.test.tsx`, `projects/api.ts`, `projects/hooks/use-projects.ts`, `projects/components/project-form-sheet.tsx`.
+- Also in `front-end/src/features/` — `vendors/api.ts`, `vendors/components/vendor-form-sheet.tsx`, `vendors/components/vendors.test.tsx`, `donations/components/new-donation-sheet.tsx`, `donations/components/donation-project-fields.test.tsx`, `payments/components/record-payment-dialog.tsx`.
+- `front-end/e2e/02-workflow.spec.ts`, `front-end/e2e/03-screens.spec.ts`, `hope-erp/docs/01-frontend.md`, `team/handoffs/FE-012-no-duplicate-records.md` and `app_context.md`.
 
 ### Tests
-- Commands run and results (counts): typecheck, lint, `npm test -w front-end`, browser tests (which
-  files, pass/fail, or "not run" and why).
+- `npm run typecheck -w front-end`, `npm run typecheck -w packages/shared` and `npm run lint -w front-end` passed.
+- `npm test -w front-end` passed 453 tests in 58 files, including six new tests.
+- `npx playwright test --max-failures=1` in `front-end/` with `NEXT_DIST_DIR=.next/e2e` passed all 44 tests. Browser changes are in `02-workflow.spec.ts` and `03-screens.spec.ts`.
 
 ### Checked in a browser
-Which screens, light/dark, desktop/phone. Or "not checked" and why.
+Inspected the confirmation in Chromium screenshots at 1280×800 and 360×800 in light and dark. The tests used the disposable stack.
 
 ### Deviations from the handoff
-Anything built differently, and why.
+The owner limited documentation edits to the reports, front-end spec and change log. The status is updated here. The separate handoff index remains unchanged.
+
+The existing vendor field error handler already maps the phone conflict. The repeated donation in the FE-011 workflow now exercises the confirmation.
 
 ### Requests to Claude
-API, shared schema, seed data or permission changes needed. Say whether each one blocks you.
+None.
 
 ### Questions for the owner
-Business-rule questions that came up.
+None.
 
 ### Found along the way
-Defects or risks noticed outside this handoff (and which ones you fixed).
+The browser retry tests also check that the vendor saves with its three uploaded images after the lost response.
+- An earlier run hit the API’s per-user rate limit when ending impersonation. Money entry now uses the existing Finance session. A separate start found port 8190 in use and waited for the other test stack to finish.
+- The first warning scan timed out waiting for the submit spinner behind the dialog. The form stays disabled and pauses that spinner during confirmation.

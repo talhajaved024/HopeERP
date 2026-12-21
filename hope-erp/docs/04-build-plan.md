@@ -129,8 +129,8 @@ Details in `app_context.md`; front-end work by Codex through `team/handoffs/`.
 - [x] Vendors (migration `0056`, FE-009, 21 Dec): Vendors screen for managers, optional vendor on projects.
 - [x] Project serials `FH01178-026` (migrations `0057`, `0058`), continuing from Excel; the counts and a type's serial in Lookups (FE-010, accepted 21 Dec).
 - [x] New Donation: Project, then its types, then the project's serial (migration `0059`; FE-011, accepted 21 Dec).
-- [ ] No duplicate records (migration `0060`): API done 21 Dec; forms in FE-012.
-- [ ] Tell the second person when a record changed while they edited it (migration `0061`): API done 21 Dec; forms in FE-013.
+- [x] No duplicate records (migration `0060`; FE-012, accepted 21 Dec).
+- [x] Tell the second person when a record changed while they edited it (migration `0061`; FE-013, accepted 21 Dec).
 - [x] **Production on the VPS (16 Dec):** `https://hope.brandmatrix.net`, empty database, first super admin, automatic updates and nightly backups.
 
 ## M9 — Live email (planned, before go-live)

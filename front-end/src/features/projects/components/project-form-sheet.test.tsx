@@ -1,4 +1,5 @@
-import { screen, within, waitFor } from "@testing-library/react";
+import { useProject } from "../hooks/use-projects";
+import { fireEvent, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
@@ -472,4 +473,75 @@ it("keeps a rejected series change on Type without losing the other edits", asyn
   expect(type()).toHaveAccessibleDescription(message);
   expect(type()).toHaveValue("Water Bottles");
   expect(rep).toHaveValue("Saved draft");
+});
+
+it("keeps the opened revision during a background project refetch and merges only on request", async () => {
+  const path = endpoint + "/projects/" + project.id;
+  const original = { ...project, revision: 3 };
+  const latest = {
+    ...original,
+    revision: 4,
+    representative: "Colleague",
+    address: "Updated address",
+  };
+  const sent = vi.fn();
+  let current = original;
+  server.use(
+    http.get(path, () => HttpResponse.json(current)),
+    http.patch(path, async ({ request }) => {
+      const body = await request.json();
+      sent(body);
+      if (sent.mock.calls.length === 1)
+        return HttpResponse.json(
+          {
+            type: "record-changed",
+            status: 409,
+            title: "Changed",
+            detail: "Colleague changed this project.",
+          },
+          { status: 409 },
+        );
+      return HttpResponse.json(latest);
+    }),
+  );
+  function Page() {
+    const query = useProject(project.id);
+    return (
+      <>
+        <output data-testid="revision">{query.data?.revision}</output>
+        <button onClick={() => void query.refetch()}>Refetch</button>
+        {query.data && <ProjectFormSheet open project={query.data} onOpenChange={vi.fn()} />}
+      </>
+    );
+  }
+  renderWithQuery(<Page />);
+  const user = userEvent.setup();
+  const rep = await screen.findByLabelText(/^Representative/);
+  await user.type(rep, "My draft");
+  current = latest;
+  fireEvent.click(screen.getByText("Refetch"));
+  await waitFor(() => expect(screen.getByTestId("revision")).toHaveTextContent("4"));
+  await user.click(screen.getByText("Save changes"));
+  const reload = await screen.findByRole("button", { name: "Load the latest details" });
+  expect(screen.getByRole("alert")).toHaveTextContent("Colleague changed this project.");
+  expect(reload).toHaveFocus();
+  expect(sent.mock.calls[0]?.[0]).toMatchObject({
+    expectedRevision: 3,
+    representative: "My draft",
+  });
+  expect(rep).toHaveValue("My draft");
+  expect(screen.getByLabelText(/^Address/)).toHaveValue("");
+  await user.keyboard("{Enter}");
+  expect(await screen.findByText("Now: Colleague")).toBeVisible();
+  expect(rep).toHaveValue("My draft");
+  expect(rep).toHaveAccessibleDescription("Now: Colleague");
+  expect(screen.getByLabelText(/^Address/)).toHaveValue("Updated address");
+  await user.click(screen.getByText("Save changes"));
+  await waitFor(() =>
+    expect(sent.mock.calls[1]?.[0]).toMatchObject({
+      expectedRevision: 4,
+      representative: "My draft",
+      address: "Updated address",
+    }),
+  );
 });
