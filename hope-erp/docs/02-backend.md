@@ -170,6 +170,7 @@ Check **permissions**, never role names, in routes.
 | `security:manage` | | | | |
 | `announcements:manage` | ✔ | | | |
 | `roles:manage` | | | | |
+| `vendors:manage` | ✔ | | | |
 
 The `admin` role is labelled **Manager Operations** since migration 0043 (its code is unchanged).
 
@@ -251,7 +252,11 @@ Conventions: JSON only; camelCase fields; money as decimal strings; dates `YYYY-
 | PATCH | `/payments/:id` | payments:write | corrects `method`, `paymentDate`, `transactionRef`; `amount` is refused (422). 409 when reversed or while the donation has an active receipt |
 | POST | `/payments/:id/reverse` | payments:reverse | `{reason}` |
 | GET | `/projects?status=&area=&type=` | projects:read | |
-| POST / PATCH | `/projects`, `/projects/:id` | projects:write | server generates `projectCode` |
+| POST / PATCH | `/projects`, `/projects/:id` | projects:write | server generates `projectCode`; optional `vendorId` (a vendor that is switched on; `null` removes it) |
+| GET | `/vendors/options` | projects:read | `{id, vendorCode, name}` of the vendors that are switched on: all that staff without `vendors:manage` ever get. Never add a field here |
+| GET | `/vendors?search=&active=` | vendors:manage | phone, picture, what is missing, number of projects |
+| POST | `/vendors/image-uploads` | vendors:manage | `{slot: photo\|cnic_front\|cnic_back, mimeType, bytes}` → `{uploadUrl, key}`; the key goes into the vendor form |
+| POST / GET / PATCH | `/vendors`, `/vendors/:id` | vendors:manage | name and phone required; opening one is audited (`VIEW`); image links live 5 minutes; no DELETE, `isActive: false` instead |
 | GET | `/projects/:id/funding` | projects:read | from `v_project_funding` |
 | POST / PATCH / DELETE | `/projects/:id/beneficiaries[/:bid]` | projects:write | DELETE also needs `records:remove` |
 | POST | `/projects/:id/images/presign` | projects:write | `{mimeType,bytes,stage}` → `{uploadUrl,key}` |

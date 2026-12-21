@@ -19,6 +19,7 @@ import { decodeCursor, toPage } from "../../lib/pagination";
 import { notFound, unprocessable, validationFailed } from "../../lib/problem";
 import { getCatalog } from "../lookups/catalog";
 import { notify } from "../notifications/events";
+import { assertVendorOffered } from "../vendors/service";
 import * as repo from "./repository";
 import type { ProjectRow } from "./repository";
 
@@ -30,6 +31,7 @@ export function toProject(row: ProjectRow): Project {
     projectCode: row.projectCode,
     projectType: row.projectType,
     title: row.title,
+    vendor: row.vendorId && row.vendorCode && row.vendorName ? { id: row.vendorId, vendorCode: row.vendorCode, name: row.vendorName } : null,
     representative: row.representative,
     deploymentArea: row.deploymentArea,
     address: row.address,
@@ -116,6 +118,7 @@ export async function createProject(
   }
   const projectType = (await typeForTitle(input.title, input.projectType ?? null)) ?? undefined;
   return withAuditTx(actor, async (tx) => {
+    if (input.vendorId) await assertVendorOffered(tx, input.vendorId);
     const id = await repo.insert(tx, { ...input, projectType }, actor.id);
     const created = await repo.findById(tx, id);
     if (!created) throw new Error("Created project could not be read back");
@@ -133,6 +136,7 @@ export async function createProject(
  * Rules checked against the stored row:
  *  - the type is one of the project's types (`typeForTitle`), checked when the title or type
  *    changes: a project whose type was moved or switched off since can still be edited;
+ *  - a newly chosen vendor must be switched on; the current one may stay after it is switched off;
  *  - latitude and longitude are set together or not at all;
  *  - the completion date cannot precede the start date;
  *  - a completed project always has a completion date (today, when none is given);
@@ -150,6 +154,8 @@ export async function updateProject(id: string, patch: ProjectUpdate, actor: Act
     const title = patch.title ?? current.title;
     let projectType = patch.projectType !== undefined ? patch.projectType : current.projectType;
     if (title !== current.title || projectType !== current.projectType) projectType = await typeForTitle(title, projectType);
+
+    if (patch.vendorId && patch.vendorId !== current.vendorId) await assertVendorOffered(tx, patch.vendorId);
 
     const latitude = patch.latitude !== undefined ? patch.latitude : current.latitude;
     const longitude = patch.longitude !== undefined ? patch.longitude : current.longitude;

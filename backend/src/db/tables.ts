@@ -44,4 +44,5 @@ export {
   receiptsInApp as receipts,
   refreshSessionsInApp as refreshSessions,
   usersInApp as users,
+  vendorsInApp as vendors,
 } from "./schema";

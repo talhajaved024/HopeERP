@@ -33,6 +33,7 @@ import { projectsRouter } from "./modules/projects/routes";
 import { receiptsRouter } from "./modules/receipts/routes";
 import { usersRouter } from "./modules/users/routes";
 import { rolesRouter } from "./modules/roles/routes";
+import { vendorsRouter } from "./modules/vendors/routes";
 
 /** Everything under /v1. Every route here must declare authorize()/publicRoute() and validate(). */
 export function buildV1Router(): Router {
@@ -75,6 +76,7 @@ export function buildV1Router(): Router {
   business.use("/campaigns", campaignsRouter);
   business.use("/donations", donationsRouter);
   business.use("/projects", projectsRouter);
+  business.use("/vendors", vendorsRouter);
   business.use("/allocations", allocationsRouter);
   business.use("/receipts", receiptsRouter);
   business.use("/jobs", jobsRouter);

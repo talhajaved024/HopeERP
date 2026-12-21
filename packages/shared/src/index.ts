@@ -18,3 +18,4 @@ export * from "./notifications";
 export * from "./donor-portal";
 export * from "./donor-access";
 export * from "./announcements";
+export * from "./vendors";

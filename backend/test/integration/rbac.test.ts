@@ -172,6 +172,7 @@ describe("permission matrix (docs/02-backend.md §6)", () => {
     "announcements:manage": ["super_admin", "admin"],
     "roles:manage": ["super_admin"],
     "records:remove": ["super_admin", "admin", "finance"],
+    "vendors:manage": ["super_admin", "admin"],
   };
 
   it("matches the specification exactly", async () => {

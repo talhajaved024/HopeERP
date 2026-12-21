@@ -1,0 +1,215 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import type {
+  Paginated,
+  Vendor,
+  VendorCreate,
+  VendorImageSlot,
+  VendorListItem,
+  VendorListQuery,
+  VendorMissing,
+  VendorRef,
+  VendorUpdate,
+} from "@hope/shared";
+import { db, type Executor } from "../../db/client";
+import { projects, vendors } from "../../db/tables";
+import { withAuditTx, type Actor } from "../../db/tx";
+import { decryptField, encryptField } from "../../lib/crypto";
+import { toIso } from "../../lib/dates";
+import { decodeCursor, toPage } from "../../lib/pagination";
+import { notFound, validationFailed } from "../../lib/problem";
+import { openField } from "../donors/contacts";
+import { publishImage, removeImages, removeUploads, signImage } from "./images";
+
+const CURSOR_SCOPE = "vendors";
+
+const columns = {
+  id: vendors.id,
+  vendorCode: vendors.vendorCode,
+  name: vendors.name,
+  phoneEnc: vendors.phoneEnc,
+  bankName: vendors.bankName,
+  accountTitleEnc: vendors.accountTitleEnc,
+  accountNumberEnc: vendors.accountNumberEnc,
+  photoKey: vendors.photoKey,
+  cnicFrontKey: vendors.cnicFrontKey,
+  cnicBackKey: vendors.cnicBackKey,
+  isActive: vendors.isActive,
+  createdAt: vendors.createdAt,
+  updatedAt: vendors.updatedAt,
+  projectCount: sql<number>`(SELECT count(*)::int FROM app.projects p WHERE p.vendor_id = "app"."vendors"."id")`,
+};
+const selectVendors = (ex: Executor) => ex.select(columns).from(vendors);
+type VendorRow = Awaited<ReturnType<typeof selectVendors>>[number];
+
+function missingFrom(row: VendorRow): VendorMissing[] {
+  const missing: VendorMissing[] = [];
+  if (!row.photoKey) missing.push("photo");
+  if (!row.cnicFrontKey) missing.push("cnic_front");
+  if (!row.cnicBackKey) missing.push("cnic_back");
+  if (!row.bankName || !row.accountTitleEnc || !row.accountNumberEnc) missing.push("bank");
+  return missing;
+}
+
+async function toListItem(row: VendorRow): Promise<VendorListItem> {
+  return {
+    id: row.id,
+    vendorCode: row.vendorCode,
+    name: row.name,
+    phone: decryptField(row.phoneEnc),
+    isActive: row.isActive,
+    photo: await signImage(row.photoKey),
+    missing: missingFrom(row),
+    projectCount: row.projectCount,
+    createdAt: toIso(row.createdAt),
+  };
+}
+
+const likeLiteral = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+export async function listVendors(query: VendorListQuery): Promise<Paginated<VendorListItem>> {
+  const where: SQL[] = [];
+  const cursor = decodeCursor(CURSOR_SCOPE, query.cursor);
+  if (query.active) where.push(eq(vendors.isActive, query.active === "true"));
+  if (query.search) {
+    const text = likeLiteral(query.search);
+    where.push(sql`(${vendors.name} ILIKE ${`%${text}%`} OR ${vendors.vendorCode} ILIKE ${`${text}%`})`);
+  }
+  if (cursor) where.push(sql`(${vendors.createdAt}, ${vendors.id}) < (${cursor[0]}::timestamptz, ${cursor[1]}::uuid)`);
+  const rows = await selectVendors(db)
+    .where(and(...where))
+    .orderBy(desc(vendors.createdAt), desc(vendors.id))
+    .limit(query.limit + 1);
+  const page = toPage(rows, query.limit, CURSOR_SCOPE, (r) => [r.createdAt, r.id], (r) => r);
+  return { ...page, data: await Promise.all(page.data.map(toListItem)) };
+}
+
+/** Name and ID of the vendors a project can be given. Open to all staff who see projects: nothing else may be added here. */
+export async function vendorOptions(): Promise<{ data: VendorRef[] }> {
+  const data = await db
+    .select({ id: vendors.id, vendorCode: vendors.vendorCode, name: vendors.name })
+    .from(vendors)
+    .where(eq(vendors.isActive, true))
+    .orderBy(asc(sql`lower(${vendors.name})`), asc(vendors.vendorCode));
+  return { data };
+}
+
+export async function getVendor(id: string): Promise<Vendor> {
+  const [row] = await selectVendors(db).where(eq(vendors.id, id)).limit(1);
+  if (!row) throw notFound("Vendor");
+  const [item, cnicFront, cnicBack, projectRows] = await Promise.all([
+    toListItem(row),
+    signImage(row.cnicFrontKey),
+    signImage(row.cnicBackKey),
+    db
+      .select({ id: projects.id, projectCode: projects.projectCode, title: projects.title, status: projects.status })
+      .from(projects)
+      .where(eq(projects.vendorId, id))
+      .orderBy(desc(projects.createdAt)),
+  ]);
+  return {
+    ...item,
+    bankName: row.bankName,
+    accountTitle: openField(row.accountTitleEnc),
+    accountNumber: openField(row.accountNumberEnc),
+    cnicFront,
+    cnicBack,
+    projects: projectRows,
+    updatedAt: toIso(row.updatedAt),
+  };
+}
+
+const IMAGE_FIELDS = [
+  ["photoKey", "photo"],
+  ["cnicFrontKey", "cnic_front"],
+  ["cnicBackKey", "cnic_back"],
+] as const satisfies readonly (readonly [string, VendorImageSlot])[];
+type ImageField = (typeof IMAGE_FIELDS)[number][0];
+type ImageKeys = Partial<Record<ImageField, string | null>>;
+
+/**
+ * Publishes the uploads named in `input`, then runs `write` with their stored keys. When anything
+ * fails nothing is left published, and the uploads stay so the same form can be sent again.
+ */
+async function withImages<T>(vendorId: string, input: ImageKeys, write: (keys: ImageKeys) => Promise<T>): Promise<T> {
+  const keys: ImageKeys = {};
+  const published: string[] = [];
+  const uploads: string[] = [];
+  let result: T;
+  try {
+    // One after the other: three large photos at once would hold a lot of memory.
+    for (const [field, slot] of IMAGE_FIELDS) {
+      const value = input[field];
+      if (value === undefined) continue;
+      keys[field] = value === null ? null : await publishImage(vendorId, slot, value, field);
+      if (value !== null) {
+        uploads.push(value);
+        published.push(keys[field] as string);
+      }
+    }
+    result = await write(keys);
+  } catch (err) {
+    await removeImages(published);
+    throw err;
+  }
+  await removeUploads(uploads);
+  return result;
+}
+
+const seal = (value: string | null | undefined) => (value ? encryptField(value) : null);
+
+export async function createVendor(input: VendorCreate, actor: Actor & { id: string }): Promise<Vendor> {
+  const id = randomUUID();
+  await withImages(id, input, (keys) =>
+    withAuditTx(actor, async (tx) => {
+      await tx.insert(vendors).values({
+        id,
+        vendorCode: sql`app.next_vendor_code()`,
+        name: input.name,
+        phoneEnc: encryptField(input.phone),
+        bankName: input.bankName ?? null,
+        accountTitleEnc: seal(input.accountTitle),
+        accountNumberEnc: seal(input.accountNumber),
+        ...keys,
+        createdBy: actor.id,
+      });
+    }),
+  );
+  return getVendor(id);
+}
+
+export async function updateVendor(id: string, patch: VendorUpdate, actor: Actor): Promise<Vendor> {
+  const [exists] = await db.select({ id: vendors.id }).from(vendors).where(eq(vendors.id, id)).limit(1);
+  if (!exists) throw notFound("Vendor");
+  const replaced = await withImages(id, patch, (keys) =>
+    withAuditTx(actor, async (tx) => {
+      const [current] = await tx
+        .select({ photoKey: vendors.photoKey, cnicFrontKey: vendors.cnicFrontKey, cnicBackKey: vendors.cnicBackKey })
+        .from(vendors)
+        .where(eq(vendors.id, id))
+        .for("update");
+      if (!current) throw notFound("Vendor");
+      await tx
+        .update(vendors)
+        .set({
+          ...(patch.name !== undefined ? { name: patch.name } : {}),
+          ...(patch.phone !== undefined ? { phoneEnc: encryptField(patch.phone) } : {}),
+          ...(patch.bankName !== undefined ? { bankName: patch.bankName } : {}),
+          ...(patch.accountTitle !== undefined ? { accountTitleEnc: seal(patch.accountTitle) } : {}),
+          ...(patch.accountNumber !== undefined ? { accountNumberEnc: seal(patch.accountNumber) } : {}),
+          ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}),
+          ...keys,
+        })
+        .where(eq(vendors.id, id));
+      return IMAGE_FIELDS.flatMap(([field]) => (keys[field] !== undefined && current[field] ? [current[field]] : []));
+    }),
+  );
+  await removeImages(replaced);
+  return getVendor(id);
+}
+
+/** A project can be given any vendor that is switched on. Called when the project's vendor changes. */
+export async function assertVendorOffered(ex: Executor, vendorId: string): Promise<void> {
+  const [row] = await ex.select({ isActive: vendors.isActive }).from(vendors).where(eq(vendors.id, vendorId)).limit(1);
+  if (!row?.isActive) throw validationFailed([{ path: "vendorId", message: "Choose a vendor from the list" }]);
+}

@@ -85,6 +85,7 @@ export const PERMISSIONS = [
   "roles:manage",
   /** Remove a donor, beneficiary, photo or video. Needed as well as the record's write permission. */
   "records:remove",
+  "vendors:manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 

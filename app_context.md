@@ -2504,3 +2504,30 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **After the release:** an administrator opens Admin → Lookups → Projects and links anything under "Not linked yet". The live list was not checked.
 - **Known, not blocking:** moving an entry up or down saves two positions one after the other, so a failure in between can leave two entries with the same position. The screen reloads the saved order, and the next move repairs it. The JavaScript size budget is still exceeded on every measured page, as before.
 - **Not verified:** Claude did not look at the new screens by eye; Codex inspected screenshots in light and dark at desktop and phone width.
+
+## 2026-12-21 — Vendors (API; screens in FE-009)
+
+**Implemented by Claude Code.** Owner's request: a Vendor tab where the Super Admin and Manager Operations add vendors, and a vendor dropdown on projects, never visible to donors. Owner's decisions: only managers see CNIC images, phone and bank details; the vendor is optional on a project; name and phone are the minimum.
+
+### Behaviour
+- Each vendor gets an ID from its own series, `VN-000001` onwards.
+- New permission `vendors:manage` for the Super Admin and Manager Operations. Other staff get a vendor's name and ID only.
+- A project can have one vendor, chosen from those that are switched on. It can be changed or removed.
+- Vendors are switched off, never deleted. A project keeps a vendor that is switched off later.
+- Phone, account title and account number are stored encrypted, also in the audit history. The bank's name is not.
+- Images are checked and re-encoded when the vendor is saved, which removes hidden data such as location. Links to them stop working after five minutes.
+- Opening a vendor's record is written to the audit log. The vendor list shows phone numbers and pictures and is not recorded, as with donors.
+
+### Files
+- Migration `0056_vendors.sql`, applied to the development database.
+- `packages/shared/src/vendors.ts` (new), `projects.ts`, `constants.ts`; `backend/src/modules/vendors/` (new), `projects/{service,repository}.ts`, `routes.ts`, generated `db/`.
+- `backend/scripts/e2e-api.ts`: vendor uploads read back as a plain picture on the browser-test stack.
+- One test fixture in `front-end/`. Docs: `README.md`, `02-backend.md`, `03-database.md`, `04-build-plan.md`, `hope-erp/CLAUDE.md`. Handoff `team/handoffs/FE-009-vendors.md`.
+
+### Tests
+- Ten new tests in `vendors.test.ts`, including that a donor's portal and completion report contain nothing about the vendor. Backend 520, front-end 416, shared 40 and browser 37 of 37 pass; typecheck and lint clean.
+
+### Not verified, and things to know
+- Images were tested with in-memory storage, not the real storage server.
+- Safe to release before FE-009: today's screens keep working, there is just no Vendors screen yet.
+- Two vendors may have the same phone number; nothing checks for duplicates.

@@ -99,10 +99,14 @@ const { createUser } = await import("../src/modules/users/service");
 const { requiresMfa } = await import("../src/modules/lookups/catalog");
 
 const objects = new Map<string, Buffer>();
+// Browser uploads never reach this stack (tests answer the PUT themselves), so a vendor image is
+// read back as a plain picture: saving a vendor then checks and publishes it as usual.
+const sharp = (await import("sharp")).default;
+const vendorUpload = await sharp({ create: { width: 800, height: 500, channels: 3, background: { r: 20, g: 120, b: 110 } } }).jpeg().toBuffer();
 setStorage({
   put: async (key, body) => void objects.set(key, body),
   get: async (key) => {
-    const body = objects.get(key);
+    const body = objects.get(key) ?? (key.startsWith("quarantine/vendors/") ? vendorUpload : undefined);
     if (!body) throw new Error(`no object ${key}`);
     return body;
   },

@@ -1,7 +1,7 @@
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { ProjectCreate, ProjectListQuery, ProjectStatus } from "@hope/shared";
 import type { Executor } from "../../db/client";
-import { beneficiaries, donationAllocations, projects } from "../../db/tables";
+import { beneficiaries, donationAllocations, projects, vendors } from "../../db/tables";
 import type { CursorKey } from "../../lib/pagination";
 
 /**
@@ -26,6 +26,9 @@ const projectColumns = {
   projectCode: projects.projectCode,
   projectType: projects.projectType,
   title: projects.title,
+  vendorId: projects.vendorId,
+  vendorCode: vendors.vendorCode,
+  vendorName: vendors.name,
   representative: projects.representative,
   deploymentArea: projects.deploymentArea,
   address: projects.address,
@@ -47,7 +50,7 @@ const projectColumns = {
 };
 
 function selectProjects(ex: Executor) {
-  return ex.select(projectColumns).from(projects).innerJoin(fundingView, fundingJoin);
+  return ex.select(projectColumns).from(projects).leftJoin(vendors, eq(vendors.id, projects.vendorId)).innerJoin(fundingView, fundingJoin);
 }
 
 export type ProjectRow = Awaited<ReturnType<typeof selectProjects>>[number];
@@ -94,6 +97,7 @@ export async function lockById(ex: Executor, id: string) {
       id: projects.id,
       title: projects.title,
       projectType: projects.projectType,
+      vendorId: projects.vendorId,
       status: projects.status,
       currency: projects.currency,
       estimatedCost: projects.estimatedCost,
@@ -122,6 +126,7 @@ export async function insert(ex: Executor, input: ProjectCreate, createdBy: stri
       projectCode: sql`app.next_project_code()`,
       projectType: input.projectType ?? null,
       title: input.title,
+      vendorId: input.vendorId ?? null,
       representative: input.representative ?? null,
       deploymentArea: input.deploymentArea ?? null,
       address: input.address ?? null,
@@ -145,6 +150,7 @@ export async function insert(ex: Executor, input: ProjectCreate, createdBy: stri
 export interface ProjectPatch {
   title?: string;
   projectType?: string | null;
+  vendorId?: string | null;
   representative?: string | null;
   deploymentArea?: string | null;
   address?: string | null;
@@ -169,6 +175,7 @@ export async function update(ex: Executor, id: string, patch: ProjectPatch): Pro
     .set({
       ...(patch.title !== undefined ? { title: patch.title } : {}),
       ...(patch.projectType !== undefined ? { projectType: patch.projectType } : {}),
+      ...(patch.vendorId !== undefined ? { vendorId: patch.vendorId } : {}),
       ...(patch.representative !== undefined ? { representative: patch.representative } : {}),
       ...(patch.deploymentArea !== undefined ? { deploymentArea: patch.deploymentArea } : {}),
       ...(patch.address !== undefined ? { address: patch.address } : {}),

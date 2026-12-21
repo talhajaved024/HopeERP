@@ -9,6 +9,7 @@ import {
   paginationQuerySchema,
   positiveMoneySchema,
 } from "./common";
+import { vendorIdSchema, type VendorRef } from "./vendors";
 import { COMPLETION_REASON_MAX, COMPLETION_REASON_MIN } from "./project-rules";
 import {
   DEFAULT_CURRENCY,
@@ -46,6 +47,8 @@ export const projectCreateSchema = z
     title,
     /** Required when the project has types, empty when it has none (`projectTypesFor`; the API decides). */
     projectType: z.preprocess(emptyToUndefined, projectType.optional()),
+    /** A vendor from GET /vendors/options, or none. */
+    vendorId: z.preprocess(emptyToUndefined, vendorIdSchema.optional()),
     representative: optionalText(160),
     deploymentArea: optionalText(160),
     address: optionalText(500),
@@ -78,6 +81,7 @@ export const projectUpdateSchema = z
   .object({
     title: title.optional(),
     projectType: z.preprocess(emptyToNull, projectType.nullable().optional()),
+    vendorId: z.preprocess(emptyToNull, vendorIdSchema.nullable().optional()),
     representative: nullableText(160),
     deploymentArea: nullableText(160),
     address: nullableText(500),
@@ -125,6 +129,8 @@ export interface Project {
   /** null: the project's name has no types in Admin → Lookups. */
   projectType: string | null;
   title: string;
+  /** Staff only; never part of a donor response. */
+  vendor: VendorRef | null;
   representative: string | null;
   deploymentArea: string | null;
   address: string | null;

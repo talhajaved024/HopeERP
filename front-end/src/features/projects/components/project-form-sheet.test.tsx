@@ -48,6 +48,7 @@ const project: Project = {
   projectCode: "HP-1",
   title: "Gaza",
   projectType: null,
+  vendor: null,
   representative: null,
   deploymentArea: "North",
   address: null,

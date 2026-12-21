@@ -126,6 +126,7 @@ Details in `app_context.md`; front-end work by Codex through `team/handoffs/`.
 - [x] Two-step setup with a QR code and six digit boxes (FE-004); "HOPE Club ERP was updated" notice (FE-005).
 - [x] Project managers add and update donors, donations, payments, projects and reports, issue receipts, and remove nothing (migrations `0052`, `0053`); screens in FE-007. Finance sees all records (`0054`).
 - [x] Project types belong to a project (migration `0055`, FE-008, 21 Dec): grouped Projects tab in Lookups; the project form offers the chosen project's types.
+- [ ] Vendors (migration `0056`): API done 21 Dec; Vendors screen and the vendor on projects in FE-009.
 - [x] **Production on the VPS (16 Dec):** `https://hope.brandmatrix.net`, empty database, first super admin, automatic updates and nightly backups.
 
 ## M9 — Live email (planned, before go-live)

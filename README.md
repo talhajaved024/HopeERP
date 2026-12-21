@@ -205,6 +205,20 @@ Purpose, Notes, then Payment mode (Full payment / Installment / No payment yet) 
 Date of payment. Outstanding amount is worked out, never typed. Choosing a Project allocates the whole donation to
 it. The person signed in is recorded as the representative. Donors have a Gender field, and a phone number is required when staff add or edit a donor.
 
+## Vendors
+
+A vendor carries out projects for the club (since 21 Dec 2026, migration `0056`). Each gets an ID from its own
+series, `VN-000001` onwards.
+
+- **What is kept:** name and phone (required), CNIC front and back, the vendor's own picture, and bank name, account
+  title and account number (all optional, can be added later).
+- **Who sees it:** only roles with `vendors:manage` (super admin, Manager Operations) open vendor records. Other
+  staff see a vendor's name and ID on projects. Donors see nothing about vendors, in the portal or in completion reports.
+- **On projects:** one vendor per project, optional, chosen from the vendors that are switched on.
+- **Never deleted:** a vendor is switched off. Projects that have it keep it.
+- **Protection:** phone, account title and account number are encrypted like donor contacts. Images are private, and
+  their links stop working after five minutes. Opening a vendor is recorded in the audit log.
+
 ## Donor portal
 
 Donors have their own accounts and their own area, separate from staff.
