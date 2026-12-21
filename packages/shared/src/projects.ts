@@ -118,6 +118,10 @@ export const projectListQuerySchema = paginationQuerySchema.extend({
   status: z.preprocess(emptyToUndefined, projectStatusSchema.optional()),
   area: optionalText(160),
   type: optionalText(80),
+  /** Exactly this title, whatever its case. */
+  title: optionalText(200),
+  /** `true` = only projects that can still receive money (not completed or cancelled). */
+  open: z.preprocess(emptyToUndefined, z.enum(["true"]).optional()),
   /** Matches the title (contains) or the project code (prefix). */
   search: optionalText(100),
 });

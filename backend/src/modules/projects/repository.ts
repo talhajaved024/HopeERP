@@ -72,6 +72,8 @@ export function list(
   if (query.status) where.push(eq(projects.status, query.status));
   if (query.area) where.push(sql`lower(${projects.deploymentArea}) = lower(${query.area})`);
   if (query.type) where.push(sql`lower(${projects.projectType}) = lower(${query.type})`);
+  if (query.title) where.push(sql`lower(${projects.title}) = lower(${query.title})`);
+  if (query.open) where.push(sql`${projects.status} NOT IN ('completed', 'cancelled')`);
   if (query.search) {
     const contains = `%${likeLiteral(query.search)}%`;
     const prefix = `${likeLiteral(query.search)}%`;

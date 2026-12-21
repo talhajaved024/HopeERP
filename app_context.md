@@ -2593,3 +2593,24 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - If production already has a type named "Solar" linked to a project, it joins the FS series at once, and new Solar projects get FS serials.
 - The projects in the Excel file were only read for their numbers. None were imported.
 - The donor count is part of the serial, so a donor who sees the serial also sees how many donors the project has, not who they are.
+
+## 2026-12-21 — New Donation: Project, then Project Type (API); handoff FE-011
+
+**Owner's request:** in New Donation, choosing a Project fills a second dropdown with that project's types only. **Owner's decision:** staff then pick one of the open projects of that type by its serial, or leave it for later.
+
+### Behaviour
+- A donation remembers the project name and type it was given for. A type is required when the project has types, and must be one of them.
+- Choosing the project record too allocates the whole donation to it, as before. It must have the chosen project name and type.
+- The choice can be corrected later. Correcting it moves no money. The donations export has a new column, "Given for".
+- The projects list can be filtered by exact title and by "still open", so the form can ask for the matching projects only. Today's form offers only the first page of projects; FE-011 fixes that.
+
+### Files
+- `hope-erp/db/migrations/0059_donation_project_choice.sql`, `packages/shared/src/{donations,projects}.ts`, `backend/src/modules/donations/{service,repository}.ts`, `backend/src/modules/projects/repository.ts`, `backend/src/modules/exports/service.ts`.
+- Handoff `team/handoffs/FE-011-donation-project-type.md`. One front-end test fixture got the new fields.
+
+### Tests
+- `backend/test/integration/donation-project-choice.test.ts` (5). All pass: backend 539, front-end 432, shared 40, browser 39, typecheck and lint.
+
+### Not verified, and things to know
+- Safe to release before FE-011: today's form keeps working and sends neither field.
+- Allocating a donation to a project of another type on the Allocations screen is still allowed.

@@ -202,8 +202,9 @@ whose title isn't in the list keep accepting any type.
 The **New donation** form follows that sheet column by column: Record No (given by the system, starting at 1;
 the sheet's own numbers are not continued), Date, Amount, Project, Source, Via HopeClub number, Beneficiary name, Reference code,
 Purpose, Notes, then Payment mode (Full payment / Installment / No payment yet) with Paid via, Transaction ID and
-Date of payment. Outstanding amount is worked out, never typed. Choosing a Project allocates the whole donation to
-it. The person signed in is recorded as the representative. Donors have a Gender field, and a phone number is required when staff add or edit a donor.
+Date of payment. Outstanding amount is worked out, never typed. A donation can name a Project
+and one of its types (since migration `0059`). Choosing a project record as well allocates the whole donation to it;
+without one, the donation remembers the project and type and is attached later. The person signed in is recorded as the representative. Donors have a Gender field, and a phone number is required when staff add or edit a donor.
 
 ## Project serials
 

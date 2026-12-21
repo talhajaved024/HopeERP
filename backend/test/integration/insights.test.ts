@@ -220,7 +220,7 @@ describe("POST /v1/exports/:resource", () => {
     expect(header).toEqual([
       "Record No", "Donation date", "Donor code", "Donor", "Campaign", "Currency", "Amount", "Paid", "Outstanding", "Allocated", "Status", "Purpose",
       // The tracking sheet's columns.
-      "Project", "Payment mode", "Beneficiary name", "Source", "Reference code", "Via HopeClub number", "Receipt", "Representative", "Notes",
+      "Project", "Given for", "Payment mode", "Beneficiary name", "Source", "Reference code", "Via HopeClub number", "Receipt", "Representative", "Notes",
     ]);
     const row = (sheet.getRow(2).values as unknown[]).slice(1);
     expect(String(row[0])).toMatch(/^[1-9]\d*$/);

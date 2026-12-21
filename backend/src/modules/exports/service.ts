@@ -86,6 +86,7 @@ const DEFINITIONS: Record<ExportResource, ExportDefinition<unknown>> = {
       { header: "Purpose", value: (r) => r.purpose },
       // The tracking sheet's columns.
       { header: "Project", value: (r) => r.projects.join("; ") },
+      { header: "Given for", value: (r) => [r.projectNameLabel, r.projectTypeLabel].filter(Boolean).join(", ") },
       { header: "Payment mode", value: (r, l) => (r.paymentMode ? l.status("payment_mode", r.paymentMode) : null) },
       { header: "Beneficiary name", value: (r) => r.beneficiaryName },
       { header: "Source", value: (r) => r.sourceLabel },

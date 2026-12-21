@@ -30,6 +30,10 @@ const donationColumns = {
   sourceLabel: sql<string | null>`(SELECT s.label FROM app.donation_sources s WHERE s.code = ${donations.sourceCode})`,
   referenceCode: donations.referenceCode,
   receivedVia: donations.receivedVia,
+  projectNameCode: donations.projectNameCode,
+  projectNameLabel: sql<string | null>`(SELECT n.label FROM app.project_names n WHERE n.code = ${donations.projectNameCode})`,
+  projectTypeCode: donations.projectTypeCode,
+  projectTypeLabel: sql<string | null>`(SELECT t.label FROM app.project_types t WHERE t.code = ${donations.projectTypeCode})`,
   // The sheet's Project column: the projects this donation is allocated to, oldest first.
   projects: sql<string[]>`COALESCE((SELECT array_agg(p.title ORDER BY a.allocated_at) FROM app.donation_allocations a
                           JOIN app.projects p ON p.id = a.project_id WHERE a.donation_id = ${donations.id}), '{}'::text[])`,
@@ -105,6 +109,8 @@ export async function lockById(ex: Executor, id: string) {
       amount: donations.amount,
       amountPaid: donations.amountPaid,
       currency: donations.currency,
+      projectNameCode: donations.projectNameCode,
+      projectTypeCode: donations.projectTypeCode,
     })
     .from(donations)
     .where(eq(donations.id, id))
@@ -135,6 +141,8 @@ export async function insert(
       sourceCode: input.source ?? null,
       referenceCode: input.referenceCode ?? null,
       receivedVia: input.receivedVia ?? null,
+      projectNameCode: input.projectNameCode ?? null,
+      projectTypeCode: input.projectTypeCode ?? null,
       idempotencyKey,
       createdBy,
     })
@@ -154,6 +162,8 @@ export interface DonationPatch {
   source?: string | null;
   referenceCode?: string | null;
   receivedVia?: string | null;
+  projectNameCode?: string | null;
+  projectTypeCode?: string | null;
 }
 
 export async function update(ex: Executor, id: string, patch: DonationPatch): Promise<void> {
@@ -169,6 +179,8 @@ export async function update(ex: Executor, id: string, patch: DonationPatch): Pr
       ...(patch.source !== undefined ? { sourceCode: patch.source } : {}),
       ...(patch.referenceCode !== undefined ? { referenceCode: patch.referenceCode } : {}),
       ...(patch.receivedVia !== undefined ? { receivedVia: patch.receivedVia } : {}),
+      ...(patch.projectNameCode !== undefined ? { projectNameCode: patch.projectNameCode } : {}),
+      ...(patch.projectTypeCode !== undefined ? { projectTypeCode: patch.projectTypeCode } : {}),
       ...(patch.amount !== undefined
         ? {
             amount: patch.amount,

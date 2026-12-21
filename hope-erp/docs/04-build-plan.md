@@ -128,6 +128,7 @@ Details in `app_context.md`; front-end work by Codex through `team/handoffs/`.
 - [x] Project types belong to a project (migration `0055`, FE-008, 21 Dec): grouped Projects tab in Lookups; the project form offers the chosen project's types.
 - [x] Vendors (migration `0056`, FE-009, 21 Dec): Vendors screen for managers, optional vendor on projects.
 - [ ] Project serials `FH01178-026` (migrations `0057`, `0058`): API done 21 Dec, continuing from Excel; the counts and a type's serial in Lookups in FE-010.
+- [ ] New Donation: Project, then its types, then the project's serial (migration `0059`): API done 21 Dec; form in FE-011.
 - [x] **Production on the VPS (16 Dec):** `https://hope.brandmatrix.net`, empty database, first super admin, automatic updates and nightly backups.
 
 ## M9 — Live email (planned, before go-live)

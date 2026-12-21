@@ -36,6 +36,10 @@ const donor = { donorName: "Sana", donorId: "d1", donorCode: "DN-1" };
 const donation: Donation = {
   ...donor,
   id: "gift",
+  projectNameCode: null,
+  projectNameLabel: null,
+  projectTypeCode: null,
+  projectTypeLabel: null,
   recordNo: 42,
   donationDate: date,
   currency: "PKR",

@@ -1,4 +1,4 @@
-import { isProjectClosed } from "@hope/shared";
+import { isProjectClosed, projectTypesFor } from "@hope/shared";
 import type {
   Donation,
   DonationCreate,
@@ -59,6 +59,10 @@ export function toDonation(row: DonationRow, viewerIsSuper = false): Donation {
     sourceLabel: row.sourceLabel,
     referenceCode: row.referenceCode,
     receivedVia: row.receivedVia,
+    projectNameCode: row.projectNameCode,
+    projectNameLabel: row.projectNameLabel,
+    projectTypeCode: row.projectTypeCode,
+    projectTypeLabel: row.projectTypeLabel,
     projects: row.projects,
     paidVia: row.paidVia,
     receiptNo: row.receiptNo,
@@ -111,13 +115,43 @@ function assertPaymentMode(input: DonationCreate): void {
   }
 }
 
+/** The project name and type a donation is for, in the lists' wording. */
+interface ProjectChoice {
+  name: string;
+  type: string | null;
+}
+
+/** A type belongs to its project, and is required when the project has types (as on the project form). */
+async function projectChoice(nameCode: string | null, typeCode: string | null): Promise<ProjectChoice | null> {
+  const fail = (path: string, message: string) => validationFailed([{ path, message }]);
+  if (!nameCode) {
+    if (typeCode) throw fail("projectNameCode", "Choose the project first");
+    return null;
+  }
+  const catalog = await getCatalog();
+  const name = catalog.projectNames.find((p) => p.code === nameCode);
+  if (!name) throw fail("projectNameCode", "Choose a project from the list");
+  const types = projectTypesFor(catalog, name.label) ?? [];
+  if (!typeCode) {
+    if (types.length > 0) throw fail("projectTypeCode", "Choose a project type");
+    return { name: name.label, type: null };
+  }
+  const type = types.find((t) => t.code === typeCode);
+  if (!type) throw fail("projectTypeCode", types.length > 0 ? `Choose one of the types of ${name.label}` : `${name.label} has no project types`);
+  return { name: name.label, type: type.label };
+}
+
 /**
  * The form's Project field: the whole donation goes to that project, in the donation's own
  * transaction. The same rules as an allocation made on the Allocations screen.
  */
-async function allocateWhole(tx: Executor, donationId: string, projectId: string, amount: string, currency: string, actorId: string): Promise<void> {
+async function allocateWhole(tx: Executor, donationId: string, projectId: string, amount: string, currency: string, actorId: string, choice: ProjectChoice | null): Promise<void> {
   const project = await projectsRepo.lockById(tx, projectId);
   if (!project) throw validationFailed([{ path: "projectId", message: "Project not found" }]);
+  const same = (a: string | null, b: string | null) => (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
+  if (choice && !(same(project.title, choice.name) && same(project.projectType, choice.type))) {
+    throw validationFailed([{ path: "projectId", message: `Choose a ${[choice.name, choice.type].filter(Boolean).join(", ")} project` }]);
+  }
   if (isProjectClosed(project.status)) {
     throw unprocessable("project-closed", "Project is closed", "Completed or cancelled projects cannot receive new allocations", [
       { path: "projectId", message: "This project is completed or cancelled" },
@@ -167,10 +201,12 @@ export async function createDonation(
       assertPaymentMode(input);
       if (input.payment) await assertPayable(input.payment, "payment.");
 
+      const choice = await projectChoice(input.projectNameCode ?? null, input.projectTypeCode ?? null);
+
       const id = await repo.insert(tx, input, idempotencyKey, ownerId);
       // An overpayment makes the payments trigger raise check_violation → 422, rolling back both.
       if (input.payment) await paymentsRepo.insert(tx, id, input.payment, actor.id);
-      if (input.projectId) await allocateWhole(tx, id, input.projectId, input.amount, input.currency, actor.id);
+      if (input.projectId) await allocateWhole(tx, id, input.projectId, input.amount, input.currency, actor.id, choice);
 
       const created = await repo.findById(tx, id);
       if (!created) throw new Error("Created donation could not be read back");
@@ -231,7 +267,13 @@ export async function updateDonation(
       throw validationFailed([{ path: "paymentMode", message: "This donation is not paid in full yet, so it cannot be marked Full payment" }]);
     }
 
-    await repo.update(tx, id, patch);
+    // Checked only when it changes, so a donation whose type was switched off since can still be edited.
+    const name = patch.projectNameCode !== undefined ? patch.projectNameCode : current.projectNameCode;
+    const type = name === null && patch.projectTypeCode === undefined ? null : patch.projectTypeCode !== undefined ? patch.projectTypeCode : current.projectTypeCode;
+    const choiceChanged = name !== current.projectNameCode || type !== current.projectTypeCode;
+    if (choiceChanged) await projectChoice(name, type);
+
+    await repo.update(tx, id, { ...patch, ...(choiceChanged ? { projectNameCode: name, projectTypeCode: type } : {}) });
     const updated = await repo.findById(tx, id);
     if (!updated) throw new Error("Updated donation could not be read back");
     return toDonation(updated, viewerIsSuper);

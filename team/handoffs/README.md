@@ -25,3 +25,4 @@ status of its own row to **In progress**, **Blocked** or **Done, in review**.
 | [FE-008](FE-008-project-types-under-projects.md) | Lookups: project types belong to a project | Accepted | 2026-12-21 | 2026-12-21 | 2026-12-21 |
 | [FE-009](FE-009-vendors.md) | Vendors: a Vendors screen for managers, and a vendor on projects | Accepted | 2026-12-21 | 2026-12-21 | 2026-12-21 |
 | [FE-010](FE-010-project-serials.md) | Project serials: the counts and each type's serial in Lookups | Ready | 2026-12-21 | | |
+| [FE-011](FE-011-donation-project-type.md) | New Donation: Project, then its types, then the project's serial | Ready | 2026-12-21 | | |

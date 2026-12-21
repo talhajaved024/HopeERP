@@ -104,7 +104,14 @@ export const donationCreateSchema = z.object({
   /** The HOPE Club phone number the donation came in through. */
   receivedVia: optionalText(40),
   /**
-   * The project this donation is for. The whole donation is allocated to it, in the same
+   * What the donation is for: a project name, then one of its types (codes from `Lookups`; offer
+   * `projectTypesFor`). A type is required when the name has types. Remembered on the donation, so
+   * it can be attached to a project later.
+   */
+  projectNameCode: z.preprocess(emptyToUndefined, z.string().regex(LOOKUP_CODE_PATTERN, "Choose a project").optional()),
+  projectTypeCode: z.preprocess(emptyToUndefined, z.string().regex(LOOKUP_CODE_PATTERN, "Choose a project type").optional()),
+  /**
+   * The project record the money goes to; its title and type must be the ones chosen above. The whole donation is allocated to it, in the same
    * transaction (the sheet records one project per donation). Split a donation across projects
    * on the Allocations screen instead.
    */
@@ -128,6 +135,9 @@ export const donationUpdateSchema = z
     source: z.string().regex(LOOKUP_CODE_PATTERN).nullable().optional(),
     referenceCode: nullableText(40),
     receivedVia: nullableText(40),
+    /** Null clears both. Checked together with the stored value, as on create. */
+    projectNameCode: z.string().regex(LOOKUP_CODE_PATTERN).nullable().optional(),
+    projectTypeCode: z.string().regex(LOOKUP_CODE_PATTERN).nullable().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), {
     message: "Provide at least one field to update",
@@ -177,6 +187,11 @@ export interface Donation {
   sourceLabel: string | null;
   referenceCode: string | null;
   receivedVia: string | null;
+  /** The project name and type the donation was given for, and their current wording. */
+  projectNameCode: string | null;
+  projectNameLabel: string | null;
+  projectTypeCode: string | null;
+  projectTypeLabel: string | null;
   /** Titles of the projects the donation is allocated to (the sheet's Project column). */
   projects: string[];
   /** "Paid Via" of the latest payment that was not reversed: a code from app.payment_methods. */
