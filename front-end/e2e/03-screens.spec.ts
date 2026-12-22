@@ -224,6 +224,66 @@ test("the edit conflict and reloaded fields are accessible in both themes and wi
   }
 });
 
+test("payment proof upload, viewer, card and removal at both widths in both themes", async ({}, info) => {
+  test.setTimeout(150_000);
+  const size = page.viewportSize();
+  async function scan(label: string) {
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [1280, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expectAccessible(page, label + " " + theme + " " + width);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        if (process.env.PROOF_SCREENSHOTS) {
+          await page.screenshot({ path: info.outputPath(label + "-" + theme + "-" + width + ".png") });
+        }
+      }
+    }
+  }
+  try {
+    await page.goto("/donations");
+    const amount = page.getByRole("button", { name: "View payment proof, PKR 100,000.00" });
+    await amount.click();
+    const viewer = page.getByRole("dialog", { name: "Payment proof" });
+    await expect(viewer.locator("iframe")).toBeVisible();
+    await scan("PDF");
+    await viewer.getByRole("button", { name: "Next" }).click();
+    await expect(viewer.getByRole("button", { name: "Enlarge" })).toBeVisible();
+    await scan("Image");
+    await page.keyboard.press("Escape");
+    await expect(amount).toBeFocused();
+    await page.getByRole("row").filter({ has: amount }).locator('a[href^="/donations/"]').first().click();
+    const card = page.getByRole("region", { name: "Payment proofs" });
+    await expect(card.getByRole("button", { name: /^Image · 2/ })).toBeVisible();
+    await card.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await scan("Card");
+    await card.getByRole("button", { name: "Add proof" }).click();
+    const { file } = await vendorImages(page);
+    await page.getByRole("dialog").locator("input[type=file]").setInputFiles(file);
+    await expect(page.getByRole("button", { name: "Save proof" })).toBeEnabled();
+    await scan("Upload");
+    await page.keyboard.press("Escape");
+    await card.getByRole("button", { name: /^Remove PDF/ }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await scan("Remove");
+    await page.keyboard.press("Escape");
+    await page.goto("/donations?new=true");
+    const sheet = page.getByRole("dialog", { name: "New donation" });
+    await sheet.getByRole("combobox").click();
+    await page.getByPlaceholder("Search donors by name, code or full email").fill("Bilal Ahmed");
+    await page.getByRole("option", { name: /Bilal Ahmed/ }).first().click();
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    await sheet.getByLabel(/^Amount/).fill("5000");
+    await sheet.getByRole("button", { name: "Continue" }).click();
+    await sheet.locator("input[type=file]").setInputFiles(file);
+    await expect(sheet.getByText("Uploaded", { exact: true })).toBeVisible();
+    await sheet.getByRole("button", { name: "Replace" }).scrollIntoViewIfNeeded();
+    await scan("Payment");
+  } finally {
+    if (size) await page.setViewportSize(size);
+  }
+});
+
 test("the duplicate warning is keyboard accessible in both themes and widths", async () => {
   const size = page.viewportSize();
   try {

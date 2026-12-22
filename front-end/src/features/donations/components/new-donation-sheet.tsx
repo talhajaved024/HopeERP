@@ -1,6 +1,7 @@
 "use client";
 
 import { useDuplicateWarning } from "@/features/use-duplicate-warning";
+import { presignStaffProof, ProofUploadField, useProofUpload } from "@/features/payment-proofs/proof-upload";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { usePortalNavigate } from "@/components/shell/portal-link";
 import Decimal from "decimal.js";
@@ -61,6 +62,7 @@ interface DonationFormValues {
   projectTypeCode: string;
   projectId: string;
   paymentMode: string;
+  proofKey?: string;
   payment?: {
     method: string;
     amount: string;
@@ -80,7 +82,7 @@ const LAST_STEP = STEPS.length - 1;
 const STEP_FIELDS: readonly (readonly FieldName[])[] = [
   ["donorId"],
   ["amount", "currency", "donationDate", "projectNameCode", "projectTypeCode", "projectId", "purpose", "beneficiaryName", "source", "referenceCode", "receivedVia", "notes", "campaignId"],
-  ["payment.method", "payment.amount", "payment.paymentDate", "payment.transactionRef"],
+  ["payment.method", "payment.amount", "payment.paymentDate", "payment.transactionRef", "proofKey"],
   [],
 ];
 const ALL_FIELDS: readonly FieldName[] = STEP_FIELDS.flat();
@@ -266,6 +268,10 @@ function NewDonationForm({
     },
   });
   const values = useWatch({ control });
+  const proof = useProofUpload(presignStaffProof, (key) => {
+    setValue("proofKey", key);
+    clearErrors("proofKey");
+  });
   const typeRef = useRef<HTMLSelectElement>(null);
   const selection = useProjectChoice(values);
   const chooseProject = (next: Project | null) => {
@@ -318,6 +324,7 @@ function NewDonationForm({
   };
 
   const goNext = async () => {
+    if (step === 2 && (proof.blocked || errors.proofKey)) return;
     if (step === 1) syncFullPayment();
     const fields = step === 2 && !withPayment ? [] : (STEP_FIELDS[step] ?? []);
     const valid = fields.length === 0 ? true : await trigger([...fields], { shouldFocus: true });
@@ -567,6 +574,8 @@ function NewDonationForm({
             )
           ) : null}
 
+          {step === 2 && <ProofUploadField proof={proof} error={errors.proofKey?.message} />}
+
           {step === LAST_STEP ? (
             <>
               <dl className="divide-y divide-border rounded-card border border-border px-4">
@@ -620,6 +629,7 @@ function NewDonationForm({
                     </span>
                   </ReviewRow>
                 ) : null}
+                {proof.upload && <ReviewRow label="Payment proof"><span className="break-all">{proof.upload.file.name}</span></ReviewRow>}
                 <ReviewRow label="Source">{sourceLabel ?? "—"}</ReviewRow>
                 <ReviewRow label="Via HopeClub number">{values.receivedVia?.trim() || "—"}</ReviewRow>
                 <ReviewRow label="Beneficiary name">{values.beneficiaryName?.trim() || "—"}</ReviewRow>
@@ -651,7 +661,7 @@ function NewDonationForm({
           {step < LAST_STEP ? (
             // Distinct keys: React must not morph the "Continue" button into the submit button
             // while its click is still being dispatched (that would submit the form at once).
-            <Button key="next" onClick={() => void goNext()}>
+            <Button key="next" disabled={step === 2 && (proof.blocked || !!errors.proofKey)} onClick={() => void goNext()}>
               Continue
               <ArrowRight className="rtl:-scale-x-100" aria-hidden="true" />
             </Button>

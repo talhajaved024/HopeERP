@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-22) |
 | **Written by** | Claude Code, 2026-12-22 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "we need to add a upload for donation reciept could be pdf or an image and then aftward saving the donation when the donation is listed we can aslo see the recipt whether pdf or an image whne clicked on the amount it popsup the reciept of that particular donation." |
@@ -88,4 +88,67 @@ The public form and Donor submissions (FE-015); a proof field in Record payment;
 
 ## Codex report
 
-*Filled in by Codex when the work is done, with the sections of `_TEMPLATE.md`.*
+**Date** 2026-12-22
+
+**Status** Done, in review
+
+### Summary
+Staff can attach a payment proof during New donation or later on the donation page. A paperclip turns the amount into a viewer button. The card identifies who supplied each proof and keeps staff files separate from media shared with donors. Staff can remove a proof after confirmation when both permissions allow it.
+
+### Acceptance criteria
+| AC | Met? | How it was checked |
+|---|---|---|
+| AC1 | Yes | Component tests submitted the form without a file, with an image and with a PDF. Finance saved a PDF in the browser workflow. |
+| AC2 | Yes | Invalid type and oversized files made no upload request. Tests covered a stalled request, a 503 and Retry, both field error paths, preserved payment details, replacement and duplicate confirmation. |
+| AC3 | Yes | Only the amount with a proof became a button. Enter opened the viewer without navigation. Clicking the status opened the donation. Record and donor links retain their own destinations. |
+| AC4 | Yes | Chrome rendered the test PDF and image through `/bff`, opened both in new tabs and navigated between files. A component test retried a failed image. |
+| AC5 | Yes | Finance added a picture on the donation page. Component tests verified the cap, read-only and write permissions, confirmation and the DELETE request. |
+| AC6 | Yes | Escape returned focus to the amount. The Chrome axe scan covered New donation's Payment step, Add proof, both viewer modes, the card and Remove at both widths and themes. |
+| AC7 | Yes | Extended the existing Finance journey in `02-workflow.spec.ts` to use its donor, payment and verified session. |
+| AC8 | Yes | Both typechecks, lint, 472 unit tests and 47 browser tests passed. Updated the as-built and testing sections of `01-frontend.md`. |
+
+### Files changed
+- New in `front-end/src/features/payment-proofs/` — `proof-upload.tsx`, `proof-trigger.tsx`, `proof-viewer.tsx`, `use-donation-proofs.ts`, `payment-proofs-card.tsx`, `add-proof-dialog.tsx` and `payment-proofs.test.tsx`.
+- In `front-end/src/features/donations/` — `api.ts`, `components/new-donation-sheet.tsx`, `components/donation-table.tsx`, `components/donations-view.tsx` and `components/donation-detail-view.tsx`.
+- `front-end/src/components/data-table.tsx`, `front-end/src/features/lazy-forms.ts`, `front-end/src/features/project-manager.test.tsx`, `front-end/e2e/02-workflow.spec.ts` and `front-end/e2e/03-screens.spec.ts`.
+- `hope-erp/docs/01-frontend.md`, `app_context.md` and `team/handoffs/FE-014-payment-proofs.md`.
+
+### Tests
+- `npm run typecheck -w front-end`, `npm run typecheck -w packages/shared` and `npm run lint -w front-end` passed.
+- Final run of `npm test -w front-end -- --maxWorkers=6` passed 472/472 tests in 59 files (64.42 seconds), including 13 new tests. Timeouts and assertions were unchanged. See below for intermittent failures in earlier runs.
+- `npx playwright test --max-failures=1` from `front-end/` with `NEXT_DIST_DIR=.next/e2e` passed all 47 tests in 7.9 minutes after the two detail fixes below.
+- Three focused tests passed in installed Chrome on the disposable stack. The regular headless shell lacks Chrome’s inline PDF viewer, so the extra run checked actual rendering and the PDF tab.
+- Extra check `npm run test:perf` from `front-end/` with `NEXT_DIST_DIR=.next/proof-perf` built successfully. Its single test failed on initial JavaScript. All 13 routes were over 170 kB in FE-011 and remain over budget. Donations measured 345.1 kB compared with 344.2 kB in FE-011. All routes passed the local paint and layout-shift checks.
+
+| Route | Gzipped JS (kB) | LCP (ms) | CLS |
+|---|---:|---:|---:|
+| /dashboard | 310.5 | 372 | 0.001 |
+| /donors | 343.2 | 240 | 0 |
+| /donations | 345.1 | 196 | 0 |
+| /payments | 342.9 | 112 | 0 |
+| /projects | 351.2 | 140 | 0 |
+| /vendors | 338.5 | 392 | 0 |
+| /allocations | 318.6 | 72 | 0 |
+| /receipts | 343.8 | 372 | 0 |
+| /reports | 316.7 | 64 | 0 |
+| /admin/users | 344.1 | 68 | 0 |
+| /admin/lookups | 319.1 | 60 | 0.019 |
+| /admin/audit | 338.7 | 372 | 0 |
+| /admin/import | 317.0 | 144 | 0 |
+
+### Checked in a browser
+Inspected screenshots in light and dark at 1280×800 and 360×800. The test API supplies a blank one-page PDF and a solid-colour picture. The browser intercepts storage PUTs. I did not use real donor files, live storage, a physical phone or a screen reader.
+
+### Deviations from the handoff
+The main grid is in `donations-view.tsx`. The compact table in `donation-table.tsx` also gets the amount button on the staff dashboard and staff donor page. The full grid previously opened the donation only through links. Its row now also opens the record on a click outside links and buttons. Other grids are unchanged.
+
+### Requests to Claude
+None.
+
+### Questions for the owner
+None.
+
+### Found along the way
+The first full browser run stopped after 39 passing tests. Axe flagged the existing “To projects” paragraph in the donation summary's definition list. I changed the hint to a description. At 360 px the Payments table also pushed the page beyond the viewport. I confined scrolling to the table and added a page-width check.
+
+The first full unit run passed 472/472. Repeat runs varied. One timed out in donation project selection while Playwright ran (471/472). An independent run timed out in project creation, project selection and lookup previews and could not find “Actions for Sana” in time (468/472). With four workers the invitation test alone timed out (471/472). A default run had a project selection timeout and a disabled pointer on “Change role” (470/472). All 13 new tests passed in each run.

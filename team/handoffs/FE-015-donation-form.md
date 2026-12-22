@@ -77,6 +77,13 @@ Types and schemas: `packages/shared/src/donation-form.ts`. Constants: `DONATION_
 
 ## 4. What to build
 
+### First: one correction to the FE-014 viewer
+
+`ProofFile` in `proof-viewer.tsx`, which Donor submissions reuses: when `navigator.pdfViewerEnabled === false` (many phones), don't
+render the iframe and don't start the 30-second timer. Show only "This device can't show a PDF here. Open it in a new tab." with the
+Open in a new tab button. Today that hint can turn into "Couldn't display this payment proof" although the file is fine. Add a unit
+test that waits past the 30 seconds.
+
 ### Screens
 
 | Route | Who | What |

@@ -48,6 +48,7 @@ test("finance creates a donor", async () => {
 });
 
 test("a 100,000 donation with a 40,000 payment is Partial; paying 60,000 makes it Paid (M3.5)", async () => {
+  const { file } = await vendorImages(finance);
   await finance.goto("/donations?new=true");
   const sheet = finance.getByRole("dialog");
   await sheet.getByRole("combobox").click();
@@ -62,6 +63,10 @@ test("a 100,000 donation with a 40,000 payment is Partial; paying 60,000 makes i
   await sheet.getByRole("radio", { name: /^Installment/ }).check();
   await sheet.getByLabel(/^Amount received now \(PKR\)/).fill("40000");
   await sheet.getByLabel("Transaction ID").fill(`FT-${stamp}`);
+  await sheet.locator("input[type=file]").setInputFiles({
+    name: "transfer.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF"),
+  });
+  await expect(sheet.getByText("Uploaded · PDF")).toBeVisible();
   await sheet.getByRole("button", { name: "Continue" }).click();
 
   await expect(sheet.getByText("PKR 60,000", { exact: false })).toBeVisible(); // outstanding after payment
@@ -73,7 +78,47 @@ test("a 100,000 donation with a 40,000 payment is Partial; paying 60,000 makes i
 
   const list = await finance.request.get("/bff/donations?limit=1");
   donationId = ((await list.json()) as { data: { id: string }[] }).data[0]!.id;
-  await finance.goto(`/donations/${donationId}`);
+  const amount = row.getByRole("button", { name: "View payment proof, PKR 100,000.00" });
+  const pdf = finance.waitForResponse(r => r.url().includes("/proofs/") && r.url().endsWith("/file"));
+  await amount.press("Enter");
+  const viewer = finance.getByRole("dialog", { name: "Payment proof" });
+  const response = await pdf;
+  expect(response.headers()["content-type"]).toContain("application/pdf");
+  const path = new URL(response.url()).pathname;
+  expect(path.startsWith("/bff/donations/" + donationId + "/proofs/")).toBeTruthy();
+  await expect(viewer.locator("iframe")).toHaveAttribute("src", path);
+  await expect(viewer.getByRole("link", { name: "Open in a new tab" })).toHaveAttribute("href", path);
+  if (await finance.evaluate(() => navigator.pdfViewerEnabled)) {
+    const opened = finance.waitForEvent("popup");
+    await viewer.getByRole("link", { name: "Open in a new tab" }).click();
+    const pdfTab = await opened;
+    await expect(pdfTab).toHaveURL(response.url());
+    await pdfTab.close();
+  }
+  await expect(finance).toHaveURL(/\/donations(\?.*)?$/);
+  await finance.keyboard.press("Escape");
+  await expect(amount).toBeFocused();
+  await row.getByText("Partial").click();
+  await expect(finance).toHaveURL(new RegExp("/donations/" + donationId));
+  await finance.getByRole("button", { name: "Add proof" }).click();
+  const upload = finance.getByRole("dialog", { name: "Add proof" });
+  await upload.locator("input[type=file]").setInputFiles(file);
+  await expect(upload.getByRole("img", { name: "Payment proof preview" })).toBeVisible();
+  await upload.getByRole("button", { name: "Save proof" }).click();
+  await finance.getByRole("button", { name: /^Image · 2/ }).click();
+  await expect(viewer.getByText("2 of 2")).toBeVisible();
+  await viewer.getByRole("button", { name: "Enlarge" }).click();
+  const image = await viewer.getByRole("img").getAttribute("src");
+  expect(image).toMatch(/^\/bff\/donations\/[^/]+\/proofs\/[^/]+\/file$/);
+  const popup = finance.waitForEvent("popup");
+  await viewer.getByRole("link", { name: "Open in a new tab" }).click();
+  const tab = await popup;
+  await expect(tab).toHaveURL(new URL(image!, finance.url()).href);
+  await tab.close();
+  await viewer.getByRole("button", { name: "Previous" }).click();
+  await expect(viewer.locator("iframe")).toHaveAttribute("src", path);
+  await finance.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
   await finance.getByRole("button", { name: "Record payment" }).click();
   const dialog = finance.getByRole("dialog");
   await dialog.getByLabel(/^Amount/).fill("60000");

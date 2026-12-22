@@ -2853,3 +2853,36 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - The browser tests were not run again after this entry's changes. No screen has changed.
 - Nightly backups are kept for 14 days, so a deleted submission can still be in a backup for that long.
 - Both migrations are applied to the development database.
+
+## 2026-12-22 — Payment proofs on staff donations (FE-014)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-014-payment-proofs.md`.**
+
+### Behaviour
+- Staff can attach an optional bank slip or screenshot on the Payment step of New donation. The field accepts an image or PDF up to 10 MB, shows progress and lets staff retry without losing the draft.
+- In staff lists, an amount with a paperclip opens the proofs. Staff can move between files, see who supplied each one and when, enlarge a picture or open either type in another tab.
+- The donation page lists proofs separately from media shared with donors. Staff with `donations:write` can add proofs up to the limit of ten. Removing one requires `records:remove` as well and asks for confirmation. The donor portal does not display proofs.
+
+### Files
+- Under `front-end/src/features/payment-proofs/` — `proof-upload.tsx`, `proof-trigger.tsx`, `proof-viewer.tsx`, `use-donation-proofs.ts`, `payment-proofs-card.tsx`, `add-proof-dialog.tsx` and `payment-proofs.test.tsx`.
+- Under `front-end/src/features/donations/` — `api.ts`, `components/new-donation-sheet.tsx`, `components/donations-view.tsx`, `components/donation-table.tsx` and `components/donation-detail-view.tsx`.
+- Under `front-end/` — `src/components/data-table.tsx`, `src/features/lazy-forms.ts`, `src/features/project-manager.test.tsx`, `e2e/02-workflow.spec.ts` and `e2e/03-screens.spec.ts`.
+- Updated the as-built notes in `hope-erp/docs/01-frontend.md` and the Codex report in `team/handoffs/FE-014-payment-proofs.md`.
+
+### Tests
+- Front-end and shared typechecks and front-end lint passed. All 472 unit tests passed with six workers after intermittent failures in existing tests. The 13 new tests cover file checks, uploads, retries, refused saves, duplicate confirmation, viewing and permissions.
+- All 47 browser tests passed, including Finance recording a PDF and adding a picture, keyboard focus and axe scans at 360 and 1280 px in both themes. Three focused checks also passed in installed Chrome, including the inline PDF viewer and both new tabs.
+
+### Not verified, and things to know
+- Browser tests used the disposable stack with synthetic files and intercepted uploads. I reviewed screenshots at both widths and in both themes. I did not test live storage, a physical phone or a screen reader.
+- The new checks exposed invalid definition-list markup and a page overflow on donation detail. I fixed both and added a width check.
+- The production build passed, but the performance test failed the existing 170 kB initial JavaScript budget on all 13 routes (310.5–351.2 kB). All passed the local paint and layout-shift checks. Per-route results are in the FE-014 report.
+
+## 2026-12-22 — FE-014 (payment proofs) accepted
+
+**Reviewed by Claude Code.**
+
+- All eight acceptance criteria are met. Checked by reading all the changed code, running the checks and looking at a sample of the test screenshots at 1280 and 360 px in both themes.
+- Front-end unit tests 472 of 472, browser tests 47 of 47, typecheck and lint clean.
+- **One correction, moved to the start of FE-015:** on a device that can't show a PDF inside a page, the viewer's hint to open it in a new tab can turn into "Couldn't display this payment proof" after 30 seconds. Open in a new tab stays available meanwhile.
+- **Not checked:** the production build, live storage, or a real phone. The first screens were already over the 170 kB JavaScript budget; FE-014 adds about 1 kB to Donations (Codex's measurement).

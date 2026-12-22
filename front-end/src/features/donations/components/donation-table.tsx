@@ -2,6 +2,7 @@ import Link from "@/components/shell/portal-link";
 import type { Donation } from "@hope/shared";
 import { CodeText } from "@/components/ui/code-text";
 import { Money } from "@/components/ui/money";
+import { DonationAmount } from "@/features/payment-proofs/proof-trigger";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   Table,
@@ -16,8 +17,7 @@ import {
 import { formatDate } from "@/lib/format";
 
 /**
- * Compact, non-interactive donations table (dashboard, donor page). No client JS of its own,
- * so it can be rendered by Server Components.
+ * Compact staff donations table (dashboard, donor page).
  */
 export function DonationTable({
   donations,
@@ -76,7 +76,7 @@ export function DonationTable({
                 <StatusBadge status={donation.status} />
               </TableCell>
               <TableCell className="text-end">
-                <Money amount={donation.amount} currency={donation.currency} className="font-medium" />
+                <DonationAmount donation={donation} />
               </TableCell>
               <TableCell className="hidden text-end sm:table-cell">
                 <Money

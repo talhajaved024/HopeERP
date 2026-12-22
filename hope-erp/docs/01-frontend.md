@@ -150,6 +150,12 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 
 Donor pages are rendered on the server (`lib/donor-auth.ts`); the browser posts account forms, phone updates and announcement read marks (`lib/donor-client.ts`, with the donor's own CSRF cookie). Status wording comes from the database with each record, because donors cannot read `/v1/lookups`. The CSP has `media-src` for videos from storage. Staff share media on the donation page (`features/donations/components/donation-media-card.tsx`).
 
+### Payment proofs as built (22 Dec 2026, FE-014)
+
+- Staff can attach a bank slip or screenshot on the Payment step of New donation. This is optional, including on a pledge. The field accepts a JPEG, PNG, WebP or PDF up to 10 MB by picker or drag and drop. Images are re-encoded locally. PDFs upload unchanged. Continue waits until the file is uploaded or removed. Back, Review and duplicate confirmation retain the upload. A refused file returns staff to the field with their draft intact.
+- In staff donation lists a paperclip beside the amount opens **Payment proof**. An amount without proofs stays plain text. The Donations grid also opens the record from the rest of the row, preserving links and actions. The viewer shows the donor, amount, source and date, with Previous and Next for multiple proofs. Staff can enlarge images or open either file type in a new tab. Files load on demand through the portal's own BFF, including the current impersonation prefix.
+- The **Payment proofs** card on donation detail is separate from media shared with donors. Staff who can read the donation can view proofs. Adding one requires `donations:write`, up to ten per donation. Removing one also requires `records:remove` and confirmation. Read-only views hide both actions. The donor portal has no proof viewer.
+
 ### Editing and removal as built (21 Dec 2026, FE-007)
 
 - A donor, beneficiary, project photo or donation photo/video can be removed only with both the relevant write permission and `records:remove`. The donor must also be editable (`mine`). Editing and uploads remain available with write access. Read-only impersonation hides all these actions.
@@ -264,6 +270,7 @@ const csp = [
 - `next-intl`, English now; use logical CSS properties (`ms-`, `me-`, `ps-`) so Urdu RTL can be added.
 
 ## 9. Testing
+- **Payment proofs (FE-014).** `features/payment-proofs/payment-proofs.test.tsx` covers uploads, validation, retries, duplicate confirmation, navigation, errors, limits and permissions. The Finance workflow in `e2e/02-workflow.spec.ts` records a PDF, opens it by keyboard from the amount and adds an image on donation detail. `e2e/03-screens.spec.ts` scans the card, upload, both file types and removal confirmation at 1280 and 360 px in light and dark.
 - **Editing and permissions (FE-007).** `src/features/project-manager.test.tsx` covers permission combinations, read-only views, PATCH bodies, refreshes and errors with MSW. The project manager's existing session in `e2e/02-workflow.spec.ts` covers donor creation, donations, payments, funding and receipt issuance. `e2e/03-screens.spec.ts` scans the three edit forms in light and dark at 1280 and 360 px.
 - **Vendors (FE-009).** `vendors.test.tsx` and `project-form-sheet.test.tsx` cover permissions, private search, image retries, updates and project assignments. `e2e/02-workflow.spec.ts` follows a vendor from Manager Operations to a project manager. `e2e/vendor-images.ts` answers the disposable stack’s storage requests. `e2e/03-screens.spec.ts` scans the directory, record, both sheets, CNIC viewer and switch-off confirmation at 1280 and 360 px in both themes.
 - **Edit conflicts (FE-013).** The component tests exercise conflict recovery on all five forms, a live query refetch and missing-type focus. The browser workflow uses two staff sessions on one project and checks that allocations and payments do not cause false conflicts. Axe covers the warning and refreshed form in both themes at 1280 and 360 px.

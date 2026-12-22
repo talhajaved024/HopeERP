@@ -54,6 +54,7 @@ export const donationKeys = {
     ["donations", "list", filters, "page", cursor ?? ""] as const,
   outstanding: (donorId: string) => ["donations", "outstanding", donorId] as const,
   detail: (id: string) => ["donations", "detail", id] as const,
+  proofs: (id: string) => ["donations", "proofs", id] as const,
 };
 
 export const donationPaths = {

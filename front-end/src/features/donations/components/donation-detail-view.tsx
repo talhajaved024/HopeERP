@@ -29,6 +29,7 @@ import { PaymentMethodName, useLookups } from "@/components/shell/lookups-contex
 import { cn } from "@/lib/utils";
 import { useDonation } from "@/features/donations/hooks/use-donations";
 import { DonationMediaCard } from "@/features/donations/components/donation-media-card";
+import { PaymentProofsCard } from "@/features/payment-proofs/payment-proofs-card";
 import { CorrectPaymentDialog, EditDonationSheet, RecordPaymentDialog } from "@/features/lazy-forms";
 import { ReversePaymentDialog } from "@/features/lazy-forms";
 import { computeRemaining } from "@/features/payments/remaining";
@@ -38,7 +39,7 @@ function Stat({ label, children, hint }: { label: string; children: ReactNode; h
     <div className="flex flex-col gap-0.5">
       <dt className="text-xs font-medium tracking-wide text-muted uppercase">{label}</dt>
       <dd className="text-lg font-semibold tracking-tight">{children}</dd>
-      {hint ? <p className="text-xs text-muted">{hint}</p> : null}
+      {hint ? <dd className="text-xs text-muted">{hint}</dd> : null}
     </div>
   );
 }
@@ -133,7 +134,7 @@ export function DonationDetailView({ id }: { id: string }) {
         }
       />
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <Card>
           <CardHeader>
             <CardTitle>Summary</CardTitle>
@@ -324,7 +325,8 @@ export function DonationDetailView({ id }: { id: string }) {
         </Card>
       </div>
 
-      <div className="mt-6">
+      <div className="mt-4 grid gap-4">
+        <PaymentProofsCard key={donation.id} donation={donation} />
         <DonationMediaCard donationId={donation.id} canWrite={canEdit} />
       </div>
 

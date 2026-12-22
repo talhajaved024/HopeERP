@@ -40,6 +40,8 @@ interface DataTableProps<T> {
   columns: ColumnDef<T>[];
   data: T[];
   getRowId: (row: T) => string;
+  /** Optional pointer shortcut for a row that already contains a keyboard-accessible link. */
+  onRowClick?: (row: T) => void;
   /** Accessible name of the table. */
   caption: string;
   empty?: ReactNode;
@@ -59,6 +61,7 @@ export function DataTable<T>({
   columns,
   data,
   getRowId,
+  onRowClick,
   caption,
   empty,
   virtualizeAbove = VIRTUALIZE_ABOVE,
@@ -140,7 +143,14 @@ export function DataTable<T>({
   const columnCount = table.getVisibleLeafColumns().length;
 
   const renderRow = (row: Row<T>, measure?: (el: HTMLTableRowElement | null) => void, index?: number) => (
-    <TableRow key={row.id} ref={measure} data-index={index}>
+    <TableRow key={row.id} ref={measure} data-index={index}
+      className={onRowClick ? "cursor-pointer" : undefined}
+      onClick={onRowClick && ((event) => {
+        const target = event.target;
+        if (!(target instanceof Element) || !event.currentTarget.contains(target)) return;
+        if (event.defaultPrevented || target.closest("a,button,input,select,textarea,[role=button]")) return;
+        if (!window.getSelection()?.toString()) onRowClick(row.original);
+      })}>
       {row.getVisibleCells().map((cell) => {
         const meta = cell.column.columnDef.meta;
         return (

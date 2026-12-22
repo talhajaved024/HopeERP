@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import Link from "@/components/shell/portal-link";
+import Link, { usePortalNavigate } from "@/components/shell/portal-link";
+import { DonationAmount } from "@/features/payment-proofs/proof-trigger";
 import type { ColumnDef } from "@tanstack/react-table";
 import { CalendarRange, HandCoins, MoreHorizontal, Pencil, Plus, X } from "lucide-react";
 import { useQueryStates } from "nuqs";
@@ -117,13 +118,7 @@ const baseColumns: ColumnDef<Donation>[] = [
     id: "amount",
     header: "Amount",
     meta: { align: "end" },
-    cell: ({ row }) => (
-      <Money
-        amount={row.original.amount}
-        currency={row.original.currency}
-        className="font-medium"
-      />
-    ),
+    cell: ({ row }) => <DonationAmount donation={row.original} />,
   },
   {
     id: "paid",
@@ -149,6 +144,7 @@ const chipClass =
   "inline-flex h-8 items-center rounded-full border px-3 text-[13px] font-medium whitespace-nowrap transition-colors";
 
 export function DonationsView() {
+  const navigate = usePortalNavigate();
   const canCreate = useCan("donations:write");
   const [editing, setEditing] = useState<Donation | null>(null);
   const columns: ColumnDef<Donation>[] = canCreate ? [...baseColumns, {
@@ -335,6 +331,7 @@ export function DonationsView() {
                 columns={columns}
                 data={donations}
                 getRowId={(donation) => donation.id}
+                onRowClick={(donation) => navigate("/donations/" + donation.id)}
                 caption="Donations"
                 empty={
                   pager.hasPrevious ? null : (

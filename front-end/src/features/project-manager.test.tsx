@@ -29,7 +29,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
 const api = "https://portal.test/bff";
-const server = setupServer();
+const server = setupServer(http.get(api + "/donations/gift/proofs", () => HttpResponse.json({ data: [] })));
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());
