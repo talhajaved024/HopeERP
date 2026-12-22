@@ -466,8 +466,9 @@ export const paymentsInApp = app.table("payments", {
 }, (table) => [
 	index("payments_donation_idx").using("btree", table.donationId.asc().nullsLast().op("uuid_ops")),
 	uniqueIndex("payments_idempotency_key_uq").using("btree", table.idempotencyKey.asc().nullsLast().op("uuid_ops")).where(sql`(idempotency_key IS NOT NULL)`),
-	index("payments_list_idx").using("btree", table.paymentDate.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("date_ops")),
+	index("payments_list_idx").using("btree", table.paymentDate.desc().nullsFirst().op("date_ops"), table.id.desc().nullsFirst().op("uuid_ops")),
 	index("payments_method_idx").using("btree", table.method.asc().nullsLast().op("text_ops")),
+	index("payments_reference_key_idx").using("btree", sql`app.reference_key(transaction_ref)`).where(sql`((transaction_ref IS NOT NULL) AND (NOT is_reversed))`),
 	uniqueIndex("payments_txref_active_uq").using("btree", table.method.asc().nullsLast().op("text_ops"), table.transactionRef.asc().nullsLast().op("text_ops")).where(sql`((transaction_ref IS NOT NULL) AND (NOT is_reversed))`),
 	foreignKey({
 			columns: [table.donationId],
@@ -1111,17 +1112,43 @@ export const donationFormLinksInApp = app.table("donation_form_links", {
 	check("donation_form_links_token_hash_check", sql`octet_length(token_hash) = 32`),
 ]);
 
+export const donationProofsInApp = app.table("donation_proofs", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	donationId: uuid("donation_id").notNull(),
+	storageKey: text("storage_key").notNull(),
+	mimeType: text("mime_type").notNull(),
+	bytes: integer().notNull(),
+	uploadedBy: uuid("uploaded_by"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("donation_proofs_donation_idx").using("btree", table.donationId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")),
+	index("donation_proofs_uploaded_by_idx").using("btree", table.uploadedBy.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.donationId],
+			foreignColumns: [donationsInApp.id],
+			name: "donation_proofs_donation_id_fkey"
+		}).onDelete("restrict"),
+	foreignKey({
+			columns: [table.uploadedBy],
+			foreignColumns: [usersInApp.id],
+			name: "donation_proofs_uploaded_by_fkey"
+		}),
+	unique("donation_proofs_storage_key_key").on(table.storageKey),
+	check("donation_proofs_bytes_check", sql`bytes > 0`),
+	check("donation_proofs_mime_type_check", sql`mime_type = ANY (ARRAY['image/webp'::text, 'application/pdf'::text])`),
+]);
+
 export const donationSubmissionsInApp = app.table("donation_submissions", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
-	linkId: uuid("link_id").notNull(),
-	ownerId: uuid("owner_id").notNull(),
+	linkId: uuid("link_id"),
+	ownerId: uuid("owner_id"),
 	idempotencyKey: uuid("idempotency_key").notNull(),
 	requestHash: bytea("request_hash").notNull(),
 	status: text().default('pending').notNull(),
 	fullName: text("full_name"),
 	gender: text(),
-	phoneEnc: bytea("phone_enc").notNull(),
-	phoneHash: bytea("phone_hash").notNull(),
+	phoneEnc: bytea("phone_enc"),
+	phoneHash: bytea("phone_hash"),
 	emailEnc: bytea("email_enc"),
 	emailHash: bytea("email_hash"),
 	city: text(),
@@ -1136,7 +1163,7 @@ export const donationSubmissionsInApp = app.table("donation_submissions", {
 	paymentMethod: text("payment_method").notNull(),
 	paymentAmount: moneyAmount("payment_amount").notNull(),
 	paymentDate: date("payment_date").notNull(),
-	transactionRef: text("transaction_ref"),
+	transactionRef: text("transaction_ref").notNull(),
 	proofKey: text("proof_key").notNull(),
 	proofMime: text("proof_mime").notNull(),
 	proofBytes: integer("proof_bytes").notNull(),
@@ -1145,15 +1172,19 @@ export const donationSubmissionsInApp = app.table("donation_submissions", {
 	decisionNote: text("decision_note"),
 	donationId: uuid("donation_id"),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	donorId: uuid("donor_id"),
 }, (table) => [
 	index("donation_submissions_decided_by_idx").using("btree", table.decidedBy.asc().nullsLast().op("uuid_ops")),
+	index("donation_submissions_donor_idx").using("btree", table.donorId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")).where(sql`(donor_id IS NOT NULL)`),
 	index("donation_submissions_link_idx").using("btree", table.linkId.asc().nullsLast().op("uuid_ops")),
-	index("donation_submissions_list_idx").using("btree", table.status.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("text_ops")),
+	index("donation_submissions_list_idx").using("btree", table.status.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("text_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")),
 	index("donation_submissions_method_idx").using("btree", table.paymentMethod.asc().nullsLast().op("text_ops")),
-	index("donation_submissions_owner_idx").using("btree", table.ownerId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("uuid_ops")),
+	index("donation_submissions_owner_idx").using("btree", table.ownerId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("uuid_ops")),
 	index("donation_submissions_phone_idx").using("btree", table.phoneHash.asc().nullsLast().op("bytea_ops")),
 	index("donation_submissions_project_name_idx").using("btree", table.projectNameCode.asc().nullsLast().op("text_ops")),
 	index("donation_submissions_project_type_idx").using("btree", table.projectTypeCode.asc().nullsLast().op("text_ops")),
+	index("donation_submissions_reference_idx").using("btree", sql`app.reference_key(transaction_ref)`).where(sql`(status = 'pending'::text)`),
+	index("donation_submissions_rejected_idx").using("btree", table.decidedAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = 'rejected'::text)`),
 	foreignKey({
 			columns: [table.decidedBy],
 			foreignColumns: [usersInApp.id],
@@ -1163,6 +1194,11 @@ export const donationSubmissionsInApp = app.table("donation_submissions", {
 			columns: [table.donationId],
 			foreignColumns: [donationsInApp.id],
 			name: "donation_submissions_donation_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.donorId],
+			foreignColumns: [donorsInApp.id],
+			name: "donation_submissions_donor_id_fkey"
 		}),
 	foreignKey({
 			columns: [table.linkId],
@@ -1203,40 +1239,17 @@ export const donationSubmissionsInApp = app.table("donation_submissions", {
 	check("donation_submissions_decision_note_check", sql`length(decision_note) <= 500`),
 	check("donation_submissions_full_name_check", sql`(length(full_name) >= 2) AND (length(full_name) <= 160)`),
 	check("donation_submissions_gender_check", sql`gender = ANY (ARRAY['female'::text, 'male'::text])`),
+	check("donation_submissions_link_details", sql`(link_id IS NULL) OR ((owner_id IS NOT NULL) AND (phone_enc IS NOT NULL) AND (phone_hash IS NOT NULL))`),
+	check("donation_submissions_origin", sql`(link_id IS NULL) <> (donor_id IS NULL)`),
 	check("donation_submissions_payment_amount_check", sql`(payment_amount)::numeric > (0)::numeric`),
 	check("donation_submissions_payment_mode_check", sql`payment_mode = ANY (ARRAY['full'::text, 'installment'::text])`),
 	check("donation_submissions_proof_bytes_check", sql`proof_bytes > 0`),
 	check("donation_submissions_proof_mime_check", sql`proof_mime = ANY (ARRAY['image/webp'::text, 'application/pdf'::text])`),
 	check("donation_submissions_purpose_check", sql`length(purpose) <= 500`),
+	check("donation_submissions_reference", sql`length(app.reference_key(transaction_ref)) >= 3`),
 	check("donation_submissions_request_hash_check", sql`octet_length(request_hash) = 32`),
 	check("donation_submissions_status_check", sql`status = ANY (ARRAY['pending'::text, 'accepted'::text, 'rejected'::text])`),
 	check("donation_submissions_transaction_ref_check", sql`length(transaction_ref) <= 120`),
-]);
-
-export const donationProofsInApp = app.table("donation_proofs", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	donationId: uuid("donation_id").notNull(),
-	storageKey: text("storage_key").notNull(),
-	mimeType: text("mime_type").notNull(),
-	bytes: integer().notNull(),
-	uploadedBy: uuid("uploaded_by"),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-}, (table) => [
-	index("donation_proofs_donation_idx").using("btree", table.donationId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")),
-	index("donation_proofs_uploaded_by_idx").using("btree", table.uploadedBy.asc().nullsLast().op("uuid_ops")),
-	foreignKey({
-			columns: [table.donationId],
-			foreignColumns: [donationsInApp.id],
-			name: "donation_proofs_donation_id_fkey"
-		}).onDelete("restrict"),
-	foreignKey({
-			columns: [table.uploadedBy],
-			foreignColumns: [usersInApp.id],
-			name: "donation_proofs_uploaded_by_fkey"
-		}),
-	unique("donation_proofs_storage_key_key").on(table.storageKey),
-	check("donation_proofs_bytes_check", sql`bytes > 0`),
-	check("donation_proofs_mime_type_check", sql`mime_type = ANY (ARRAY['image/webp'::text, 'application/pdf'::text])`),
 ]);
 
 export const rolePermissionsInApp = app.table("role_permissions", {

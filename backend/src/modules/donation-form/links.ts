@@ -41,6 +41,10 @@ export async function closeLink(userId: string, actor: Actor): Promise<DonationF
   return { link: null };
 }
 
+/** Who can have a link, and be given what donors send. */
+export const mayRecordDonations = async (role: string): Promise<boolean> =>
+  (await hasPermission(role, "donors:write")) && (await hasPermission(role, "donations:write"));
+
 export interface OpenLink {
   id: string;
   ownerId: string;
@@ -54,7 +58,7 @@ export async function openLink(token: string): Promise<OpenLink> {
     .innerJoin(users, and(eq(users.id, donationFormLinks.userId), eq(users.isActive, true)))
     .where(and(eq(donationFormLinks.tokenHash, sha256(token)), isNull(donationFormLinks.closedAt)))
     .limit(1);
-  if (!row || !(await hasPermission(row.role, "donors:write")) || !(await hasPermission(row.role, "donations:write"))) {
+  if (!row || !(await mayRecordDonations(row.role))) {
     throw new HttpProblem({
       status: 404,
       slug: DONATION_FORM_CLOSED,

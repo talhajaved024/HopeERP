@@ -330,6 +330,12 @@ Routes added since this table was written (all exist in `backend/src`):
 | GET | `/donations/:id/proofs/:proofId/file` | donors:read | the file itself, inline; audited (`VIEW`, once per 30 min) |
 | DELETE | `/donations/:id/proofs/:proofId` | donations:write + records:remove | for a file attached to the wrong donation |
 
+**From the donor portal** (migration 0063; `donorRoute()`, donor CSRF token, no phone or details): GET `/donor-portal/donation-form` (the lists), POST `/donor-portal/donation-form/proof-uploads`, POST `/donor-portal/submissions` (`Idempotency-Key`), GET `/donor-portal/submissions` (the donor's own waiting and rejected ones, without the staff note). Such a submission belongs to the staff member who added the donor. If there is none, or that account is closed or may no longer record donations, only roles that see all records see it, and what it records belongs to whoever accepts it.
+
+**Reference number** (owner's rule, 22 Dec 2026): `payment.transactionRef` is required on both donor forms. 409 `reference-already-used` when it is on a payment that is not reversed, or on a waiting submission, with the same method or the same amount. Compared without spaces, dashes and case; two forms sent at once wait for each other (advisory lock). Accept with `warnIfDuplicate` also asks when the number was recorded in the meantime. Staff forms keep their own rule: optional, unique per method.
+
+**Retention** (owner's rule, 22 Dec 2026): maintenance task `purge-submissions`, every 6 hours, deletes submissions rejected more than 90 days ago and their proof. Backups keep them up to 14 days longer.
+
 Proof files: JPEG, PNG or WebP (re-encoded to WebP) or PDF, at most 10 MB, checked by content. A PDF is kept as sent; one with scripts, a launch action or embedded files is refused. That is a plain-text check, not a virus scan: compressed parts of a PDF are not opened. Files are served by the API with the session and data scope checked, never through a storage link, and donors don't see them.
 
 **Donor portal** (migration 0030; module `donor-portal`, mounted at `/donor-portal`, outside the staff routes and not reachable inside a view). Donors are separate accounts (`app.donor_accounts`) with their own cookies and an access token of audience `hope-donor`; `donorRoute()` marks a route that needs a donor session, checked live on every request.

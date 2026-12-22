@@ -6,7 +6,7 @@
 | **Written by** | Claude Code, 2026-12-22 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "We need to design a form like there's a google form That takes information of Donor like we take in our app and record donor. Then onwards The donation exactly as our donation input form works. And we need to generate a link from our app […] if the phone number is already present then it welocmoes that user with its name and then starts to record the donation process accordingly" |
-| **Backend** | Done and tested (`app_context.md` entry 2026-12-22 "Donation form for donors and payment proofs: API", migration `0062`) |
+| **Backend** | Done and tested (`app_context.md` entry 2026-12-22 "Donation form for donors and payment proofs: API", and "Reference number, donor-portal donations, 90-day clean-up: API"; migrations `0062`–`0064`) |
 | **Depends on** | FE-014 (its upload field and viewer) |
 | **Size** | L |
 
@@ -22,19 +22,22 @@ The owner's:
 - **Staff check first.** Nothing is recorded until staff press Accept. The donor is told it was received and will be confirmed.
 - **Greeting with a partly hidden name:** "Welcome back, Ahmed K." The API sends only that; never ask for or show more.
 - **One link per staff member**, reusable. It can be switched off or replaced.
-- **The payment proof is required** on this form.
+- **The payment proof is required** on this form, and so is the **reference number** printed on it. That number identifies the
+  payment: the same one is refused the second time.
+- **Rejected submissions are deleted after 90 days**, with their proof.
 
 Claude's:
 
 - **Not on the public form**, because they are for staff: notes, source, reference code, HOPE Club number, campaign, and the choice
   of one project record. Staff add them on the donation afterwards.
+- The reference number is the payment's Transaction ID (`payment.transactionRef`). One field, not two; staff forms keep their label.
 - **One date:** the date of payment. It also becomes the donation date.
 - Staff can't change a submission. They reject it and ask the donor to send it again, or accept it and edit the donation.
 
 ## 3. API contract
 
 Types and schemas: `packages/shared/src/donation-form.ts`. Constants: `DONATION_FORM_PATH`, `DONATION_FORM_API`,
-`DONATION_FORM_CLOSED`, `DONOR_CHOICE_NEEDED`.
+`DONATION_FORM_CLOSED`, `DONOR_CHOICE_NEEDED`, `REFERENCE_USED`, `SUBMISSION_RETENTION_DAYS`.
 
 **Public. No session, no CSRF token. The token goes in the body, never in an API address:**
 
@@ -63,6 +66,7 @@ Types and schemas: `packages/shared/src/donation-form.ts`. Constants: `DONATION_
 - 404 `donation-form-closed` on any public call: the link stopped working. Replace the form with the closed page.
 - 422 on submit: paths are the form's fields (`donor.fullName`, `paymentMode`, `payment.paymentDate`, `proofKey` …).
 - 429 on any public call: "Too many tries. Please wait a few minutes." Respect `Retry-After`, keep what was typed.
+- 409 `reference-already-used` (`REFERENCE_USED`) on submit: go to the payment step and show the message at Reference No.
 - 409 `idempotency-key-reused` on submit: a changed form was sent with a used key. Say the first version was already received.
 - 409 `donor-choice-needed` on accept: show `detail` and let staff choose (step 5 below).
 - 409 `possible-duplicate` on accept: the dialog of FE-012. "Save anyway" sends the same body without `warnIfDuplicate`.
@@ -92,7 +96,8 @@ Phone first: most donors open it from WhatsApp. HOPE Club logo, large fields, no
    **Not registered:** full name (required), gender, email, city, country, as on the staff donor form. If the donor goes back and
    changes the number, check again and drop the greeting.
 3. **Donation:** amount, project, project type (`projectTypesFor`), purpose, given on behalf of. **Payment:** full or installment,
-   paid via, amount paid (equal to the amount and locked for full), date, transaction ID. **Payment proof**, required.
+   paid via, amount paid (equal to the amount and locked for full), date. **Payment proof**, required. **Reference No.**, required,
+   beside the proof; hint: "The reference or transaction number printed on your payment receipt."
 4. **Review and send.** One `Idempotency-Key` per opened form; keep it for retries.
 5. **Done:**
    > **Thank you. We have received your donation details.**
@@ -112,13 +117,16 @@ Never store what the donor typed in `localStorage`, `sessionStorage` or the addr
    "The old link stops working at once. Donors who have it will need the new one.") and **Switch off** (confirm). With no link:
    **Create my link**.
 2. **List:** tabs Waiting, Accepted, Rejected, All. Donor (typed name, else the match's name, else the phone number), amount, project,
-   paid via, date sent, representative, status. The amount opens the proof, as in FE-014.
+   paid via, reference no., date sent, representative, status. The amount opens the proof, as in FE-014. Mark the ones from a donor's
+   own account (`channel: "portal"`) "Donor portal": those have no typed details, and `matches` holds the donor (`by: "account"`).
+   With no `representative`: "Not assigned"; on the detail page add "It will belong to whoever accepts it."
 3. **Detail:** what the donor typed, beside the proof. Say what Accept will do: "New donor" when `matches` is empty, or "Registered
    donor DN-000123, Ahmed Khan" with a link.
 4. **Accept:** send `warnIfDuplicate: true` first. Hide it without `payments:write` and say why. When accepted, link to the donation.
 5. **Several matches by phone, or a match by email only:** staff choose before accepting. Several by phone: pick one (`donorId`).
    Email only: "Same person" (`donorId`) or "Someone else: add without the email address" (`withoutEmail: true`).
-6. **Reject:** optional note for staff. The donor isn't told automatically: say so in the dialog.
+6. **Reject:** optional note for staff. Dialog text: "Nothing will be recorded. The donor is not told automatically. This form and its
+   proof are deleted after 90 days." (A donor who sent it from the portal sees "Not accepted" there, without the note.)
 
 Also cover: loading, empty, errors, a read-only view (no buttons), 360 px, dark theme.
 
@@ -126,7 +134,7 @@ Also cover: loading, empty, errors, a read-only view (no buttons), 360 px, dark 
 
 - **AC1** A new donor and a registered donor can both finish the form on a 360 px screen; the registered one gives no details again.
 - **AC2** The phone check runs while typing, but not on every key; a late answer never replaces a newer one.
-- **AC3** The form can't be sent without a proof. A refused or failed send loses nothing typed, and a retry uses the same key.
+- **AC3** The form can't be sent without a proof and a reference number. A number that was already used shows its message at that field. A refused or failed send loses nothing typed, and a retry uses the same key.
 - **AC4** The final page has the donor-portal message above.
 - **AC5** Closed links and 429 show their messages. A donor never sees a technical error.
 - **AC6** Staff can create, copy, share, replace and switch off their own link.
@@ -140,7 +148,8 @@ Also cover: loading, empty, errors, a read-only view (no buttons), 360 px, dark 
 
 ## 6. Out of scope
 
-Editing a submission; messaging the donor when it is accepted or rejected; creating a donor-portal account from the form; an Urdu
+Editing a submission; messaging the donor when it is accepted or rejected; creating a donor-portal account from the form; sending from the donor portal (FE-016, but
+build the donation, payment and review steps so that it can reuse them); an Urdu
 version; online payment.
 
 ## 7. Pointers

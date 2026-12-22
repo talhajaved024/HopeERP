@@ -1,19 +1,33 @@
-import { and, eq, isNull } from "drizzle-orm";
-import type { DonationForm, FormPhone, FormPhoneResult, FormProofPresign, FormSubmit, ImagePresigned } from "@hope/shared";
+import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import {
+  REFERENCE_USED,
+  type DonationForm,
+  type DonorSubmission,
+  type DonorSubmissionList,
+  type FormPhone,
+  type FormPhoneResult,
+  type FormProofPresign,
+  type FormSubmit,
+  type ImagePresigned,
+  type PortalSubmit,
+  type ProofPresign,
+} from "@hope/shared";
 import { db, type Executor } from "../../db/client";
-import { donationSubmissions, donors } from "../../db/tables";
+import { donationSubmissions, donors, projectNames, projectTypes, users } from "../../db/tables";
 import { withAuditTx } from "../../db/tx";
 import { limitDonationForm } from "../../middleware/rate-limit";
 import { encryptField } from "../../lib/crypto";
+import { toIso } from "../../lib/dates";
 import { keyReused } from "../../lib/once";
-import { validationFailed } from "../../lib/problem";
+import { HttpProblem, notFound, validationFailed } from "../../lib/problem";
 import { assertPaymentMode, projectChoice } from "../donations/service";
 import { discardFiles, presignProof, publishProof, type PublishedProof } from "../donation-proofs/files";
 import { emailLookup, phoneLookup, requestLookup } from "../donors/contacts";
 import { getCatalog } from "../lookups/catalog";
 import { notify } from "../notifications/events";
 import { assertPayable } from "../payments/service";
-import { openLink } from "./links";
+import { mayRecordDonations, openLink } from "./links";
+import { referenceUsed } from "./references";
 
 /** Active donors with this number, however it was typed. More than one only for records older than the one-number rule. */
 export function donorsByPhone(ex: Executor, phoneHash: Buffer) {
@@ -36,8 +50,8 @@ export function greetingName(fullName: string): string {
   return last ? `${first} ${last.toUpperCase()}.` : `${[...first].slice(0, 2).join("")}…`;
 }
 
-export async function openForm(token: string): Promise<DonationForm> {
-  await openLink(token);
+/** The lists the form offers, on the public page and in the donor portal. */
+export async function formLists(): Promise<DonationForm> {
   const { projectNames, projectTypes, paymentMethods, statuses } = await getCatalog();
   return {
     projectNames: [...projectNames],
@@ -47,6 +61,11 @@ export async function openForm(token: string): Promise<DonationForm> {
     genders: [...statuses.gender],
     paymentModes: [...statuses.payment_mode],
   };
+}
+
+export async function openForm(token: string): Promise<DonationForm> {
+  await openLink(token);
+  return formLists();
 }
 
 export async function checkPhone(input: FormPhone, ip: string | null): Promise<FormPhoneResult> {
@@ -70,42 +89,58 @@ async function receivedBefore(key: string, requestHash: Buffer): Promise<boolean
   return earlier !== undefined;
 }
 
-/**
- * Stores the form for staff to check. No donor, donation or payment is recorded here. The answer says
- * nothing about whether the email address or Transaction ID is already known: staff see that.
- */
-export async function submitForm(input: FormSubmit, idempotencyKey: string, ip: string | null): Promise<{ replayed: boolean }> {
-  const link = await openLink(input.token);
-  const requestHash = requestLookup(JSON.stringify(input));
-  if (await receivedBefore(idempotencyKey, requestHash)) return { replayed: true };
-  await limitDonationForm("submit", ip, link.id);
+const REFERENCE_MESSAGE = "We already have a donation with this reference number. Check the number on your receipt, or contact our representative.";
 
-  if (!input.proofKey.startsWith(`quarantine/proofs/${link.id}/`)) throw validationFailed([{ path: "proofKey", message: "Upload the file again" }]);
+/** Where a form came from: a staff member's link, or a donor's own portal account. */
+type Origin =
+  | { linkId: string; ownerId: string; donor: null; contact: Pick<FormSubmit, "phone" | "donor"> }
+  | { linkId: null; ownerId: string | null; donor: DonorRef; contact: null };
+type DonorRef = { id: string; donorCode: string; fullName: string };
+
+/**
+ * Stores a form for staff to check. No donor, donation or payment is recorded here. `folder` is where its
+ * proof was uploaded: nobody can send a file that someone else uploaded.
+ */
+async function receive(origin: Origin, folder: string, input: PortalSubmit, request: { key: string; hash: Buffer; ip: string | null }): Promise<void> {
+  if (!input.proofKey.startsWith(`quarantine/proofs/${folder}/`)) throw validationFailed([{ path: "proofKey", message: "Upload the file again" }]);
   assertPaymentMode(input);
   await assertPayable(input.payment, "payment.");
   await projectChoice(input.projectNameCode ?? null, input.projectTypeCode ?? null);
-  const [known] = await donorsByPhone(db, phoneLookup(input.phone));
-  if (!known && !input.donor) throw validationFailed([{ path: "donor.fullName", message: "Enter your full name" }]);
+  const { contact } = origin;
+  const known = origin.donor ?? (await donorsByPhone(db, phoneLookup(origin.contact.phone)))[0];
+  if (!known && !contact?.donor) throw validationFailed([{ path: "donor.fullName", message: "Enter your full name" }]);
 
   let proof: PublishedProof | null = null;
   try {
     const published = (proof = await publishProof(input.proofKey));
-    await withAuditTx({ id: null, ip }, async (tx) => {
+    await withAuditTx({ id: null, ip: request.ip }, async (tx) => {
+      // Two forms with one reference number wait for each other here, so the second one is refused.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(app.reference_key(${input.payment.transactionRef}), 62))`);
+      if (await referenceUsed(tx, input.payment)) {
+        throw new HttpProblem({
+          status: 409,
+          slug: REFERENCE_USED,
+          title: "This donation was already sent",
+          detail: REFERENCE_MESSAGE,
+          errors: [{ path: "payment.transactionRef", message: REFERENCE_MESSAGE }],
+        });
+      }
       const [row] = await tx
         .insert(donationSubmissions)
         .values({
-          linkId: link.id,
-          ownerId: link.ownerId,
-          idempotencyKey,
-          requestHash,
-          fullName: input.donor?.fullName ?? null,
-          gender: input.donor?.gender ?? null,
-          phoneEnc: encryptField(input.phone),
-          phoneHash: phoneLookup(input.phone),
-          emailEnc: input.donor?.email ? encryptField(input.donor.email) : null,
-          emailHash: input.donor?.email ? emailLookup(input.donor.email) : null,
-          city: input.donor?.city ?? null,
-          country: input.donor?.country ?? null,
+          linkId: origin.linkId,
+          donorId: origin.donor?.id ?? null,
+          ownerId: origin.ownerId,
+          idempotencyKey: request.key,
+          requestHash: request.hash,
+          fullName: contact?.donor?.fullName ?? null,
+          gender: contact?.donor?.gender ?? null,
+          phoneEnc: contact ? encryptField(contact.phone) : null,
+          phoneHash: contact ? phoneLookup(contact.phone) : null,
+          emailEnc: contact?.donor?.email ? encryptField(contact.donor.email) : null,
+          emailHash: contact?.donor?.email ? emailLookup(contact.donor.email) : null,
+          city: contact?.donor?.city ?? null,
+          country: contact?.donor?.country ?? null,
           amount: input.amount,
           currency: input.currency,
           purpose: input.purpose ?? null,
@@ -116,7 +151,7 @@ export async function submitForm(input: FormSubmit, idempotencyKey: string, ip: 
           paymentMethod: input.payment.method,
           paymentAmount: input.payment.amount,
           paymentDate: input.payment.paymentDate,
-          transactionRef: input.payment.transactionRef ?? null,
+          transactionRef: input.payment.transactionRef,
           proofKey: published.key,
           proofMime: published.mime,
           proofBytes: published.bytes,
@@ -127,15 +162,87 @@ export async function submitForm(input: FormSubmit, idempotencyKey: string, ip: 
         kind: "donation_submitted",
         actorId: null,
         entity: { type: "submission", id: row.id },
-        summary: { subject: known?.fullName ?? input.donor?.fullName, code: known?.donorCode, amount: input.amount, currency: input.currency },
+        summary: { subject: known?.fullName ?? contact?.donor?.fullName, code: known?.donorCode, amount: input.amount, currency: input.currency },
       });
     });
   } catch (err) {
     if (proof) await discardFiles([proof.key]);
-    // Sent twice at once: the other request saved it, and may have used up the upload.
-    if (await receivedBefore(idempotencyKey, requestHash)) return { replayed: true };
     throw err;
   }
   await discardFiles([input.proofKey]);
-  return { replayed: false };
+}
+
+/** Runs `send` unless this form was already received; the same form sent twice at once is received once. */
+async function once(request: { key: string; hash: Buffer }, send: () => Promise<void>): Promise<{ replayed: boolean }> {
+  if (await receivedBefore(request.key, request.hash)) return { replayed: true };
+  try {
+    await send();
+    return { replayed: false };
+  } catch (err) {
+    // The other request saved it, and may have used up the upload or the reference number.
+    if (await receivedBefore(request.key, request.hash)) return { replayed: true };
+    throw err;
+  }
+}
+
+/** From a staff member's link. The answer says nothing about whether the email address is already known. */
+export async function submitForm(input: FormSubmit, key: string, ip: string | null): Promise<{ replayed: boolean }> {
+  const link = await openLink(input.token);
+  const request = { key, hash: requestLookup(JSON.stringify(input)), ip };
+  return once(request, async () => {
+    await limitDonationForm("submit", ip, link.id);
+    await receive({ linkId: link.id, ownerId: link.ownerId, donor: null, contact: input }, link.id, input, request);
+  });
+}
+
+// ---------- The donor's own portal account ------------------------------
+export async function presignPortalUpload(accountId: string, input: ProofPresign, ip: string | null): Promise<ImagePresigned> {
+  await limitDonationForm("upload", ip, accountId);
+  return presignProof(accountId, input);
+}
+
+/**
+ * From a signed-in donor. It goes to the staff member who added the donor, if they can still record
+ * donations; otherwise to nobody in particular, and roles that see all records take care of it.
+ */
+export async function submitFromPortal(account: { accountId: string; donorId: string }, input: PortalSubmit, key: string, ip: string | null): Promise<{ replayed: boolean }> {
+  const request = { key, hash: requestLookup(JSON.stringify([account.donorId, input])), ip };
+  return once(request, async () => {
+    await limitDonationForm("submit", ip, account.accountId);
+    const [donor] = await db
+      .select({ id: donors.id, donorCode: donors.donorCode, fullName: donors.fullName, ownerId: users.id, role: users.role })
+      .from(donors)
+      .leftJoin(users, and(eq(users.id, donors.createdBy), eq(users.isActive, true)))
+      .where(and(eq(donors.id, account.donorId), isNull(donors.deletedAt)))
+      .limit(1);
+    if (!donor) throw notFound("Donor");
+    const ownerId = donor.ownerId && donor.role && (await mayRecordDonations(donor.role)) ? donor.ownerId : null;
+    await receive({ linkId: null, ownerId, donor, contact: null }, account.accountId, input, request);
+  });
+}
+
+/** What this donor sent from the portal that is still waiting, or was rejected. The staff note is not shown. */
+export async function listOwnSubmissions(donorId: string): Promise<DonorSubmissionList> {
+  const s = donationSubmissions;
+  const rows = await db
+    .select({ row: s, projectNameLabel: projectNames.label, projectTypeLabel: projectTypes.label })
+    .from(s)
+    .leftJoin(projectNames, eq(projectNames.code, s.projectNameCode))
+    .leftJoin(projectTypes, eq(projectTypes.code, s.projectTypeCode))
+    .where(and(eq(s.donorId, donorId), ne(s.status, "accepted")))
+    .orderBy(desc(s.createdAt))
+    .limit(100);
+  return {
+    data: rows.map(({ row, projectNameLabel, projectTypeLabel }) => ({
+      id: row.id,
+      status: row.status as DonorSubmission["status"],
+      createdAt: toIso(row.createdAt),
+      amount: row.amount,
+      currency: row.currency,
+      paymentDate: row.paymentDate,
+      referenceNo: row.transactionRef,
+      projectNameLabel,
+      projectTypeLabel,
+    })),
+  };
 }

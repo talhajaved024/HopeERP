@@ -209,7 +209,7 @@ without one, the donation remembers the project and type and is attached later. 
 
 ## Donation form for donors, and payment proofs
 
-*The API is ready (migration `0062`, 22 Dec 2026). The screens are handoffs FE-014 and FE-015.*
+*The API is ready (migrations `0062`–`0064`, 22 Dec 2026). The screens are handoffs FE-014, FE-015 and FE-016.*
 
 - **One link per staff member** (`/give/…`), to share on WhatsApp. It works any number of times until its owner switches it off or
   replaces it. It also stops when the owner's account is deactivated or may no longer record donors and donations.
@@ -217,9 +217,13 @@ without one, the donation remembers the project and type and is attached later. 
   ("Welcome back, Ahmed K.") and goes straight to the donation. Anyone else gives their details first.
 - **The payment proof is required on the form**: the donor's bank slip or screenshot, as an image or PDF up to 10 MB. It is not one
   of the club's numbered receipts.
+- **The reference number on that slip is required too**, and identifies the payment. The same number with the same method or amount is
+  refused, however it is typed, if it is already on a payment or on a form that is still waiting. It becomes the payment's Transaction ID.
+- **A donor signed in to the donor portal can send a donation as well**, without phone number or details. It goes to the staff member
+  who added the donor. If there is none, roles that see all records handle it, and it belongs to whoever accepts it.
 - **Nothing is recorded until staff accept it.** The form waits in Donor submissions. Accepting records donor, donation and payment
   together, in the name of the link's owner. The phone number is checked again at that moment, so a donor is never added twice.
-  Rejecting records nothing.
+  Rejecting records nothing. A rejected form and its proof are deleted after 90 days.
 - **Who sees submissions:** the link's owner, and roles that see all records. They get a "Donation form received" notification, so
   Finance and Project Manager now have a bell too. Accepting also needs `payments:write`.
 - **Staff can attach a proof as well**, optionally: on a new donation or later, up to 10 per donation. Removing one needs

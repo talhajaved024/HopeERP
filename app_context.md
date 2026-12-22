@@ -2832,3 +2832,24 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - Rejected submissions and their proof files are kept. No rule for deleting them has been decided.
 - A stranger with a link can still learn whether a phone number belongs to a donor, and see the partly hidden name. The limits slow this down; they don't prevent it.
 - The migration is applied to the development database.
+
+## 2026-12-22 — Reference number, donor-portal donations, 90-day clean-up: API
+
+**Implemented by Claude Code, at the owner's request.** API and database only, on top of the entry above. The screens are in handoffs FE-015 (updated) and FE-016 (new, donor portal).
+
+### Behaviour
+- **Reference No. is required** on what donors send: the number printed on their payment slip. It becomes the payment's Transaction ID. A number that is already on a payment, or on a form that is still waiting, is refused when the method or the amount is the same too. Spaces, dashes and capital letters make no difference. Two different banks can give the same number, so another method with another amount is accepted. After a rejection or a reversed payment the number can be used again. Staff forms are unchanged: optional there.
+- **When staff accept**, they are also asked if a colleague recorded the same reference number in the meantime.
+- **A donor signed in to the donor portal can send a donation**, with proof and reference number but no personal details. It waits for the same check by staff. It goes to the staff member who added the donor. If there is none, or that person can no longer record donations, only roles that see all records see it, and it belongs to whoever accepts it. The donor sees their waiting and rejected ones, without the staff note.
+- **Rejected submissions are deleted 90 days after the decision** (owner's decision), with their proof file. The database refuses to delete any other submission. The audit log is kept for good, so it no longer copies what a donor typed on a submission.
+
+### Files
+- Migrations `0063_donor_submissions.sql` and `0064_payment_reference_index.sql`; `backend/src/modules/donation-form/` (new `references.ts`), donor portal routes, the maintenance jobs; `packages/shared/src/donation-form.ts`.
+
+### Tests
+- Backend 594, front-end unit tests 459, all passing. `donation-form.test.ts` now has 36 tests.
+
+### Not verified, and things to know
+- The browser tests were not run again after this entry's changes. No screen has changed.
+- Nightly backups are kept for 14 days, so a deleted submission can still be in a backup for that long.
+- Both migrations are applied to the development database.

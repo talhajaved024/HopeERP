@@ -1,6 +1,7 @@
 import { refreshDashboard } from "../modules/dashboard/service";
 import { processImage, type ImageJob, type ImageJobResult } from "../modules/images/service";
 import { processDonationMedia, type DonationMediaJob, type DonationMediaJobResult } from "../modules/donation-media/service";
+import { purgeRejectedSubmissions } from "../modules/donation-form/submissions";
 import { sweepImpersonations } from "../modules/impersonations/service";
 import { purgeSecurityEvents } from "../modules/security/monitor";
 import { purgeNotifications } from "../modules/notifications/service";
@@ -13,10 +14,11 @@ import { registerProcessor } from "./queue";
 
 /**
  * Maintenance: recalculate the dashboard's monthly figures; record the end of stopped
- * impersonations; purge old security events and notifications; delete abandoned uploads.
+ * impersonations; purge old security events and notifications; delete abandoned uploads and old
+ * rejected submissions.
  */
 export interface MaintenanceJob {
-  task: "refresh-dashboard" | "sweep-impersonations" | "security-maintenance" | "purge-notifications" | "purge-uploads";
+  task: "refresh-dashboard" | "sweep-impersonations" | "security-maintenance" | "purge-notifications" | "purge-uploads" | "purge-submissions";
 }
 
 export const DASHBOARD_REFRESH_MS = 10 * 60_000;
@@ -39,7 +41,9 @@ export function registerAllProcessors(): void {
           ? purgeNotifications()
           : data.task === "purge-uploads"
             ? purgeAbandonedUploads()
-            : refreshDashboard(),
+            : data.task === "purge-submissions"
+              ? purgeRejectedSubmissions()
+              : refreshDashboard(),
   );
   registerProcessor<ImportJob, { importId: string; status: string }>("imports", (data) =>
     data.kind === "analyse" ? analyseImport(data.importId) : commitImport(data.importId, data.actorId, data.onBehalfOf ?? null),

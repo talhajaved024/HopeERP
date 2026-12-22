@@ -79,6 +79,12 @@ try {
 } catch (err) {
   logger.warn({ err }, "could not schedule the abandoned-upload sweep");
 }
+// Submissions rejected more than 90 days ago are deleted, with their payment proof.
+try {
+  await scheduleRepeating("maintenance", "purge-submissions", 6 * 60 * 60_000, { task: "purge-submissions" });
+} catch (err) {
+  logger.warn({ err }, "could not schedule the purge of rejected submissions");
+}
 
 const server: Server = createApp().listen(env.port, () => {
   logger.info({ port: env.port, env: env.nodeEnv }, "HOPE ERP API listening");

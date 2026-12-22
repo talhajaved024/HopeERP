@@ -12,7 +12,10 @@ import type { LookupOption, ProjectTypeOption, StatusOption } from "./lookups";
  *    together) or reject it (nothing is recorded);
  *  - the phone number comes first. A registered donor is greeted by a partly hidden name and gives no
  *    details again;
- *  - the payment proof (image or PDF) is required here and optional when staff record a donation.
+ *  - the payment proof (image or PDF) is required here and optional when staff record a donation;
+ *  - so is the reference number printed on it (`payment.transactionRef`, the staff form's Transaction ID).
+ *    The same one is not taken twice: 409 `REFERENCE_USED`;
+ *  - a donor signed in to the donor portal sends a donation the same way, without phone or details.
  */
 
 // ---------- Payment proofs -------------------------------------------
@@ -78,26 +81,59 @@ export type FormProofPresign = z.infer<typeof formProofPresignSchema>;
 
 export const formDonorSchema = donorCreateSchema.pick({ fullName: true, gender: true, email: true, city: true, country: true });
 
-/** POST /donation-form/submissions, with an Idempotency-Key (one per opened form). */
-export const formSubmitSchema = donationCreateSchema
+const REFERENCE_REQUIRED = "Enter the reference number from your payment receipt";
+/** Compared without spaces, dashes and case, so at least 3 letters or digits must remain. */
+const referenceNo = z
+  .string({ error: REFERENCE_REQUIRED })
+  .trim()
+  .max(120)
+  .refine((v) => v.replace(/[^A-Za-z0-9]/g, "").length >= 3, REFERENCE_REQUIRED);
+
+/** POST /donor-portal/submissions, with an Idempotency-Key (one per opened form). */
+export const portalSubmitSchema = donationCreateSchema
   .pick({ amount: true, currency: true, purpose: true, beneficiaryName: true, projectNameCode: true, projectTypeCode: true })
   .extend({
-    token,
-    phone,
-    /** Required (422 on `donor.fullName`) when the phone number is not registered. */
-    donor: formDonorSchema.optional(),
     /** full: `payment.amount` equals `amount`; installment: it is smaller. */
     paymentMode: z.enum(PAYMENT_MODES, "Choose how you are paying"),
-    payment: paymentCreateSchema.omit({ warnIfDuplicate: true }),
+    payment: paymentCreateSchema.omit({ warnIfDuplicate: true }).extend({ transactionRef: referenceNo }),
     proofKey: z
       .string({ error: "Add your payment receipt" })
       .regex(/^quarantine\/proofs\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/, "Upload the file again"),
   });
+export type PortalSubmit = z.infer<typeof portalSubmitSchema>;
+export type PortalSubmitInput = z.input<typeof portalSubmitSchema>;
+
+/** POST /donation-form/submissions, with an Idempotency-Key (one per opened form). */
+export const formSubmitSchema = portalSubmitSchema.extend({
+  token,
+  phone,
+  /** Required (422 on `donor.fullName`) when the phone number is not registered. */
+  donor: formDonorSchema.optional(),
+});
 export type FormSubmit = z.infer<typeof formSubmitSchema>;
 export type FormSubmitInput = z.input<typeof formSubmitSchema>;
 /** 201, or 200 when the same form was sent again. */
 export interface FormSubmitted {
   received: true;
+}
+
+/**
+ * GET /donor-portal/submissions: what the signed-in donor sent from the portal and is not a donation yet,
+ * newest first. An accepted one is in their donations instead; a rejected one is listed for 90 days.
+ */
+export interface DonorSubmission {
+  id: string;
+  status: Exclude<SubmissionStatus, "accepted">;
+  createdAt: string;
+  amount: string;
+  currency: string;
+  paymentDate: string;
+  referenceNo: string;
+  projectNameLabel: string | null;
+  projectTypeLabel: string | null;
+}
+export interface DonorSubmissionList {
+  data: DonorSubmission[];
 }
 
 // ---------- Staff: their link ----------------------------------------
@@ -118,19 +154,22 @@ export interface SubmissionMatch {
   donorId: string;
   donorCode: string;
   fullName: string;
-  by: "phone" | "email";
+  /** account: sent from this donor's own portal account, so there is nothing to choose. */
+  by: "phone" | "email" | "account";
 }
 
 export interface DonationSubmission {
   id: string;
   /** Labels: status kind `submission_status`. */
   status: SubmissionStatus;
+  /** link: a staff member's public link. portal: the donor's own portal account. */
+  channel: "link" | "portal";
   createdAt: string;
-  /** As the donor typed it. `fullName` is null when the number was already registered. */
+  /** As the donor typed it. `fullName` is null when the number was already registered; all null from the portal. */
   donor: {
     fullName: string | null;
     gender: Gender | null;
-    phone: string;
+    phone: string | null;
     email: string | null;
     city: string | null;
     country: string | null;
@@ -149,9 +188,12 @@ export interface DonationSubmission {
   projectTypeCode: string | null;
   projectTypeLabel: string | null;
   paymentMode: PaymentMode;
-  payment: { method: PaymentMethod; amount: string; paymentDate: string; transactionRef: string | null };
+  payment: { method: PaymentMethod; amount: string; paymentDate: string; transactionRef: string };
   proofKind: ProofKind;
-  /** Whose link it came through: the donor and donation will belong to them. Null when hidden from the reader. */
+  /**
+   * Whose link it came through, or who added the donor: what it records will belong to them. Null when
+   * hidden from the reader, or when nobody is responsible yet: it then belongs to whoever accepts it.
+   */
   representative: string | null;
   decidedAt: string | null;
   decidedByName: string | null;
@@ -166,7 +208,7 @@ export const submissionAcceptSchema = z.object({
   donorId: idSchema.optional(),
   /** The email address belongs to another donor who is not this person: add the new donor without it. */
   withoutEmail: z.boolean().optional(),
-  /** Ask (409 `POSSIBLE_DUPLICATE`) when the donor has a donation of the same amount and date. */
+  /** Ask (409 `POSSIBLE_DUPLICATE`) when the reference number, or a donation of the same amount and date, is recorded already. */
   warnIfDuplicate: z.boolean().optional(),
 });
 export type SubmissionAccept = z.infer<typeof submissionAcceptSchema>;

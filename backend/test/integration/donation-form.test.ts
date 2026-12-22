@@ -1,10 +1,11 @@
-/** The public donation form, donor submissions and payment proofs (migration 0062). */
+/** The public donation form, donor submissions and payment proofs (migrations 0062–0064). */
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import sharp from "sharp";
-import type { Donation, DonationProofList, DonationSubmission, Donor, FormPhoneResult, ImagePresigned, Paginated } from "@hope/shared";
+import { COOKIE_DONOR_CSRF, CSRF_HEADER, type Donation, type DonationProofList, type DonationSubmission, type Donor, type FormPhoneResult, type ImagePresigned, type Paginated } from "@hope/shared";
 import { setStorage } from "../../src/lib/storage";
 import { greetingName } from "../../src/modules/donation-form/public";
+import { purgeRejectedSubmissions } from "../../src/modules/donation-form/submissions";
 import { Client, PASSWORD, asOperator, clientFor, memoryStorage, problem, query, slug, uniquePhone, type TestUser } from "../helpers";
 
 // The roles' real data scopes apply here: project managers see only their own records, finance sees all.
@@ -181,6 +182,11 @@ describe("sending the form", () => {
     ]);
     expect(text).not.toContain("9871234");
     expect(text).not.toContain("hidden.contact");
+    // The audit log is kept for good and submissions are not: it holds nothing the donor typed about themselves.
+    const history = await query<{ text: string }>("SELECT new_data::text AS text FROM audit_log WHERE record_id = $1 AND action = 'INSERT'", [sub.id]);
+    expect(history).toHaveLength(1);
+    expect(history[0]?.text).toContain('"amount"');
+    expect(history[0]?.text).not.toMatch(/Hidden|phone|email|transaction_ref/);
   });
 
   it("asks a new donor for their name, and a registered one for nothing", async () => {
@@ -227,15 +233,18 @@ describe("sending the form", () => {
 
   it("applies the donation form's money rules", async () => {
     const payment = { method: "bank_transfer", amount: "5000", paymentDate: "2026-12-20" };
+    const ref = { transactionRef: "MONEY-RULES-1" };
     const cases: [Record<string, unknown>, string][] = [
       [{ amount: "0" }, "amount"],
       [{ paymentMode: undefined }, "paymentMode"],
       [{ paymentMode: "installment" }, "paymentMode"],
-      [{ payment: { ...payment, amount: "4000" } }, "paymentMode"],
-      [{ paymentMode: "installment", payment: { ...payment, amount: "6000" } }, "paymentMode"],
-      [{ payment: { ...payment, method: "no_such_method" } }, "payment.method"],
-      [{ payment: { ...payment, paymentDate: "2099-01-01" } }, "payment.paymentDate"],
+      [{ payment: { ...payment, ...ref, amount: "4000" } }, "paymentMode"],
+      [{ paymentMode: "installment", payment: { ...payment, ...ref, amount: "6000" } }, "paymentMode"],
+      [{ payment: { ...payment, ...ref, method: "no_such_method" } }, "payment.method"],
+      [{ payment: { ...payment, ...ref, paymentDate: "2099-01-01" } }, "payment.paymentDate"],
       [{ projectNameCode: "no_such_project" }, "projectNameCode"],
+      [{ payment }, "payment.transactionRef"],
+      [{ payment: { ...payment, transactionRef: " - 1 " } }, "payment.transactionRef"],
     ];
     for (const [extra, path] of cases) {
       const res = await send(await form(extra));
@@ -257,6 +266,32 @@ describe("sending the form", () => {
     expect(results.map((r) => r.status).sort()).toEqual([200, 201]);
     const [row] = await query<{ n: number }>("SELECT count(*)::int AS n FROM donation_submissions WHERE idempotency_key IN ($1, $2)", [key, together]);
     expect(row?.n).toBe(2);
+  });
+
+  it("takes one reference number once, however it is typed, also when both arrive together", async () => {
+    const pay = (transactionRef: string, extra: Record<string, unknown> = {}) => ({ method: "bank_transfer", amount: "5000", paymentDate: "2026-12-20", transactionRef, ...extra });
+    const number = `FT ${randomUUID().slice(0, 13)}`;
+    const first = await submission({ payment: pay(number) });
+    const methods = (await anyone().post(`${F}/open`, { token })).body.paymentMethods as { code: string }[];
+    const otherMethod = methods.find((m) => m.code !== "bank_transfer")?.code as string;
+    const variants = [pay(number), pay(number.toLowerCase().replace(/[ -]/g, "")), pay(` ${number.replace(/-/g, " ")} `), pay(number, { method: otherMethod }), pay(number, { amount: "300" })];
+    const refused = async (payment: ReturnType<typeof pay>) => {
+      const res = await send(await form({ payment, amount: payment.amount }));
+      return [res.status, res.status === 409 ? slug(res) : "", res.status === 409 ? problem(res).errors?.[0]?.path : ""];
+    };
+    for (const v of variants) expect(await refused(v), JSON.stringify(v)).toEqual([409, "reference-already-used", "payment.transactionRef"]);
+    // Another bank and another amount: a different payment that happens to have the same number.
+    expect((await send(await form({ payment: pay(number, { method: otherMethod, amount: "77" }), amount: "77" }))).status).toBe(201);
+
+    // Still taken once accepted; free again after a rejection.
+    expect((await pm.post(`${S}/${first.id}/accept`)).status).toBe(200);
+    expect((await refused(pay(number)))[0]).toBe(409);
+    const wrong = await submission({ payment: pay(`${number}-B`) });
+    await pm.post(`${S}/${wrong.id}/reject`);
+    expect((await send(await form({ payment: pay(`${number}-B`) }))).status).toBe(201);
+
+    const [a, b] = [await form({ payment: pay(`${number}-C`) }), await form({ payment: pay(`${number}-C`) })];
+    expect((await Promise.all([send(a), send(b)])).map((r) => r.status).sort()).toEqual([201, 409]);
   });
 
   it("is refused from another site", async () => {
@@ -326,7 +361,19 @@ describe("staff decide", () => {
     const asked = await pm.post(`${S}/${again.id}/accept`, { warnIfDuplicate: true });
     expect([asked.status, slug(asked)]).toEqual([409, "possible-duplicate"]);
 
-    const reuse = await submission({ payment });
+    // A colleague records the same payment by hand while the form waits.
+    const late = await submission();
+    const other = (await finance.post("/v1/donors", { fullName: "By Hand", phone: uniquePhone() })).body as Donor;
+    const byHand = await finance.post(
+      "/v1/donations",
+      { donorId: other.id, donationDate: "2026-12-20", amount: "5000", payment: { method: "bank_transfer", amount: "5000", paymentDate: "2026-12-20", transactionRef: late.payment.transactionRef } },
+      { "Idempotency-Key": randomUUID() },
+    );
+    expect(byHand.status).toBe(201);
+    const warned = await pm.post(`${S}/${late.id}/accept`, { warnIfDuplicate: true });
+    expect([warned.status, slug(warned)]).toEqual([409, "possible-duplicate"]);
+    expect(problem(warned).detail).toContain(`Record No ${byHand.body.recordNo}`);
+    const reuse = late;
     const before = await counts();
     expect((await pm.post(`${S}/${reuse.id}/accept`)).status).toBe(409);
     expect(await counts()).toEqual(before);
@@ -472,5 +519,121 @@ describe("payment proofs on donations", () => {
     expect(JSON.stringify([list.body, detail.body])).not.toMatch(/proof/i);
     // A donor's session opens no staff route.
     expect((await donor.get(`${D}/${id}/proofs`)).status).toBe(401);
+  });
+});
+
+describe("a donation sent from the donor portal", () => {
+  const P = "/v1/donor-portal";
+  class DonorClient extends Client {
+    write(path: string, body?: unknown, headers: Record<string, string> = {}) {
+      const csrf = this.cookies.get(COOKIE_DONOR_CSRF);
+      return this.post(path, body, { ...(csrf ? { [CSRF_HEADER]: csrf } : {}), ...headers });
+    }
+  }
+  /** A donor added by `staff`, signed in to their own account. */
+  async function portalDonor(staff: Client): Promise<{ donor: Donor; client: DonorClient }> {
+    const donor = (await staff.post("/v1/donors", { fullName: "Portal Donor", phone: uniquePhone() })).body as Donor;
+    const { code } = (await staff.post(`/v1/donors/${donor.id}/portal-access/code`)).body as { code: string };
+    const client = new DonorClient();
+    const res = await client.post(`${P}/auth/setup`, { donorCode: donor.donorCode, code, password: PASSWORD, confirmPassword: PASSWORD });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return { donor, client };
+  }
+  async function portalForm(client: DonorClient, extra: Record<string, unknown> = {}) {
+    const res = await client.write(`${P}/donation-form/proof-uploads`, { mimeType: "application/pdf", bytes: PDF.length });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    await storage.put(res.body.key as string, PDF, "application/pdf");
+    return { amount: "900", paymentMode: "full", payment: { method: "bank_transfer", amount: "900", paymentDate: "2026-12-20", transactionRef: randomUUID() }, proofKey: res.body.key as string, ...extra };
+  }
+  const sendPortal = (client: DonorClient, body: unknown, key = randomUUID()) => client.write(`${P}/submissions`, body, { "Idempotency-Key": key });
+  const find = async (staff: Client, ref: string) => ((await staff.get(`${S}?limit=100`)).body as Paginated<DonationSubmission>).data.find((x) => x.payment.transactionRef === ref);
+
+  it("waits for the staff member who added the donor, then appears in the donor's donations", async () => {
+    const { donor, client } = await portalDonor(pm);
+    expect((await client.get(`${P}/donation-form`)).body.paymentMethods.length).toBeGreaterThan(0);
+    const body = await portalForm(client);
+    const key = randomUUID();
+    const before = await counts();
+    expect((await sendPortal(client, body, key)).status).toBe(201);
+    expect((await sendPortal(client, body, key)).status).toBe(200);
+    expect(await counts()).toEqual(before);
+    expect((await client.get(`${P}/submissions`)).body.data).toMatchObject([{ status: "pending", amount: "900.00", referenceNo: body.payment.transactionRef }]);
+    expect((await client.get(`${P}/donations`)).body.data).toEqual([]);
+
+    const sub = await find(pm, body.payment.transactionRef);
+    expect(sub).toMatchObject({ channel: "portal", representative: "Test project_manager", donor: { fullName: null, phone: null }, matches: [{ donorId: donor.id, by: "account" }] });
+    expect(await find(otherPm, body.payment.transactionRef)).toBeUndefined();
+    const accepted = (await finance.post(`${S}/${sub?.id}/accept`)).body as DonationSubmission;
+    expect(accepted.recorded?.donorId).toBe(donor.id);
+    expect((await pm.get(`/v1/donations/${accepted.recorded?.donationId}`)).body).toMatchObject({ amount: "900.00", status: "paid", proofCount: 1, recordedBy: "Test project_manager" });
+    expect((await client.get(`${P}/donations`)).body.data).toMatchObject([{ id: accepted.recorded?.donationId }]);
+    expect((await client.get(`${P}/submissions`)).body.data).toEqual([]);
+  });
+
+  it("a rejected one shows as rejected, without the staff note", async () => {
+    const { client } = await portalDonor(pm);
+    const body = await portalForm(client);
+    await sendPortal(client, body);
+    await pm.post(`${S}/${(await find(pm, body.payment.transactionRef))?.id}/reject`, { note: "Private staff note" });
+    const res = await client.get(`${P}/submissions`);
+    expect(res.body.data).toMatchObject([{ status: "rejected" }]);
+    expect(JSON.stringify(res.body)).not.toContain("Private staff note");
+  });
+
+  it("with nobody responsible, goes to roles that see all records, and belongs to whoever accepts it", async () => {
+    const { client: leaver, user } = await clientFor("project_manager");
+    const { client } = await portalDonor(leaver);
+    await asOperator((db) => db.query("UPDATE app.users SET is_active = false WHERE id = $1", [user.id]));
+    const body = await portalForm(client);
+    expect((await sendPortal(client, body)).status).toBe(201);
+    expect(await find(pm, body.payment.transactionRef)).toBeUndefined();
+    const sub = await find(finance, body.payment.transactionRef);
+    expect(sub?.representative).toBeNull();
+    expect((await pm.post(`${S}/${sub?.id}/accept`)).status).toBe(404);
+    const accepted = (await finance.post(`${S}/${sub?.id}/accept`)).body as DonationSubmission;
+    expect(accepted.representative).toBe("Test finance");
+    expect((await finance.get(`/v1/donations/${accepted.recorded?.donationId}`)).body.recordedBy).toBe("Test finance");
+  });
+
+  it("follows the same rules: reference number, own upload, CSRF, and a donor session", async () => {
+    const { client } = await portalDonor(pm);
+    const { client: other } = await portalDonor(pm);
+    const body = await portalForm(client);
+    expect((await sendPortal(client, body)).status).toBe(201);
+    const again = await sendPortal(other, await portalForm(other, { payment: body.payment }));
+    expect([again.status, slug(again)]).toEqual([409, "reference-already-used"]);
+    const viaLink = await send(await form({ amount: "900", payment: body.payment }));
+    expect([viaLink.status, slug(viaLink)]).toEqual([409, "reference-already-used"]);
+    const stolen = await sendPortal(other, await portalForm(other, { proofKey: (await portalForm(client)).proofKey }));
+    expect(stolen.status).toBe(422);
+    expect((await sendPortal(other, await portalForm(other, { payment: { ...body.payment, transactionRef: undefined } }))).status).toBe(422);
+    expect((await client.post(`${P}/submissions`, body, { "Idempotency-Key": randomUUID() })).status).toBe(403);
+    for (const c of [anyone(), pm]) expect((await c.get(`${P}/submissions`)).status).toBe(401);
+    expect((await other.get(`${P}/submissions`)).body.data).toEqual([]);
+  });
+});
+
+describe("rejected submissions are deleted after 90 days", () => {
+  it("with their proof, and leave no personal details behind; nothing else can be deleted", async () => {
+    const [old, recent, waiting] = [await submission({ donor: { fullName: "Forgotten Person" } }), await submission(), await submission()];
+    for (const x of [old, recent]) expect((await pm.post(`${S}/${x.id}/reject`)).status).toBe(200);
+    const age = (id: string, days: number) => asOperator((db) => db.query("UPDATE app.donation_submissions SET decided_at = now() - make_interval(days => $2) WHERE id = $1", [id, days]));
+    await age(old.id, 91);
+    await age(recent.id, 89);
+    const keyOf = async (id: string) => (await query<{ proof_key: string }>("SELECT proof_key FROM donation_submissions WHERE id = $1", [id]))[0]?.proof_key as string;
+    const [oldKey, recentKey] = [await keyOf(old.id), await keyOf(recent.id)];
+    for (const id of [recent.id, waiting.id]) await expect(query("DELETE FROM donation_submissions WHERE id = $1", [id])).rejects.toThrow(/90 days/);
+
+    // While the file store refuses, the row stays for the next run.
+    setStorage({ ...storage, remove: async () => Promise.reject(new Error("store is down")) });
+    expect(await purgeRejectedSubmissions()).toEqual({ deleted: 0, failed: 1 });
+    setStorage(storage);
+    expect(await purgeRejectedSubmissions()).toEqual({ deleted: 1, failed: 0 });
+    expect([objects.has(oldKey), objects.has(recentKey)]).toEqual([false, true]);
+    expect((await pm.get(`${S}/${old.id}`)).status).toBe(404);
+    for (const x of [recent, waiting]) expect((await pm.get(`${S}/${x.id}`)).status).toBe(200);
+    const log = await query("SELECT old_data::text, new_data::text FROM audit_log WHERE record_id = $1", [old.id]);
+    expect(log.length).toBeGreaterThanOrEqual(3);
+    expect(JSON.stringify(log)).not.toContain("Forgotten");
   });
 });

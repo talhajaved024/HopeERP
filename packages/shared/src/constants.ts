@@ -160,6 +160,10 @@ export const DONOR_CHOICE_NEEDED = "donor-choice-needed";
 export const PROOF_MIME_TYPES = [...IMAGE_MIME_TYPES, "application/pdf"] as const;
 export const PROOF_MAX_BYTES = 10 * 1024 * 1024;
 export const PROOFS_PER_DONATION = 10;
+/** 409 on sending a donation: its reference number is on a payment, or on a form that is still waiting. */
+export const REFERENCE_USED = "reference-already-used";
+/** Rejected submissions and their proofs are deleted after this many days (owner's rule; also in migration 0063). */
+export const SUBMISSION_RETENTION_DAYS = 90;
 export const SUBMISSION_STATUSES = ["pending", "accepted", "rejected"] as const;
 export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
 

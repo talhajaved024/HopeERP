@@ -115,24 +115,29 @@ describe("every /v1 route declares access and validation", () => {
     ]);
   });
 
-  it("donor routes only read: a donor session can change nothing but its own sign-in, phone step and read marks", () => {
+  it("donor routes only read: a donor session can change nothing but its own sign-in, phone step and read marks, and send a donation for staff to check", () => {
     const donorRoutes = routes
       .filter((r) => r.access?.kind === "donor")
       .map((r) => `${r.method.toUpperCase()} ${r.path}`)
       .sort();
     expect(donorRoutes).toEqual([
       "GET /announcements",
+      "GET /donation-form",
       "GET /donations",
       "GET /donations/:id",
       "GET /me",
       "GET /projects/:id/completion-report",
       "GET /receipts/:id/download",
+      "GET /submissions",
       // The only donor writes: "I have read this announcement" (the donor's own mark), and the
       // phone step that finds the donor's record (16 Dec 2026), or withdraws its waiting request.
       "POST /announcements/:id/read",
       "POST /announcements/read-all",
+      "POST /donation-form/proof-uploads",
       "POST /me/link-request/cancel",
       "POST /me/phone",
+      // A donation the donor made: a submission that waits for staff (22 Dec 2026).
+      "POST /submissions",
     ]);
   });
 

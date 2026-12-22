@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   donationCreateSchema,
   DONOR_CHOICE_NEEDED,
+  SUBMISSION_RETENTION_DAYS,
   type DonationSubmission,
   type Gender,
   type Paginated,
@@ -13,14 +14,17 @@ import {
 } from "@hope/shared";
 import { db, type Executor } from "../../db/client";
 import { donations, donationSubmissions, donors, projectNames, projectTypes } from "../../db/tables";
-import { withAuditTx, type Actor } from "../../db/tx";
+import { SYSTEM_ACTOR, withAuditTx, type Actor } from "../../db/tx";
 import { decryptField } from "../../lib/crypto";
 import { toIso } from "../../lib/dates";
 import { decodeCursor, toPage } from "../../lib/pagination";
-import { conflict, HttpProblem, notFound, validationFailed } from "../../lib/problem";
+import { conflict, HttpProblem, notFound, possibleDuplicate, validationFailed } from "../../lib/problem";
 import type { RecordScope } from "../access/scope";
 import { insertDonation } from "../donations/service";
 import { insertProof, proofKind, type PublishedProof } from "../donation-proofs/files";
+import { getStorage, isStorageConfigured } from "../../lib/storage";
+import { logger } from "../../lib/logger";
+import { paymentWithReference } from "./references";
 import { readFile, type ProofFile } from "../donation-proofs/service";
 import { staffName, visibleName } from "../donor-access/service";
 import { openField } from "../donors/contacts";
@@ -29,7 +33,9 @@ import { isSuperRole } from "../lookups/catalog";
 
 /**
  * Forms donors sent, waiting for staff (owner's decision, 22 Dec 2026). A submission belongs to the
- * staff member whose link it came through: they see it, and what it records is theirs whoever accepts it.
+ * staff member whose link it came through, or who added the donor when it was sent from the donor portal:
+ * they see it, and what it records is theirs whoever accepts it. One that belongs to nobody is seen by
+ * roles that see all records, and what it records belongs to the person who accepts it.
  */
 const CURSOR = "donation-submissions";
 
@@ -60,21 +66,26 @@ const select = (ex: Executor) =>
     .leftJoin(donors, eq(donors.id, donations.donorId));
 type Row = Awaited<ReturnType<typeof select>>[number];
 type SubmissionRow = typeof donationSubmissions.$inferSelect;
-type Contacts = Pick<SubmissionRow, "phoneHash" | "emailHash">;
+type Contacts = Pick<SubmissionRow, "phoneHash" | "emailHash" | "donorId">;
 
 const inScope = (scope: RecordScope) => (scope.all ? undefined : eq(s.ownerId, scope.userId));
 
-/** The registered donors each submission may belong to: by phone, else by email. Phone matches come first. */
+/** The registered donors each submission may belong to: the portal account's own, or by phone, else by email. Phone matches come first. */
 async function matchesOf(ex: Executor, submissions: Contacts[]): Promise<SubmissionMatch[][]> {
   if (submissions.length === 0) return [];
-  const phones = submissions.map((r) => r.phoneHash);
+  const phones = submissions.flatMap((r) => (r.phoneHash ? [r.phoneHash] : []));
   const emails = submissions.flatMap((r) => (r.emailHash ? [r.emailHash] : []));
+  const accounts = submissions.flatMap((r) => (r.donorId ? [r.donorId] : []));
+  const any = <T>(column: Parameters<typeof inArray>[0], values: T[]) => (values.length > 0 ? inArray(column, values) : undefined);
   const found = await ex
     .select({ donorId: donors.id, donorCode: donors.donorCode, fullName: donors.fullName, phoneHash: donors.phoneHash, emailHash: donors.emailHash })
     .from(donors)
-    .where(and(isNull(donors.deletedAt), or(inArray(donors.phoneHash, phones), emails.length > 0 ? inArray(donors.emailHash, emails) : undefined)))
+    .where(and(isNull(donors.deletedAt), or(any(donors.phoneHash, phones), any(donors.emailHash, emails), any(donors.id, accounts))))
     .orderBy(donors.donorCode);
   return submissions.map((r) => {
+    if (r.donorId) {
+      return found.filter((d) => d.donorId === r.donorId).map(({ donorId, donorCode, fullName }): SubmissionMatch => ({ donorId, donorCode, fullName, by: "account" }));
+    }
     const by = (kind: "phone" | "email", hash: Buffer | null) =>
       found
         .filter((d) => hash && (kind === "phone" ? d.phoneHash : d.emailHash)?.equals(hash))
@@ -88,11 +99,12 @@ function toSubmission({ row, ...r }: Row, matches: SubmissionMatch[], superReade
   return {
     id: row.id,
     status: row.status as SubmissionStatus,
+    channel: row.linkId ? "link" : "portal",
     createdAt: toIso(row.createdAt),
     donor: {
       fullName: row.fullName,
       gender: row.gender as Gender | null,
-      phone: decryptField(row.phoneEnc),
+      phone: openField(row.phoneEnc),
       email: openField(row.emailEnc),
       city: row.city,
       country: row.country,
@@ -170,8 +182,12 @@ const choiceNeeded = (detail: string) => new HttpProblem({ status: 409, slug: DO
  * The donor the money is recorded for. Matched again at this moment, not when the form was sent: a donor
  * registered in between is used, never added twice.
  */
-async function donorFor(tx: Executor, row: SubmissionRow, input: SubmissionAccept, actor: Actor & { id: string }): Promise<string> {
+async function donorFor(tx: Executor, row: SubmissionRow, ownerId: string, input: SubmissionAccept, actor: Actor & { id: string }): Promise<string> {
   const [matches = []] = await matchesOf(tx, [row]);
+  if (row.donorId) {
+    if (!matches[0]) throw conflict("The donor who sent this has been removed. Reject it.");
+    return matches[0].donorId;
+  }
   if (input.donorId) {
     if (!matches.some((m) => m.donorId === input.donorId)) {
       throw validationFailed([{ path: "donorId", message: "This donor has neither the phone number nor the email address of the form" }]);
@@ -184,7 +200,7 @@ async function donorFor(tx: Executor, row: SubmissionRow, input: SubmissionAccep
   if (matches[0] && !input.withoutEmail) {
     throw choiceNeeded(`The email address is already on donor ${matches[0].donorCode} (${matches[0].fullName}). Choose that donor, or add a new one without the email address.`);
   }
-  if (!row.fullName) throw conflict("The donor this form was sent for has been removed, and the form has no name. Reject it and ask the donor to send it again.");
+  if (!row.fullName || !row.phoneEnc) throw conflict("The donor this form was sent for has been removed, and the form has no name. Reject it and ask the donor to send it again.");
   const donor = await insertDonor(
     tx,
     {
@@ -196,7 +212,7 @@ async function donorFor(tx: Executor, row: SubmissionRow, input: SubmissionAccep
       country: row.country ?? undefined,
     },
     actor,
-    row.ownerId,
+    ownerId,
   );
   return donor.id;
 }
@@ -205,8 +221,14 @@ async function donorFor(tx: Executor, row: SubmissionRow, input: SubmissionAccep
 export async function acceptSubmission(id: string, input: SubmissionAccept, actor: Actor & { id: string }, reader: Reader): Promise<DonationSubmission> {
   await withAuditTx(actor, async (tx) => {
     const row = await lockPending(tx, id, reader.scope);
+    // In the reader's scope and nobody's yet: from now on it is theirs (inside a view, the viewed user's).
+    const ownerId = row.ownerId ?? reader.scope.userId;
+    if (input.warnIfDuplicate) {
+      const recordNo = await paymentWithReference(tx, { transactionRef: row.transactionRef, method: row.paymentMethod, amount: row.paymentAmount });
+      if (recordNo !== undefined) throw possibleDuplicate(`A payment with the reference number ${row.transactionRef} is already recorded: Record No ${recordNo}.`);
+    }
     const donation = donationCreateSchema.parse({
-      donorId: await donorFor(tx, row, input, actor),
+      donorId: await donorFor(tx, row, ownerId, input, actor),
       donationDate: row.paymentDate,
       amount: row.amount,
       currency: row.currency,
@@ -215,13 +237,13 @@ export async function acceptSubmission(id: string, input: SubmissionAccept, acto
       projectNameCode: row.projectNameCode ?? undefined,
       projectTypeCode: row.projectTypeCode ?? undefined,
       paymentMode: row.paymentMode,
-      payment: { method: row.paymentMethod, amount: row.paymentAmount, paymentDate: row.paymentDate, transactionRef: row.transactionRef ?? undefined },
+      payment: { method: row.paymentMethod, amount: row.paymentAmount, paymentDate: row.paymentDate, transactionRef: row.transactionRef },
       warnIfDuplicate: input.warnIfDuplicate,
     });
     // The submission's own id is the donation's Idempotency-Key: one submission, one donation.
-    const { id: donationId } = await insertDonation(tx, donation, row.id, actor, row.ownerId);
+    const { id: donationId } = await insertDonation(tx, donation, row.id, actor, ownerId);
     await insertProof(tx, donationId, { key: row.proofKey, mime: row.proofMime as PublishedProof["mime"], bytes: row.proofBytes }, null);
-    await tx.update(s).set({ status: "accepted", decidedBy: actor.id, decidedAt: sql`now()`, donationId }).where(eq(s.id, id));
+    await tx.update(s).set({ status: "accepted", ownerId, decidedBy: actor.id, decidedAt: sql`now()`, donationId }).where(eq(s.id, id));
   }).catch(rethrowPhoneTaken);
   return getSubmission(id, reader);
 }
@@ -232,4 +254,31 @@ export async function rejectSubmission(id: string, note: string | undefined, act
     await tx.update(s).set({ status: "rejected", decidedBy: actor.id, decidedAt: sql`now()`, decisionNote: note ?? null }).where(eq(s.id, id));
   });
   return getSubmission(id, reader);
+}
+
+/** A few at a time, so one run stays short; the rest go with the next run. */
+const PURGE_BATCH = 200;
+
+/**
+ * Deletes submissions rejected more than 90 days ago, with their proof (owner's rule, 22 Dec 2026). The
+ * file goes first: if the store refuses, the row stays and the next run tries again.
+ */
+export async function purgeRejectedSubmissions(): Promise<{ deleted: number; failed: number }> {
+  const rows = await db
+    .select({ id: s.id, key: s.proofKey })
+    .from(s)
+    .where(and(eq(s.status, "rejected"), sql`${s.decidedAt} < now() - make_interval(days => ${SUBMISSION_RETENTION_DAYS})`))
+    .limit(PURGE_BATCH);
+  if (rows.length === 0 || !isStorageConfigured()) return { deleted: 0, failed: rows.length };
+  const gone: string[] = [];
+  for (const row of rows) {
+    try {
+      await getStorage().remove(row.key);
+      gone.push(row.id);
+    } catch (err) {
+      logger.warn({ err }, "could not remove the proof of a rejected submission; trying again later");
+    }
+  }
+  if (gone.length > 0) await withAuditTx(SYSTEM_ACTOR, (tx) => tx.delete(s).where(inArray(s.id, gone)));
+  return { deleted: gone.length, failed: rows.length - gone.length };
 }

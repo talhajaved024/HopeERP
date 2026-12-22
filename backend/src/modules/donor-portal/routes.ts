@@ -1,4 +1,5 @@
 import { Router, type Request, type RequestHandler } from "express";
+import { z } from "zod";
 import {
   COOKIE_DONOR_REFRESH,
   donorEmailSchema,
@@ -11,7 +12,10 @@ import {
   donorSetupSchema,
   donorVerifySchema,
   googleCallbackQuerySchema,
+  IDEMPOTENCY_HEADER,
   idParamsSchema,
+  portalSubmitSchema,
+  proofPresignSchema,
   type DonorAuthConfig,
   type DonorEmail,
   type DonorLinkCheck,
@@ -23,6 +27,8 @@ import {
   type DonorSetupCheck,
   type DonorVerify,
   type GoogleCallbackQuery,
+  type PortalSubmit,
+  type ProofPresign,
 } from "@hope/shared";
 import { getEnv } from "../../config/env";
 import { HttpProblem, notFound, unauthorized } from "../../lib/problem";
@@ -30,6 +36,7 @@ import { donorRoute, publicRoute } from "../../middleware/authorize";
 import { clientIp, userAgent } from "../../middleware/request-context";
 import { input, validate } from "../../middleware/validate";
 import * as announcements from "../announcements/service";
+import * as donationForm from "../donation-form/public";
 import * as content from "./content";
 import {
   COOKIE_GOOGLE_FLOW,
@@ -196,6 +203,26 @@ const completionReportDownload: RequestHandler = async (req, res) => {
   res.set("Cache-Control", "no-store").redirect(302, url);
 };
 
+const donationFormLists: RequestHandler = async (_req, res) => {
+  res.set("Cache-Control", "no-store").json(await donationForm.formLists());
+};
+
+const proofUpload: RequestHandler = async (req, res) => {
+  res.status(201).json(await donationForm.presignPortalUpload(linkedDonor(req).accountId, input<ProofPresign>(req).body, clientIp(req)));
+};
+
+const idempotencyHeadersSchema = z.object({ [IDEMPOTENCY_HEADER]: z.uuid("Idempotency-Key header must be a UUID") });
+
+const submitDonation: RequestHandler = async (req, res) => {
+  const { body, headers } = input<PortalSubmit, unknown, unknown, z.infer<typeof idempotencyHeadersSchema>>(req);
+  const { replayed } = await donationForm.submitFromPortal(linkedDonor(req), body, headers[IDEMPOTENCY_HEADER], clientIp(req));
+  res.status(replayed ? 200 : 201).json({ received: true });
+};
+
+const submissionList: RequestHandler = async (req, res) => {
+  res.set("Cache-Control", "no-store").json(await donationForm.listOwnSubmissions(linkedDonor(req).donorId));
+};
+
 const announcementList: RequestHandler = async (req, res) => {
   res.set("Cache-Control", "no-store").json(await announcements.listForDonor(currentDonor(req).accountId));
 };
@@ -247,8 +274,12 @@ donorPortalRouter.get("/donations", donorRoute(), validate({}), donations);
 donorPortalRouter.get("/donations/:id", donorRoute(), validate({ params: idParamsSchema }), donation);
 donorPortalRouter.get("/receipts/:id/download", donorRoute(), validate({ params: idParamsSchema }), receiptDownload);
 donorPortalRouter.get("/projects/:id/completion-report", donorRoute(), validate({ params: idParamsSchema }), completionReportDownload);
-// Announcements from the club go to every donor account, linked or not. The only thing a donor
-// can write is their own "read" mark.
+// A donor sends a donation of their own: it waits for staff, and changes no record until they accept it.
+donorPortalRouter.get("/donation-form", donorRoute(), validate({}), donationFormLists);
+donorPortalRouter.post("/donation-form/proof-uploads", donorRoute(), validate({ body: proofPresignSchema }), proofUpload);
+donorPortalRouter.get("/submissions", donorRoute(), validate({}), submissionList);
+donorPortalRouter.post("/submissions", donorRoute(), validate({ headers: idempotencyHeadersSchema, body: portalSubmitSchema }), submitDonation);
+// Announcements from the club go to every donor account, linked or not; a donor marks them read.
 donorPortalRouter.get("/announcements", donorRoute({ linked: false }), validate({}), announcementList);
 donorPortalRouter.post("/announcements/read-all", donorRoute({ linked: false }), validate({}), announcementsReadAll);
 donorPortalRouter.post("/announcements/:id/read", donorRoute({ linked: false }), validate({ params: idParamsSchema }), announcementRead);
