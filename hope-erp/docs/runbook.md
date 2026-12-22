@@ -1,126 +1,129 @@
 # HOPE Club ERP — runbook and admin guide
 
 For whoever operates the system (sections 1–8) and for HOPE Club's administrators (section 9).
-Commands are shown for the reference deployment in `docker-compose.prod.yml`; on another
-platform the steps are the same, the tooling differs.
+
+Production is `https://hope.brandmatrix.net`, on the owner's shared Hostinger VPS since 16 December 2026. This file
+says what runs, what to watch and what to do. The exact server commands (state, logs, deploy, backup, restore,
+rebuild) are in `deployment-hostinger.md`, under Operations, Troubleshooting and "Rebuild on a new server".
+
+`docker-compose.prod.yml` in the repository root is the earlier reference layout for managed hosting (managed
+PostgreSQL, PgBouncer, an image registry). It isn't used in production.
 
 ## 1. What runs where
 
-| Piece | Image | Role |
-|---|---|---|
-| Portal | `portal` | Next.js staff portal. The only thing browsers talk to. |
-| API | `api` | Express API. The only component that talks to the database, Valkey and storage. |
-| Worker | `worker` | Background jobs: receipt and report PDFs, email, photo processing, imports, dashboard refresh. |
-| Migrate | `migrate` | One-shot job that applies `db/migrations` as the schema owner. |
-| Valkey | `valkey/valkey` | Rate limits and the job queue. |
-| PostgreSQL | managed / dedicated | The data. Reached through PgBouncer (transaction mode). |
-| Object storage | S3-compatible | Private bucket: receipt PDFs, report PDFs, project photos. |
+Layout: `deploy/hostinger/compose.yaml`. Everything lives under `/opt/hope-erp` on the server.
 
-All containers run as a non-root user. Only the portal is published, behind the TLS proxy.
+| Piece | Container | Role |
+|---|---|---|
+| Web server | Nginx on the host | HTTPS for `hope.brandmatrix.net` and `files.hope.brandmatrix.net`. |
+| Portal | `portal-a`, `portal-b` | Next.js staff and donor portal. Browsers talk to it, and to the file store through signed links. |
+| API | `api-a`, `api-b` | Express API. Portal A uses API A, portal B uses API B, so one lane serves while the other is replaced. |
+| Worker | `worker` | Background jobs: receipt and report PDFs, email, photo processing, imports, dashboard refresh. |
+| Migrate | `migrate` | Applies `hope-erp/db/migrations` as the schema owner, then stops. Run by every deployment. |
+| Valkey | `valkey` | Rate limits and the job queue. |
+| PostgreSQL 18 | `postgres` | The data, in `/opt/hope-erp/database`. No PgBouncer. Not reachable from outside. |
+| File store | `storage` (Versity Gateway) | Receipt and report PDFs, photos, videos, profile pictures and vendor images, as plain files in `/opt/hope-erp/files`. |
+
+The API, worker and portal containers run as non-root users.
 
 ## 2. Configuration
 
-Everything is environment variables; secrets come from the platform's secret manager, never
-from a file in the repository. The API refuses to start with invalid configuration and prints
-every problem at once.
+Production settings are in one file, `/opt/hope-erp/.env` (root only, mode 600), written once by
+`deploy/hostinger/new-env.sh`. A copy belongs in a password manager: without it the backups can't be read. It never
+goes into Git or chat. The API refuses to start with invalid settings and prints every problem at once. Containers read
+the file only when they are created.
 
-| Variable | Used by | Notes |
-|---|---|---|
-| `DATABASE_URL` | api, worker | Role `hope_app`, through PgBouncer. |
-| `MIGRATION_DATABASE_URL` | migrate | Role `hope_migrator`, **direct** (not through PgBouncer). |
-| `VALKEY_URL` | api, worker | Required in production. |
-| `PORTAL_ORIGIN` | all | Public https origin of the portal. Also the API's CORS allow-list. |
-| `COOKIE_SECRET`, `PASSWORD_PEPPER` | api, worker | 32+ random bytes each. |
-| `FIELD_ENCRYPTION_KEY` | api, worker | 32 bytes, base64. Encrypts authenticator secrets and beneficiary contacts. |
-| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | api, worker | Ed25519 PEM (newlines as `\n`). |
-| `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, `S3_SSE` | api, worker | Private bucket. |
-| `SMTP_URL`, `MAIL_FROM` | worker (api without Valkey) | SES / Resend / SMTP relay. |
-| `ORG_NAME`, `ORG_ADDRESS`, `ORG_CONTACT`, `ORG_LOGO_FILE` | api, worker | Printed on receipts and reports. The logo path must be absolute in a container. |
-| `STORAGE_PUBLIC_HOST` | portal | Origin of object storage as the browser sees it (photos are shown from, and uploaded to, it). |
-| `MAP_TILE_URL` | portal | Optional. Defaults to OpenStreetMap's public tile server. |
+| Setting in the file | Notes |
+|---|---|
+| `DOMAIN`, `FILES_DOMAIN` | The portal's address and the file store's address. `compose.yaml` builds the API's and portal's URLs from them. |
+| `POSTGRES_PASSWORD`, `DB_APP_PASSWORD`, `DB_MIGRATOR_PASSWORD` | The database superuser, `hope_app` (API and worker) and `hope_migrator` (migrations). |
+| `VALKEY_PASSWORD` | Letters and digits only. |
+| `COOKIE_SECRET`, `PASSWORD_PEPPER` | 32 random bytes each. |
+| `FIELD_ENCRYPTION_KEY` | 32 bytes, base64. Encrypts donor and vendor phone numbers, donor emails, vendor bank details, beneficiary contacts and authenticator secrets. |
+| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | Ed25519, newlines as `\n`. |
+| `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | The file store's credentials. |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `MAIL_FROM` | All email goes out through Gmail. `SMTP_URL` is the alternative; Gmail wins when both are set. |
+| `WHATSAPP_API_KEY` | Optional. Receipts on WhatsApp through Whatix. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional, both or neither. "Continue with Google" for donors. |
+| `SECURITY_ALLOWLIST` | Optional. Addresses never blocked automatically, such as the office's fixed IP. |
+| `ORG_NAME`, `MAP_TILE_URL` | Optional. The other `ORG_*` settings aren't passed to production: receipts use the built-in club details. |
 
-**Changing `PASSWORD_PEPPER` invalidates every password. Changing `FIELD_ENCRYPTION_KEY` makes
-authenticator secrets and beneficiary contacts unreadable.** Neither is rotated casually — see §5.
+Every variable the API accepts is listed in `02-backend.md` §3 and in the root `.env.example`.
 
-The storage bucket needs a CORS rule allowing `PUT` and `GET` with the `content-type` header
-from `PORTAL_ORIGIN`, or photo uploads fail in the browser.
+**Changing `PASSWORD_PEPPER` invalidates every password. Changing `FIELD_ENCRYPTION_KEY` makes everything it encrypts
+unreadable.** Neither is rotated casually: see §5.
+
+The file store's bucket and its upload rule (CORS) are set up by `dist/prepare-storage.js`, which every deployment runs.
 
 ## 3. Deploying a release
 
-> **Production since 16 Dec 2026:** releases are automatic. A push to `main` that passes GitHub's checks reaches
-> `https://hope.brandmatrix.net` within minutes, through `deploy/hostinger/update.sh` (snapshot, migrations, two
-> lanes replaced one at a time). Commands, troubleshooting and rebuilding are in `deployment-hostinger.md`. The rest
-> of §3–§4 describes the earlier `docker-compose.prod.yml` plan and is kept for background. On the VPS, roll back by
-> pushing a revert of the bad commit.
+Releases are automatic. Nobody deploys by hand.
 
-```bash
-export TAG=<git sha>            # the images that passed staging
-# 1. Migrations first, as their own reviewed step. Safe to re-run: applied files are skipped.
-docker compose -f docker-compose.prod.yml --env-file .env.production run --rm migrate
-# 2. Roll out.
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d
-# 3. Check.
-curl -fsS https://<portal>/login > /dev/null && echo portal ok
-docker compose -f docker-compose.prod.yml ps        # api and portal must be "healthy"
-docker compose -f docker-compose.prod.yml logs --since 5m api worker | grep -E '"level":(50|60)'
-```
+1. The owner pushes to `main`.
+2. GitHub's **Verify** checks run (about 10–15 minutes). If any fails, nothing is deployed.
+3. When all pass, the `production` branch moves to that commit.
+4. Within 2 minutes the server's timer runs `deploy/hostinger/update.sh`: a database snapshot, new migrations, then the
+   two lanes one at a time. Nobody is signed out, and open tabs offer a reload.
 
-Migrations are written to be backward compatible with the previous release (expand → migrate →
-contract), so step 1 can run while the old version is still serving.
+To check: `https://hope.brandmatrix.net/bff/version` shows the first 12 characters of the live commit. On the server,
+`/opt/hope-erp/.update-status` shows the last result.
 
-First deployment only: create the roles and the database (`db/bootstrap/roles.sql` creates the
-login roles without any password; set real ones from the secret manager right after it, as in
-`docs/deployment-vps.md` §7), then create the first administrator with
-`npm run db:seed` (reads `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`). That administrator enrols an
-authenticator at first sign-in.
+Migrations must work with the previous release too (add first, remove later), because the old lane keeps serving
+while the new one starts.
+
+The first super admin was created with `dist/create-super-admin.js` (`deployment-hostinger.md`, step 7).
+`npm run db:seed` is for development only.
 
 ## 4. Rolling back
 
-```bash
-export TAG=<previous sha>
-docker compose -f docker-compose.prod.yml --env-file .env.production up -d
-```
+Push a revert of the bad commit to `main`. It takes the same route as any release.
 
-Application rollback never needs a schema rollback, because migrations are additive. If a
-migration itself is wrong, fix forward with a new numbered migration; do not edit an applied
-file. If data was damaged, restore to a point in time (§6) — and say so in the audit record.
+An application rollback never needs a schema rollback, because migrations only add. If a migration itself is wrong,
+fix it with a new numbered migration; never edit an applied one. If data was damaged, restore a backup (§6), with
+Claude.
 
 ## 5. Rotating keys and secrets (every 90 days, or at once after a suspected leak)
 
+Change the value in `/opt/hope-erp/.env`, then recreate the containers that use it, one lane at a time. Update the
+copy in the password manager.
+
 | Secret | How | Effect on users |
 |---|---|---|
-| Database passwords | Change the role password, update the secret, restart api/worker. | None. |
-| `JWT_*` key pair | Generate a new Ed25519 pair (`npm run keys:generate`), update, restart. | Everyone is signed out within 15 minutes and signs in again. |
-| `COOKIE_SECRET` | Update, restart. | Open forms lose their CSRF token and list cursors; a page refresh fixes both. |
-| S3 keys, SMTP credentials | Issue new, update, restart, revoke old. | None. |
+| Database passwords | Change the role's password in PostgreSQL and in the file, recreate worker and API. | None. |
+| `JWT_*` key pair | Generate a new Ed25519 pair, recreate worker and API. | Everyone is signed out within 15 minutes and signs in again. |
+| `COOKIE_SECRET` | Recreate worker and API. | Open pages may need a refresh. |
+| File store keys, Gmail app password, WhatsApp key, Google secret | Issue new, recreate, revoke old. | None. |
 | `PASSWORD_PEPPER` | Only after a confirmed compromise. | **Every password must be reset.** |
-| `FIELD_ENCRYPTION_KEY` | Only with a re-encryption migration written for the purpose. | Without it: authenticators and beneficiary contacts are lost. |
+| `FIELD_ENCRYPTION_KEY` | Only with a re-encryption script written for the purpose. | Without it: donor, vendor and beneficiary contacts, vendor bank details and authenticators are lost. |
 
-After a suspected account compromise: Users → the user → *Sign out everywhere*, then *Reset
-password* and, if the phone may be involved, *Reset authenticator*.
+No rotation has been rehearsed in production yet.
+
+After a suspected account compromise: Users → the person → *Sign out everywhere*, then *Send password reset email*. If
+the phone may be involved, also *Reset two-step verification*. If their mailbox may be compromised, *Deactivate* the
+account instead: the reset link goes to that mailbox.
 
 ## 6. Backups and restore
 
-> **Production:** `hope-erp-backup.timer` takes a verified `pg_dump` every night at 02:30 (14 kept), and
-> `update.sh` takes one before every deployment (10 kept), all in `/opt/hope-erp/backups`. They aren't copied off
-> the server yet. Restore: `deployment-hostinger.md`, Operations and "Rebuild on a new server".
+**What exists.** `hope-erp-backup.timer` takes a checked `pg_dump` every night at 02:30 (14 kept), and every deployment
+takes one first (10 kept), in `/opt/hope-erp/backups`. The files are in `/opt/hope-erp/files`.
 
-**Policy** (docs/03-database.md §8): continuous WAL archiving with pgBackRest, or the managed
-service's point-in-time recovery, to encrypted storage in another region. Full weekly,
-differential daily, 35 days retained, monthly backups kept one year. Targets: lose at most
-5 minutes of data (RPO), be back within one hour (RTO).
+**What is missing.** Three gaps are open:
+- Backups and files are on the same disk as the live data. **Losing that disk loses everything.** An off-server copy
+  isn't set up yet.
+- A restore of a production backup has never been rehearsed.
+- Up to a day of data can be lost, because dumps are nightly. The original policy (`03-database.md` §8: continuous
+  archiving, at most 5 minutes lost, back within an hour) isn't built.
 
-Object storage (receipt and report PDFs, photos) is backed up by bucket versioning plus
-cross-region replication. The files matter: the application has no "regenerate this PDF" action
-yet, so a lost receipt file can only be replaced by voiding the receipt and issuing a new one.
+The files matter as much as the database: there is no "make this PDF again" action, so a lost receipt file can only be
+replaced by voiding the receipt and issuing a new one.
 
-**Restore drill — monthly, and after any change to the backup setup.** A backup that has not
-been restored is not a backup.
+**Restore:** `deployment-hostinger.md`, Operations and "Rebuild on a new server". Do it with Claude.
 
-1. Restore last night's backup (or a point in time) to a scratch instance.
-2. Run the checks below against it. `db/restore-test.ps1` does exactly this for a logical dump
-   and is the reference implementation: it restores into a throwaway server, compares row
-   counts table by table and runs the money check.
+**Restore drill, monthly once the off-server copy exists.** A backup that has not been restored is not a backup.
+
+1. Restore last night's dump to a scratch server, never over production.
+2. Run the checks below against it. `db/restore-test.ps1` does this for the development database and is the reference:
+   it restores into a throwaway server, compares row counts table by table and runs the money check.
 3. Record the date, the restore duration and the result.
 
 ```sql
@@ -145,8 +148,8 @@ FROM app.receipt_counters c;      -- last_value must equal receipts
 
 ## 7. Monitoring and routine checks
 
-Watch: request rate / error rate / duration per route, queue depth and oldest job age,
-database pool saturation, 5xx spikes, and these log events:
+No outside monitoring or alerting is set up: someone has to look. Super admins see attacks and blocked addresses in
+Admin → Anomalies. In the logs, look for 5xx answers and these events:
 
 | Log field | Meaning | Action |
 |---|---|---|
@@ -170,12 +173,13 @@ WHERE status NOT IN ('committed', 'failed') AND created_at < now() - interval '1
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Receipt stays on "Generating PDF" | Worker not running, or it cannot reach storage. | `logs worker`; check `VALKEY_URL`, `S3_*`. |
-| Photo upload fails in the browser | Bucket CORS rule missing, or `STORAGE_PUBLIC_HOST` not set (blocked by the page's security policy). | §2. |
-| Emails not arriving | `SMTP_URL` wrong, or the sending domain lacks SPF/DKIM. | Check the worker log for the email job. |
+| Receipt stays on "Generating PDF" | Worker not running, or it cannot reach storage. | Look at the `worker` container's log, then the `storage` container. |
+| Photo upload fails in the browser | `files.hope.brandmatrix.net` unreachable, or the bucket's CORS rule missing. | Open that address; run the deployment again (§2). |
+| Emails not arriving | Gmail app password revoked, Gmail's daily limit reached (about 500 messages), or the message is in spam. | Check the worker log for the email job. |
+| "The WhatsApp service refused this server" | Whatix doesn't allow the server's address, or the key is wrong. | `deployment-hostinger.md`, "WhatsApp is refused". |
 | Everyone is signed out | JWT keys changed, or the clock on a server is wrong. | §5; check NTP. |
 | "Too many requests" for one user | 300 requests a minute per account is the limit. | Usually a script; talk to the user. |
-| Dashboard figures look old | The refresh job is not running. | Third query in §7; restart the worker. |
+| Dashboard figures look old | The refresh job is not running. | Second query in §7; restart the worker. |
 | Map is blank | The tile server is unreachable or blocked. | Set `MAP_TILE_URL` to a provider you have an agreement with. |
 
 Development and test commands are in the repository `README.md`
@@ -183,28 +187,72 @@ Development and test commands are in the repository `README.md`
 
 ## 9. Administrator guide
 
-**Roles.** *Admin* manages users and sees everything. *Finance* handles donors, donations,
-payments, allocations and receipts. *Project manager* handles projects, beneficiaries, photos
-and completion reports. *Viewer* can only read. **Everyone** must use an authenticator app (two-step verification for every role).
+**Roles.** What each role can do:
 
-**Adding a colleague.** Users → New user → give them the temporary password in person or by
-phone. At first sign-in every new user scans a QR code with an authenticator app and
-is shown ten recovery codes: they must keep those somewhere safe.
+| Role | Can do |
+|---|---|
+| Super admin | Everything. Also Anomalies (security) and Roles (who sees all records). Hidden from everyone else. |
+| Manager Operations | Everything except Anomalies, Roles and super admin accounts: donors, money, projects, vendors, users, lookups, import, announcements, audit log. |
+| Finance | Donors, donations, payments, allocations and receipts, including reversing, voiding and removing. Views projects. |
+| Project manager | Adds and updates donors, donations, payments, projects and reports, allocates donations, issues receipts. Cannot remove, reverse, void or lower an allocation. |
+| Viewer | Reads only. |
 
-**Someone lost their phone.** Users → the person → Reset authenticator. They enrol again at next
-sign-in. **Someone left.** Users → the person → Deactivate. Their sessions end at once; nothing
-they recorded is deleted.
+**Everyone** signs in with a password and an authenticator app (two-step verification).
+
+**Who sees which records.** A role sees all records or only its own. The super admin and Finance see all. Manager
+Operations, Project managers and Viewers see only the donations and donor contacts they recorded themselves; projects
+and lookups are shared. A Viewer records nothing, so a Viewer sees no donations until a super admin switches the role
+to all records in Admin → Roles.
+
+**Adding a colleague.** Users → Invite user → name, email and role. They get an email with a link that works once, for
+one hour. They choose their own password, scan a QR code with an authenticator app and get ten recovery codes, which
+they must keep somewhere safe. If the link ran out: the person's menu → Resend invitation.
+
+**Someone forgot their password.** They use "Forgot password?" on the sign-in page, or you choose Users → the person →
+Send password reset email. The link works for 5 minutes, and sending it signs them out everywhere. Nobody ever sees or
+types another person's password.
+
+**Someone lost their phone.** Users → the person → Reset two-step verification. They set it up again at the next
+sign-in. **Someone left.** Users → the person → Deactivate. Their sessions end at once; nothing they recorded is
+deleted.
 
 **Nothing financial is ever deleted.** A wrong payment is *reversed* (with a reason). A wrong
-receipt is *voided* (with a reason) and a new one issued; the voided number is not reused. A
-donor is *removed* from the lists but their donations and receipts stay.
+receipt is *voided* (with a reason) and a new one issued; the voided number is not reused. A payment cannot be reversed
+while the donation has an active receipt: void the receipt first. A donor is *removed* from the lists but their
+donations and receipts stay.
+
+**Correcting a payment.** The date, Paid Via and Transaction ID can be corrected while the donation has no active
+receipt. The amount never changes: reverse the payment and record it again.
+
+**"This may already be recorded."** The donor already has a donation, or the donation already has a payment, of the same
+amount and date. Check first; if it is genuine, choose Save anyway. **"This donation was changed"** (or donor,
+payment, project, vendor) means a colleague saved while you were editing: choose Load the latest details, check your
+changes and save again.
 
 **Receipts** are for the amount paid so far. If more is paid later, void the receipt and issue
-a new one for the full amount.
+a new one for the full amount. A receipt can be downloaded, emailed or sent on WhatsApp to the donor's number.
 
 **Allocating donations.** Allocations → drag a donation onto a project (or use Allocate) → choose
 the amount. A donation can be split across projects; it can never be allocated beyond its
 amount, and completed or cancelled projects cannot receive more.
+
+**Lookups** (Admin → Lookups) hold the project names with their types, the Paid Via accounts and the donation sources.
+Entries are switched off, never deleted. A type listed under "Not linked yet" isn't offered until it is linked to a
+project.
+
+**Project serials** (`FH…`, `FM…`, `FS…`) continue the club's Excel numbering. Before staff use them, choose the day
+Excel stops giving out numbers, then check the last numbers in Admin → Lookups → Projects against the file. The rules
+are in `project-serials.md`.
+
+**Vendors.** A name and phone number are enough to start; CNIC images, picture and bank details can follow. Only the
+super admin and Manager Operations open vendor records. A vendor is switched off, never deleted.
+
+**Donors' own portal.** Donors register themselves, or staff who may edit the donor open it → Portal access →
+Give setup code. The code is shown once and works for 7 days. When someone registers with a phone number that is already on a donor record, the
+request waits under Donors → Portal requests until staff confirm it is the same person.
+
+**Announcements.** Admin → Announcements writes a message to every donor. It appears in their portal at once, not by
+email. It can be corrected or withdrawn, not deleted.
 
 **Completion report.** Mark the project completed, upload at least one "after" photo, then
 Reports → choose the project → write the summary → Generate.
@@ -215,4 +263,5 @@ names look like duplicates (you decide), and which rows are rejected and why. No
 until you press Import, and then either every row is imported or none is.
 
 **Who did what.** Admin → Audit log. Every change shows who made it, when, from which address,
-and the values before and after. It cannot be edited by anyone, including administrators.
+and the values before and after. It cannot be edited by anyone, including administrators. If your role sees only its own
+records, the history of donors and money records is limited to yours.

@@ -2,6 +2,8 @@
 
 Written on 29 November 2026 for any model or engineer who has to repeat the full test round without the session that first ran it. It says what to run, in what order, what a pass looks like, and what went wrong the first time.
 
+**Counts and timings below are from 29 November 2026 unless a later date is given.** The last full counts are from 21 December 2026: shared 40, API 558, portal 459, browser 46.
+
 Read `app_context.md` (the dated change log) and `hope-erp/CLAUDE.md` first. The last full round is written up in `hope-erp/docs/test-report-2026-11-29.md` (PDF: `HOPE-ERP_7_Test_Report_2026-11-29.pdf`); compare your numbers with it.
 
 ## 0. Rules before you start
@@ -101,7 +103,7 @@ Report these, do not "fix" them without the owner:
 cd backend
 npx vitest run test/integration/security-sweep.test.ts   # the wide sweep
 npx vitest run test/integration/auth.test.ts test/integration/rbac.test.ts test/integration/security.test.ts test/integration/privacy.test.ts test/integration/donor-portal.test.ts test/integration/impersonations.test.ts
-cd .. && npm audit && npm audit --omit=dev               # expect 0 vulnerabilities
+cd .. && npm audit && npm audit --omit=dev               # expect 0 for production dependencies (22 Dec 2026: 1 low, development only)
 ```
 
 ### 3.2 What the sweep covers (`security-sweep.test.ts`)
@@ -164,7 +166,7 @@ cp /tmp-or-scratchpad/next-env.bak.d.ts next-env.d.ts
 
 - `NEXT_DIST_DIR=.next/e2e` gives the test portal its own build folder, so it runs beside the owner's `next dev`. Without it, stop `npm run dev` first.
 - Next rewrites `next-env.d.ts` to point at the test folder. Put the original back afterwards.
-- Expect 26 tests, about 3–5 minutes. After the last fix, run the whole set once more in one go: on 29 Nov the final fix was only re-run on its own. One file at a time: `npx playwright test e2e/03-screens.spec.ts -g "keyboard"`.
+- Expect 46 tests in 9 files (21 Dec 2026; there were 26 on 29 Nov), about 3–5 minutes. After the last fix, run the whole set once more in one go: on 29 Nov the final fix was only re-run on its own. One file at a time: `npx playwright test e2e/03-screens.spec.ts -g "keyboard"`.
 - The files run in order and share one database. In `02-workflow.spec.ts` a failure skips the rest of that file, and `03-screens` then fails for lack of data. **Fix the first failure and rerun before reading the others.**
 
 Traps met on 29 Nov 2026:
@@ -213,7 +215,7 @@ Reference figures at 1,000 users: API on 29 Nov 75,185 requests, 0 failures, 95 
 1. Write the report as Markdown in `hope-erp/docs/test-report-YYYY-MM-DD.md`. Sections: verdict, what was tested, logic findings (case, decision, fix, test), load figures against targets and against the previous run, security results by attack, defects fixed, what was not tested, open items.
 2. Register it in `DOCUMENTS` in `scripts/build-docs-pdf.mjs`, then `npm run docs:pdf`. The PDF lands in the repository root. The converter handles headings, paragraphs, lists, tables, code blocks, block quotes, bold, inline code and links only.
 3. Open the PDF (or render pages to images) and look at it: tables must not be cut off.
-4. State plainly what was **not** tested. On 29 Nov 2026 that was: production infrastructure (Caddy, TLS, Valkey, real email), the Google sign-in round trip against Google, real object storage under load, and penetration testing by a third party.
+4. State plainly what was **not** tested. On 29 Nov 2026 that was: production infrastructure (web server, TLS, Valkey, real email; the system has been live since 16 Dec 2026, but these load and attack tests have not been repeated there), the Google sign-in round trip against Google, real object storage under load, and penetration testing by a third party.
 
 ## 7. Where things are
 

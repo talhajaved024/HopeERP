@@ -73,7 +73,9 @@ Do not start a milestone until the previous one's tasks are ticked. Milestones f
 - [ ] **M7.2 Security pass:** headers verified, ZAP baseline scan clean, dependency audit, secrets scan.
   - Done: headers, cookie flags and "no token in web storage" asserted in `front-end/e2e/01-auth.spec.ts`; `npm audit --omit=dev` is clean (uuid under exceljs overridden); pattern scan for committed secrets found only the git-ignored local dev JWT key.
   - Done since (26 Nov): the dev-only advisories are resolved (vitest 5, testcontainers 12, overrides for drizzle-kit's esbuild and glob), so `npm audit` reports 0. A static security audit was run (`security-audit-report.md`: CONDITIONAL PASS; M1–M3 and L1–L4 resolved, L5 and I1 open).
-  - Pending: ZAP baseline scan; a real secrets scanner (gitleaks) and the CI `npm audit` gate once the code is in git.
+  - Done since (1 Dec): a security assessment supplied by the owner had nine findings; eight were fixed. SEC-002 (a locked account also keeps its owner out) waits for the owner's decision (`app_context.md`, 1 Dec).
+  - Done since (16 Dec): `verify.yml` runs `npm audit --omit=dev --audit-level=high` and refuses commits with settings files, keys or known token formats.
+  - Pending: ZAP baseline scan. A dedicated secrets scanner (gitleaks) is not used.
 - [ ] **M7.3 Performance pass:** Lighthouse CI + size-limit budgets green; k6 200 VU test meets p95 targets.
   - k6, 200 virtual users, ~207 req/s, 0 % failures: p95 read 34 ms (target 120), p95 write 42 ms (target 250). `backend/load/api.k6.js`. Measured on a developer laptop with the API under the TypeScript runner; repeat on production-like hardware.
   - Production build, per route (`npm run test:perf -w front-end`): CLS 0, LCP 84–410 ms unthrottled. **JavaScript 249–292 kB against the 170 kB budget — not met.** Was 317–356 kB; reduced by moving plain constants out of the schema modules, loading forms, the command palette and the shortcut sheet on first use, and dropping the animation library from the dashboard. React + Next.js alone are ~115 kB, so 170 kB needs either fewer shell libraries or a revised budget — decision pending.
@@ -98,7 +100,7 @@ Do not start a milestone until the previous one's tasks are ticked. Milestones f
 - [ ] **M8.5 UAT fixes, training, handover.**
 
 ## Built outside the milestones (26–27 Nov 2026)
-Requested by the owner after M8; details and verification are in `app_context.md` (repository root). The schema is now at migration `0040` (M8.1's image check ran with the first 5).
+Requested by the owner after M8; details and verification are in `app_context.md` (repository root). The schema was at migration `0040` when this section was written; it is now at `0061`.
 
 - [x] Impersonation: super admin read and write, other administrators read only; end tracking.
 - [x] Roles, permissions, payment methods and status labels as data; `super_admin` role; profile pictures.
@@ -133,7 +135,7 @@ Details in `app_context.md`; front-end work by Codex through `team/handoffs/`.
 - [x] Tell the second person when a record changed while they edited it (migration `0061`; FE-013, accepted 21 Dec).
 - [x] **Production on the VPS (16 Dec):** `https://hope.brandmatrix.net`, empty database, first super admin, automatic updates and nightly backups.
 
-## M9 — Live email (planned, before go-live)
+## M9 — Live email provider (planned; the system went live on Gmail)
 **Interim since 16 Dec 2026:** all email (staff invitations and resets, donor confirmations and resets, receipts) goes out through the owner's Gmail account (`GMAIL_USER` / `GMAIL_APP_PASSWORD`), in development and on the VPS. Mailpit is only used by tests. Gmail allows about 500 messages a day from a personal account (about 2,000 on Workspace), so inviting all 700–1,000 staff at once takes two days. M9 is still the plan before heavy use: a transactional provider and a sender on the club's domain.
 
 - [ ] **M9.1 Live SMTP provider.**
@@ -148,7 +150,7 @@ Details in `app_context.md`; front-end work by Codex through `team/handoffs/`.
 - [ ] **M9.3 Password flows by live email.**
   - Forgot password: already implemented (single-use link, `PASSWORD_RESET_TTL_MINUTES` = 5). It gets the same branded template.
   - "Your password was changed" notice after a reset, a self-service change, or an administrator's reset, telling the user to contact an administrator if it wasn't them. A notice when two-step verification is reset.
-  - Administrators can **send a reset link by email** (Users → user → Send reset link) instead of handing over a temporary password. Invitations: a new user gets an email link to set their own password. **Owner decision:** how long an invitation link should live, since 5 minutes is too short for a first sign-in.
+  - Done (16 Dec, FE-002): administrators send a reset link by email instead of a temporary password, and a new user gets an invitation link, valid for 1 hour, to set their own.
   - Done when: integration tests check each email is queued with the right recipient and link, links are single-use and expire, and an unknown address still gets the same response (no account discovery).
 - [ ] **M9.4 Monitoring.**
   - Failed and bounced emails counted on the dashboard for administrators.

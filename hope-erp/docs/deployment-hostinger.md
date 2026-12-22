@@ -193,7 +193,7 @@ The first run takes 5–10 minutes. It builds the images, then:
 **Expected** near the end:
 
 ```
-Done: 51 applied, 1 already applied.          (more as migrations are added)
+Done: 51 applied, 1 already applied.          (from 16 Dec; the number grows with each migration, 61 on 22 Dec)
 File bucket ready; uploads allowed from https://hope.brandmatrix.net.
 Lane a live on <sha>
 Lane b live on <sha>

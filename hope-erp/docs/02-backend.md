@@ -25,10 +25,10 @@ apps/api/src/
 
 As built, the API lives in `backend/` (this spec calls it `apps/api`). Differences from the tree above:
 
-- Modules added since: `lookups`, `impersonations`, `notifications`, `security`, `search`, `images` (the spec's `uploads`), `donor-portal`, `donation-media`, `announcements`.
+- Modules added since: `lookups`, `impersonations`, `notifications`, `security`, `search`, `images` (the spec's `uploads`), `donor-portal`, `donor-access`, `donation-media`, `announcements`, `access` (data scope), `roles`, `vendors`.
 - `jobs/` holds `queue.ts`, `processors.ts` and `email.worker.ts`. Without `VALKEY_URL` jobs run inside the API process; with it they are queued for `worker.ts`.
 - Maintenance tasks scheduled by `server.ts`: `refresh-dashboard` (10 min), `sweep-impersonations` (1 min), `security-maintenance` (hourly), `purge-notifications` (hourly), `purge-uploads` (6 h).
-- `lib/` also has `tokens.ts`, `mailer.ts`, `template.ts`, `csv.ts`, `dates.ts`, `words.ts`, `hibp.ts`, `quarantine-sweep.ts`.
+- `lib/` also has `tokens.ts`, `mailer.ts`, `template.ts`, `csv.ts`, `dates.ts`, `words.ts`, `hibp.ts`, `quarantine-sweep.ts`, `once.ts` (idempotent creates), `safe-error.ts`, `whatsapp.ts`. `middleware/` also has `actor.ts`.
 
 Layer rules: routes → controller → service → repository. Controllers parse/respond only. Services own transactions and business rules. Repositories contain Drizzle queries only. Nothing imports "upwards".
 
@@ -96,10 +96,11 @@ As built (`backend/src/config/env.ts`; the root `.env.example` documents every v
 
 Added around this order without changing it (`backend/src/app.ts`):
 
+- The OpenTelemetry span in step 1 is not built.
 - `/healthz` is answered after `cors`, before any limit.
 - **4a** `securityGuard`, before `globalLimiter`: refuses blocked addresses from an in-memory list and classifies every response for security monitoring after it is sent.
 - **5** also `express.text` for `/v1/imports/spreadsheet` (CSV, up to 5 MB).
-- **5a** `inspectAuthPayload` on `/v1/auth`, after body parsing: attack payloads in the email, code, ticket and token fields block the sender.
+- **5a** `inspectAuthPayload` on `/v1/auth` and `/v1/donor-portal/auth`, after body parsing: attack payloads in the email, code, ticket and token fields block the sender.
 - **6** `authenticate` accepts a token only while its sign-in is live (`auth/live-session.ts`, cached 15 s).
 - `globalLimiter` and the per-address sign-in limit skip addresses in `SECURITY_ALLOWLIST`; per-account limits still apply.
 
@@ -180,7 +181,7 @@ A fifth role, `super_admin` (`roles.is_super`), holds every permission and is th
 
 `authorize()` additionally returns 403 `mfa-required` if the role requires two-step verification (every role, since migration 0029) and `req.user.mfa !== true`. Such a session cannot be refreshed either (401), and the portal sends the user to sign in again with `?reason=two-step`, where the authenticator set-up follows.
 
-**Which records a role sees (data scope, migration 0043; owner's rule, 4 Dec 2026).** `roles.data_scope` is `all` or `own`. The super admin is always `all` (check `roles_super_sees_all`); every other role starts as `own`, and a new role defaults to it. A super admin changes it on Admin → Roles (`GET /admin/roles`, `PATCH /admin/roles/:code {dataScope}`, permission `roles:manage`, audit `ROLE_SCOPE_CHANGED`). The rule lives in one module, `modules/access/scope.ts` (`scopeOf(req)`, `assertInScope`, `assertOwnsDonor`), and applies in the API, never only in the portal:
+**Which records a role sees (data scope, migration 0043; owner's rule, 4 Dec 2026).** `roles.data_scope` is `all` or `own`. The super admin is always `all` (check `roles_super_sees_all`); Finance is `all` since migration `0054` (21 Dec 2026); every other role starts as `own`, and a new role defaults to it. A super admin changes it on Admin → Roles (`GET /admin/roles`, `PATCH /admin/roles/:code {dataScope}`, permission `roles:manage`, audit `ROLE_SCOPE_CHANGED`). The rule lives in one module, `modules/access/scope.ts` (`scopeOf(req)`, `assertInScope`, `assertOwnsDonor`), and applies in the API, never only in the portal:
 - A donation and everything on it (payments, receipts, allocations, photos and videos) belongs to whoever recorded the donation (`donations.created_by`); a donor to whoever added it (`donors.created_by`).
 - `own`: lists, detail pages, exports, ⌘K search and donor timelines hold only the caller's donations and what hangs off them. Reading or changing anyone else's answers 404 `not-found`, before any transaction.
 - Donors stay shared by name and code (anyone can record a donation for any donor). Email and phone are returned only for the donor's owner (`Donor.mine`); a full-email or full-phone search matches only the caller's donors; edit and remove answer 403 for anyone else. A receipt shows the donor's address only to the donor's owner (`Receipt.donorHasEmail` says whether it can be emailed).
@@ -245,18 +246,18 @@ Conventions: JSON only; camelCase fields; money as decimal strings; dates `YYYY-
 | GET / PATCH / DELETE | `/donors/:id` | donors:read / write / write | DELETE = soft delete (sets `deleted_at`); also needs `records:remove`; history kept |
 | GET | `/donors/:id/timeline` | donors:read | donations, payments, receipts, allocations |
 | GET | `/campaigns` · POST · PATCH `/campaigns/:id` | donors:read / donations:write | |
-| POST | `/donations` | donations:write | header `Idempotency-Key: <uuid>` required; optional nested first payment, which also needs `payments:write` (403 otherwise, nothing written) |
+| POST | `/donations` | donations:write | header `Idempotency-Key: <uuid>` required; optional nested first payment, which also needs `payments:write` (403 otherwise, nothing written). `projectNameCode` / `projectTypeCode` keep what the donation was given for (a type is required when the name has types; migration `0059`). `warnIfDuplicate: true` → 409 `possible-duplicate` when the donor already has a donation of the same amount and date |
 | GET | `/donations?status=&from=&to=&donorId=&campaignId=` | donors:read | |
-| GET / PATCH | `/donations/:id` | donors:read / donations:write | PATCH cannot change `amount` below `amountPaid` or allocated total |
-| POST | `/donations/:id/payments` | payments:write | header `Idempotency-Key: <uuid>` required (one per opened payment form): a repeat returns the first payment with 200; the same key with a different payment, donation or person is 409 `idempotency-key-reused` |
+| GET / PATCH | `/donations/:id` | donors:read / donations:write | PATCH cannot change `amount` below `amountPaid` or allocated total; `expectedRevision` as below |
+| POST | `/donations/:id/payments` | payments:write | header `Idempotency-Key: <uuid>` required (one per opened payment form): a repeat returns the first payment with 200; the same key with a different payment, donation or person is 409 `idempotency-key-reused`. `warnIfDuplicate: true` → 409 `possible-duplicate` for the same amount and date, when no Transaction ID is given |
 | PATCH | `/payments/:id` | payments:write | corrects `method`, `paymentDate`, `transactionRef`; `amount` is refused (422). 409 when reversed or while the donation has an active receipt |
 | POST | `/payments/:id/reverse` | payments:reverse | `{reason}` |
 | GET | `/projects?status=&area=&type=` | projects:read | |
-| POST / PATCH | `/projects`, `/projects/:id` | projects:write | server generates `projectCode`; optional `vendorId` (a vendor that is switched on; `null` removes it) |
+| POST / PATCH | `/projects`, `/projects/:id` | projects:write | server generates `projectCode`; optional `vendorId` (a vendor that is switched on; `null` removes it). POST takes an optional `Idempotency-Key`: a repeat returns the first project |
 | GET | `/vendors/options` | projects:read | `{id, vendorCode, name}` of the vendors that are switched on: all that staff without `vendors:manage` ever get. Never add a field here |
 | GET | `/vendors?search=&active=` | vendors:manage | phone, picture, what is missing, number of projects |
 | POST | `/vendors/image-uploads` | vendors:manage | `{slot: photo\|cnic_front\|cnic_back, mimeType, bytes}` → `{uploadUrl, key}`; the key goes into the vendor form |
-| POST / GET / PATCH | `/vendors`, `/vendors/:id` | vendors:manage | name and phone required; opening one is audited (`VIEW`, once per person, address and 30 minutes, because the open page reloads itself for fresh image links); image links live 5 minutes; no DELETE, `isActive: false` instead |
+| POST / GET / PATCH | `/vendors`, `/vendors/:id` | vendors:manage | name and phone required; POST takes an optional `Idempotency-Key` as projects do; opening one is audited (`VIEW`, once per person, address and 30 minutes, because the open page reloads itself for fresh image links); image links live 5 minutes; no DELETE, `isActive: false` instead |
 | GET | `/projects/:id/funding` | projects:read | from `v_project_funding` |
 | POST / PATCH / DELETE | `/projects/:id/beneficiaries[/:bid]` | projects:write | DELETE also needs `records:remove` |
 | POST | `/projects/:id/images/presign` | projects:write | `{mimeType,bytes,stage}` → `{uploadUrl,key}` |
@@ -340,7 +341,7 @@ Routes added since this table was written (all exist in `backend/src`):
 - **A different Google identity for an account's address** (the address has a new holder at Google) replaces the old one, removes the password and ends every session (audit `DONOR_GOOGLE_REPLACED`).
 - **A deactivated account** stays closed: Google sign-in leaves it untouched, and registering the address again does nothing.
 
-**Donor identity: phone numbers, setup codes, link requests, the journey** (migrations 0046–0050, owner's rules of 16 Dec 2026; modules `donor-portal` and `donor-access`).
+**Donor identity: phone numbers, setup codes, link requests, the journey** (migrations 0046–0049, owner's rules of 16 Dec 2026; modules `donor-portal` and `donor-access`).
 
 - **One active donor per phone number.** Numbers are compared in one canonical form (`donors/contacts.ts` `canonicalPhone`: "0300 1234567", "+92 300 1234567" and "0092 300 1234567" are one number); unique index `donors_phone_hash_uq`. Staff adding or editing a donor onto a taken number get 409 with a field error on `phone` naming the donor that has it ("This phone number is already on donor DN-000007 (Name)"). Imports match an existing donor by email, then by phone (merge), and reject a second new donor with the same number in one file.
 - **From 16 Dec 2026 on only** (owner's decision): active donors that already shared a number then keep it (`phone_shared_before_rule`, skipped by the unique index). Saving such a donor with its own number is allowed; nobody else may take the number; giving it a number of its own clears the mark. A portal account typing a number several records share gets 409 `phone-shared` (unless one of them has the account's address); an import row with such a number is rejected for staff to record by hand.
@@ -386,7 +387,9 @@ Routes added since this table was written (all exist in `backend/src`):
 | PATCH | `/admin/project-series/:code` | users:manage | `{lastNumber}` for `H`, `M` or `S`; 422 below a number a project already has; audited `PROJECT_SERIES_SET` |
 | PATCH | `/admin/lookups/:list/:code` | users:manage | label, `isActive`, `sortOrder`, bank details, and `projectCode` to move a type to another project. No DELETE: entries are switched off |
 
-`GET /lookups` also returns the active `projectNames`, `projectTypes` and `donationSources`, and status kinds `gender` and `payment_mode`. `POST /donations` accepts `beneficiaryName`, `notes`, `paymentMode`, `source`, `referenceCode`, `receivedVia` and `projectId` (the whole donation is allocated to that project in the same transaction; needs `allocations:write` as well). A donation returns `recordNo` (sequence from 1, migration `0045`), `projects`, `paidVia`, `receiptNo`, `sourceLabel` and `recordedBy` (null when the recorder is a super admin and the reader is not). `GET /donations` filters by `recordNo` and `source`. Donors have `gender`. The project form picks Title and Type from the lookups; the API still accepts any text for them (imports, existing projects).
+`GET /lookups` also returns the active `projectNames`, `projectTypes` and `donationSources`, and status kinds `gender` and `payment_mode`. `POST /donations` accepts `beneficiaryName`, `notes`, `paymentMode`, `source`, `referenceCode`, `receivedVia` and `projectId` (the whole donation is allocated to that project in the same transaction; needs `allocations:write` as well). A donation returns `recordNo` (sequence from 1, migration `0045`), `projects`, `paidVia`, `receiptNo`, `sourceLabel` and `recordedBy` (null when the recorder is a super admin and the reader is not). `GET /donations` filters by `recordNo` and `source`. Donors have `gender`. The project form picks Title and Type from the lookups; since migration `0055` the API checks them whenever either changes: a title from the list takes one of its own types (none if it has none), while a title outside the list keeps accepting any type.
+
+**Edit conflicts** (migration `0061`). Donors, donations, payments, projects and vendors return `revision`. A PATCH may send the one its form was opened with as `expectedRevision`; if the record was changed since, the answer is 409 `record-changed` and nothing is saved. Payments and allocations don't raise a donation's or project's revision. Without `expectedRevision` the last save wins.
 
 **Rules that hold across modules** (logic test of 29 Nov 2026; `backend/test/integration/logic-rules.test.ts`):
 
@@ -440,16 +443,19 @@ presign (validate mime ∈ jpeg/png/webp, bytes ≤ 10 MiB, 5-min expiry, `quara
 
 - A01 Access control: every route has `authorize`; lint/test enumerates router and fails if missing; object-level checks; UUID ids.
 - A02 Misconfiguration: env validated at boot; no stack traces to clients; container non-root, read-only FS.
-- A03 Supply chain: `npm ci`, `npm audit signatures`, Renovate, SBOM, Trivy scan.
+- A03 Supply chain: `npm ci`, `npm audit` for high and critical advisories in CI. Not built: `npm audit signatures`, Renovate, SBOM, Trivy scan.
 - A04 Crypto: TLS only, argon2id, EdDSA JWT, AES-256-GCM for PII.
 - A05 Injection: Drizzle / `sql` template only; templates auto-escape; CSV cells starting with `= + - @ \t \r` prefixed with `'`.
 - A06 Insecure design: DB constraints/triggers for money; idempotency; void-not-delete.
 - A07 Auth failures: MFA, lockout, rate limits, rotation + reuse detection.
-- A08 Integrity: CI-only deploys, signed images, PDF sha256, append-only audit.
+- A08 Integrity: CI-only deploys, PDF sha256, append-only audit. Not built: signed images (the server builds its own).
 - A09 Logging: pino redact `req.headers.cookie`, `req.headers.authorization`, `*.password`, `*.code`, `*.token`, `*.totp`; mask email/phone.
 - A10 Exceptions: central error handler, fail-closed, timeouts (`server.requestTimeout = 30s`), graceful shutdown.
 
 ## 11. Performance
+
+> As built: production has no PgBouncer (settings stay transaction-local all the same). Reference data is cached in the API process for a few seconds, not in Valkey. Exports read keyset pages of 100 rows, not a server-side cursor. ETags are not built.
+
 - Pool max 10 per instance; PgBouncer in prod (transaction mode → only transaction-local `set_config`).
 - Keyset pagination with HMAC-signed cursors.
 - Dashboard reads `mv_dashboard_monthly`; Valkey caches reference data (campaigns, project types) 5 min, invalidated on write.

@@ -5,7 +5,7 @@ Staff portal that replaces HOPE Club's spreadsheets for:
 
 You are building it from the specs in `docs/`. Read the relevant spec **before** writing code for a module.
 
-> **As built (updated 2026-12-04).** This file is the original specification pack. The code lives one level up, in the repository root:
+> **As built (updated 2026-12-22).** The system is live at `https://hope.brandmatrix.net` (`docs/deployment-hostinger.md`). This file is the original specification pack. The code lives one level up, in the repository root:
 >
 > | This file says | Actual |
 > |---|---|
@@ -17,7 +17,9 @@ You are building it from the specs in `docs/`. Read the relevant spec **before**
 > | MinIO | Versity Gateway on :9000 (same S3 API) |
 > | PostgreSQL from compose | the local PostgreSQL 17 service; tests use a throwaway `postgres:18` container |
 > | `npm run openapi` | not built (M1.5) |
-> | `npm run test:e2e` needs the dev stack | starts its own disposable stack on :8190 / :3190; stop `npm run dev` first |
+> | `npm run test:e2e` needs the dev stack | starts its own disposable stack on :8190 / :3190. Runs beside `npm run dev` only with `NEXT_DIST_DIR=.next/e2e` (root `AGENTS.md` §6) |
+> | Node.js 24 | Node 26 (development machine, CI) |
+> | PgBouncer | not used |
 >
 > Read the root `README.md` for setup and commands, and the root `app_context.md` for the dated log of every change. Every change gets an entry there.
 

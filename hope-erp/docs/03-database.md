@@ -1,6 +1,6 @@
 # 03 — Database specification (PostgreSQL)
 
-> Source of truth for the schema is `db/migrations/*.sql` (`0001_init.sql` to `0044`). This file explains it.
+> Source of truth for the schema is `db/migrations/*.sql` (`0001_init.sql` to `0061`). This file explains it.
 > Sections 1–9 describe the initial schema (`0001`); **section 10 lists everything later migrations changed**, and wins where the two differ.
 > The initial migration has been executed and tested on PostgreSQL 16; it uses no features newer than 16, so it runs on 16–19.
 > Production target: **PostgreSQL 18**.
@@ -122,7 +122,7 @@ Keyset pagination for donation lists orders by `(donation_date DESC, id DESC)`. 
 4. Dry-run report (create / merge / reject counts) shown in the portal.
 5. Commit in a single transaction with `app.user_id` set and audit action tagged `IMPORT`.
 
-## 10. Changes after `0001` (migrations `0002`–`0044`)
+## 10. Changes after `0001` (migrations `0002`–`0061`)
 
 Index migrations marked *concurrent* hold one `CREATE INDEX CONCURRENTLY` statement and start with `-- migrate:no-transaction`.
 
@@ -156,22 +156,21 @@ Index migrations marked *concurrent* hold one `CREATE INDEX CONCURRENTLY` statem
 | `0041`–`0042` security assessment of 1 Dec 2026 | `payments.idempotency_key` (uuid, NULL for payments recorded with their donation, imports and older rows) with the *concurrent* partial unique index `payments_idempotency_key_uq`: a retried payment form records one payment. `0041` also reduces stored probe events (`security_events.detail`, `security_anomalies.details`) to rule and field: the typed value is no longer kept. |
 | `0043`–`0044` data scope (4 Dec 2026) | `roles.data_scope` (`all` / `own`, default `own`; check `roles_super_sees_all`: the super admin is always `all`). `hope_app` may update that column only. Permission `roles:manage` (super admin), status labels kind `data_scope`, audit action `role_scope_changed`. The `admin` role is relabelled "Manager Operations". `0044`: *concurrent* index `donations_owner_list_idx (created_by, donation_date DESC, id DESC)` for the list of a user who sees only their own donations. |
 | `0045_donation_record_no_from_one` (4 Dec 2026) | Record No starts at 1: the tracking sheet was a reference for the form's structure, not a numbering to continue. Existing donations are renumbered 1..N in their previous order (audit action `RECORD_NO_RENUMBERED`), and `donation_record_no_seq` continues from N + 1 (`START`/`MINVALUE` 1). Refuses to run if old numbers already overlap 1..N. |
-
 | `0046_donor_identity` (16 Dec 2026) | `donor_accounts`: email columns nullable (an account set up from a staff code has none), `activated_by_code_at`, checks `donor_accounts_linked_proven`, `donor_accounts_email_columns`, `donor_accounts_has_identity`. New tables `donor_access_codes` (keyed hash of the setup code, `expires_at`, `attempts`, `used_at`, `revoked_at`; one live code per donor), `donor_link_requests` (account × donor, `pending` / `confirmed` / `rejected` / `cancelled`; audited), `project_status_history` (written by the SECURITY DEFINER trigger `record_project_status`, back-filled from the audit log; `hope_app` reads only) and `data_backfills` (markers of finished data steps). `completion_reports.donor_storage_key`, `donor_sha256`: the donors' copy. Notification kind `donor_link_request`; status kinds `portal_access`, `donor_link_status`, `donor_journey_step`; audit labels. |
 | `0047_donor_report_download_label` | Audit label `donor_report_downloaded`. |
 | `0048`–`0049` one donor per phone number, from 16 Dec 2026 on | `0048` refuses to run until `npm run db:rehash-donor-phones` has recomputed every phone hash in the canonical form (marker `donor_phone_hash_v2` in `data_backfills`). It adds `donors.phone_shared_before_rule` and sets it on the active donors that already shared a number: they are kept as they are (owner's decision). `0049` *concurrent* unique index `donors_phone_hash_uq` on active donors not so marked. `donors_phone_hash_idx` stays for exact lookups. |
-| `0061` record revisions | `revision` on donors, donations, payments, projects and vendors, raised by the `*_version` triggers when the record itself is edited. Totals, serial donor counts and re-encrypted contacts don't raise it, and the audit log leaves it out. |
-| `0060` no duplicate records | `create_requests`: the Idempotency-Key each new project or vendor form was sent with, a keyed hash of the form, and the record it made. `vendors.phone_hash`, unique: one vendor per phone number. |
-| `0059` donation project choice | `donations.project_name_code` and `project_type_code`: the project name and type a donation was given for. A type needs a name. Money is still allocated only through `donation_allocations`. |
-| `0058` project serial start | Last numbers used in the club's Excel file: H 183, M 1060, S 50. The number in a serial has at least 2 digits. |
-| `0057` project serials | `project_series` (H, M, S; `last_number` NULL until entered); `project_types.serial_series`; `projects.serial_series`, `serial_no`, `serial_year`, unique per series and number; `project_code` unique only without a serial. `project_serial()` builds the text and a trigger on `donation_allocations` keeps its donor count current. Adds the types H-Full, H-Half, M-Full, M-Half and Solar, not linked to a project. |
-| `0056` vendors | `vendors`: `vendor_code` from `next_vendor_code()` (`VN-000001`…); phone, account title and account number encrypted (`*_enc`); image keys; `is_active`. No DELETE grant, and no access for `hope_readonly`. `projects.vendor_id` (optional). Permission `vendors:manage` for super admin and Manager Operations. |
-| `0055` project types belong to projects | `project_types.project_code` → `project_names` (NULL = not linked yet); names unique per project (`project_types_project_label_uq`, NULLS NOT DISTINCT). Types starting with "Water" are linked to Water. `projects.project_type` may be NULL: a project whose name has no types. |
-| `0054` Finance sees all records | Data only: `roles.data_scope = 'all'` for Finance. A super admin can still change it in Admin → Roles. |
-| `0053` project managers issue receipts | Data only: `receipts:issue` for project managers. |
-| `0052` project managers add and update | Data only, no table change. New permissions `records:remove` (removing donors, beneficiaries, photos and videos) and `allocations:reduce` (lowering an allocation) for super admin, Manager Operations and Finance. Project managers get `donors:write`, `donations:write`, `payments:write` and `allocations:write`. |
-| `0051` receipts on WhatsApp | `receipts.whatsapp_sent_at` (last send WhatsApp accepted; the receipt status stays about email). Audit label `receipt_whatsapp_sent` (each send, with the masked number and Whatix's message id). |
 | `0050` staff invitations | `users.password_hash` nullable: NULL until the invited person chooses a password (such an account cannot sign in). `password_reset_tokens.purpose` `'reset'`/`'invite'` (default `'reset'`), with a partial index for the latest invitation per user. Audit labels for invitations and emailed admin resets. |
+| `0051` receipts on WhatsApp | `receipts.whatsapp_sent_at` (last send WhatsApp accepted; the receipt status stays about email). Audit label `receipt_whatsapp_sent` (each send, with the masked number and Whatix's message id). |
+| `0052` project managers add and update | Data only, no table change. New permissions `records:remove` (removing donors, beneficiaries, photos and videos) and `allocations:reduce` (lowering an allocation) for super admin, Manager Operations and Finance. Project managers get `donors:write`, `donations:write`, `payments:write` and `allocations:write`. |
+| `0053` project managers issue receipts | Data only: `receipts:issue` for project managers. |
+| `0054` Finance sees all records | Data only: `roles.data_scope = 'all'` for Finance. A super admin can still change it in Admin → Roles. |
+| `0055` project types belong to projects | `project_types.project_code` → `project_names` (NULL = not linked yet); names unique per project (`project_types_project_label_uq`, NULLS NOT DISTINCT). Types starting with "Water" are linked to Water. `projects.project_type` may be NULL: a project whose name has no types. |
+| `0056` vendors | `vendors`: `vendor_code` from `next_vendor_code()` (`VN-000001`…); phone, account title and account number encrypted (`*_enc`); image keys; `is_active`. No DELETE grant, and no access for `hope_readonly`. `projects.vendor_id` (optional). Permission `vendors:manage` for super admin and Manager Operations. |
+| `0057` project serials | `project_series` (H, M, S; `last_number` NULL until entered); `project_types.serial_series`; `projects.serial_series`, `serial_no`, `serial_year`, unique per series and number; `project_code` unique only without a serial. `project_serial()` builds the text and a trigger on `donation_allocations` keeps its donor count current. Adds the types H-Full, H-Half, M-Full, M-Half and Solar, not linked to a project. |
+| `0058` project serial start | Last numbers used in the club's Excel file: H 183, M 1060, S 50. The number in a serial has at least 2 digits. |
+| `0059` donation project choice | `donations.project_name_code` and `project_type_code`: the project name and type a donation was given for. A type needs a name. Money is still allocated only through `donation_allocations`. |
+| `0060` no duplicate records | `create_requests`: the Idempotency-Key each new project or vendor form was sent with, a keyed hash of the form, and the record it made. `vendors.phone_hash`, unique: one vendor per phone number. |
+| `0061` record revisions | `revision` on donors, donations, payments, projects and vendors, raised by the `*_version` triggers when the record itself is edited. Totals, serial donor counts and re-encrypted contacts don't raise it, and the audit log leaves it out. |
 
 Corrections to the sections above:
 

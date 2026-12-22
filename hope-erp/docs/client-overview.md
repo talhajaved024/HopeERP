@@ -2,7 +2,7 @@
 
 What the system does, and how it performed in load and security testing.
 
-Prepared for client presentation. Date: 29 November 2026. All test figures in this document were measured and are taken from the project's load test report (26 November 2026), security audit (26 November 2026) and test report (29 November 2026).
+First prepared 29 November 2026; description of the system updated 22 December 2026. The system has been live since 16 December 2026. Load and security figures were measured before that, on a development laptop, and are taken from the project's load test report (26 November 2026), security audit (26 November 2026) and test report (29 November 2026). They have not been repeated on the live server.
 
 ## 1. At a glance
 
@@ -16,7 +16,7 @@ HOPE Club ERP replaces the club's spreadsheets with one secure web system that f
 | Two portals | A staff portal for running the work, and a separate donor portal where each donor sees their own donations |
 | Capacity tested | 1,000 staff using it at the same moment, with **0 failed requests** |
 | Security tested | Source-code security audit and attack testing: **no Critical or High finding**, no way in found without a valid session |
-| Quality checks | 643 automated tests and 26 full browser tests, all passing |
+| Quality checks | 1,057 automated tests and 46 full browser tests, all passing (21 December 2026) |
 | Records | Nothing financial is ever deleted; every change and every viewing of personal data is logged |
 
 ## 2. Who uses it
@@ -25,12 +25,14 @@ Each person signs in with their own account. What they can see and do depends on
 
 | Role | What they do |
 |---|---|
-| Super admin | Everything, plus security monitoring and granting the super admin role |
-| Admin | Manages users and lookup lists, imports data, reads the audit log, sees every screen |
-| Finance | Donors, donations, payments, allocations and receipts |
-| Project manager | Projects, beneficiaries, photos and completion reports |
+| Super admin | Everything, including security monitoring, granting the super admin role and choosing which records each role sees |
+| Manager Operations | Donors, money, projects and vendors; manages users and lookup lists, imports data, writes announcements to donors, reads the audit log |
+| Finance | Donors, donations, payments, allocations and receipts, including reversing and voiding |
+| Project manager | Adds and updates donors, donations, payments, projects and reports, and issues receipts. Cannot remove, reverse or void anything |
 | Viewer | Read only |
 | Donor | Their own donations, receipts and project progress, in the donor portal only |
+
+Each role sees either all records or only the ones its members recorded themselves. Today the super admin and Finance see all; the other roles see their own donations and donor contacts, while projects are shared.
 
 Roles and their permissions are stored as data, so they can be adjusted without changing the software.
 
@@ -45,34 +47,37 @@ Roles and their permissions are stored as data, so they can be adjusted without 
 ### 3.2 Donors
 
 - A record for each donor with contact details, gender, city and a timeline of their donations.
-- Duplicate checks when a donor is added or imported.
+- A phone number is required, and one phone number belongs to one donor. Duplicate checks also run on imports.
 - Search by name, donor code, or a full email address or phone number.
 - A donor can be removed from the lists; their donations and receipts stay.
 
 ### 3.3 Donations
 
-- The New donation form follows the club's own tracking sheet column by column: record number (given by the system, continuing the sheet's numbering), date, amount, project, source, HopeClub number, beneficiary name, reference code, purpose and notes.
+- The New donation form follows the club's own tracking sheet column by column: record number (given by the system, starting at 1), date, amount, project, source, HopeClub number, beneficiary name, reference code, purpose and notes.
 - Payment mode: full payment, instalment, or no payment yet (a pledge).
 - The outstanding amount is worked out by the system, never typed.
-- Choosing a project on the form allocates the donation to it straight away.
+- The form asks which project the donation is for, then its type. Choosing a specific project record allocates the donation to it straight away; that can also be decided later.
 - The form warns when the donor still has unpaid earlier donations.
+- The form asks before saving when the donor already has a donation of the same amount and date.
 - The person signed in is recorded as the representative.
 
 ### 3.4 Payments
 
 - Payments are recorded against a donation with the account it was paid into (for example a bank account, JazzCash or Easypaisa), a transaction ID and the date of payment.
 - A donation can be paid in instalments. Payments can never add up to more than the donation.
-- A wrong payment is reversed with a reason, never deleted.
+- A wrong date, account or transaction ID can be corrected. A wrong payment is reversed with a reason, never deleted.
 
 ### 3.5 Receipts
 
 - Receipts are produced as PDF documents with the club's name, address and logo, and a receipt number that is never reused.
-- Receipts can be previewed, downloaded and sent to the donor by email.
+- Receipts can be previewed, downloaded and sent to the donor by email or WhatsApp.
 - A wrong receipt is voided with a reason and a new one is issued.
 
 ### 3.6 Projects
 
 - A project board shows every project by stage: Planned, In progress, Funded, Completed or Cancelled. Cards are moved between stages by dragging.
+- Projects can carry the club's own serials, such as FH01178-026, continuing the numbering of the Excel files.
+- A project can name the vendor who carries it out. Vendors have their own records with identity card images and bank details, open only to managers.
 - Each project has a type, an estimated cost, a funding bar, progress, beneficiaries, and before and after photos.
 - The project page shows how much has been allocated and how much of that has actually been received from donors.
 
@@ -99,8 +104,10 @@ Roles and their permissions are stored as data, so they can be adjusted without 
 
 | Screen | What it is for |
 |---|---|
-| Users | Add staff, set roles, reset an authenticator, deactivate someone who has left, set a profile picture |
-| Lookups | The lists behind the dropdowns: approved project names, paid-via accounts, project types and donation sources. Entries are switched off, never deleted |
+| Users | Invite staff by email (each person sets their own password), set roles, reset two-step verification, deactivate someone who has left, set a profile picture |
+| Roles | Whether each role sees all records or only its own (super admins) |
+| Announcements | Messages to every donor, shown in the donor portal |
+| Lookups | The lists behind the dropdowns: approved project names with their types and serial numbers, paid-via accounts and donation sources. Entries are switched off, never deleted |
 | Import | The spreadsheet import described above |
 | Audit log | Who did what, when and from where, with the values before and after. Nobody can edit it, including administrators |
 | Impersonation | An administrator can open a colleague's view of the portal for up to 15 minutes to help them. Every such view is recorded |
@@ -110,11 +117,11 @@ Roles and their permissions are stored as data, so they can be adjusted without 
 
 Donors have their own area, fully separate from the staff portal.
 
-- **Sign-in:** with email and password, or with a Google account. New donors register themselves and confirm their email address.
-- **What a donor sees:** their own donations, what has been received, the projects each donation funds and their progress, and their receipts to download.
+- **Sign-in:** with an email address or Donor ID and a password, or with a Google account where that is switched on. New donors register themselves and confirm their email address. Donors without email can use a one-time setup code from staff.
+- **What a donor sees:** their own donations, each donation's journey step by step, what has been received, the projects each donation funds and their progress, their receipts and project completion reports to download, and the club's announcements.
 - **Photos and videos:** staff can share photos and videos on a donation, and donors see the photos of the projects their donation supports.
 - **Privacy:** a donor never sees other donors, project budgets, beneficiaries or staff names.
-- **Automatic linking:** a confirmed account is linked to the donor's existing record by email address. If there is none, a new donor record is created and administrators are notified.
+- **Linking to the right record:** a confirmed account is linked to the donor's existing record by email address. Otherwise the donor enters a phone number. If it is already on a record, staff confirm that it is the same person before anything is shown; if not, a new donor record is created and staff are notified.
 
 ## 5. Rules that protect the money
 
@@ -129,7 +136,9 @@ These rules are enforced by the system itself, not only by the screens, and each
 | A project needs allocated donations to move to In progress, and must reach its estimated cost to be Funded | Projects shown as funded without the money |
 | Completing a project below its estimated cost needs a written reason | Unexplained shortfalls |
 | A Funded or Completed project cannot have its money taken out | A finished project losing its funding afterwards |
-| A transaction ID can be used once among active payments | The same bank transfer being recorded twice |
+| A transaction ID can be used once among active payments with the same payment method | The same bank transfer being recorded twice |
+| A form is saved once, however often it is sent | Double entries from a double click or a slow connection |
+| A record someone else changed meanwhile is not overwritten | One colleague silently undoing another's correction |
 
 ## 6. Security and data protection
 
@@ -138,7 +147,7 @@ These rules are enforced by the system itself, not only by the screens, and each
 | Sign-in | Every staff member uses two-step verification with an authenticator app, with ten one-time recovery codes |
 | Passwords | Stored only in a strongly hashed form. Password-reset links expire after 5 minutes |
 | Sessions | Access ends within seconds when someone signs out, is deactivated or has their role changed |
-| Personal data | Donor and beneficiary email addresses and phone numbers are encrypted in the database (AES-256) |
+| Personal data | Donor, vendor and beneficiary contact details, and vendors' bank account numbers, are encrypted in the database (AES-256) |
 | Audit | Every change is logged, and so is every viewing or download of donor records, receipts and reports |
 | Files | Photos and documents are private and served only through short-lived links. Uploaded images are checked and cleaned of location data |
 | Attack detection | The system watches for password guessing, injection attempts and request flooding, and blocks the source address automatically |
@@ -210,7 +219,7 @@ Every path by which user input reaches the database, files, documents and web pa
 - The two open items are low risk and are deliberate trade-offs:
   - someone who knows a staff email address can lock that account for up to 15 minutes by guessing passwords. This lock is also what stops password guessing;
   - one browser security setting is relaxed for the positioning of pop-up menus. Scripts stay fully locked down.
-- Third-party software components: **0 known vulnerabilities** in 1,208 packages.
+- Third-party software components: **0 known vulnerabilities** in 1,208 packages at the time. On 22 December 2026 the components used in production again had none.
 
 ### 8.2 Attack testing (29 November 2026)
 
@@ -235,9 +244,9 @@ One defect was found and fixed: a special character in a search box caused a ser
 
 ### 8.3 Independent testing
 
-The audit and the attack tests were written by the team that built the system. An independent penetration test by an outside firm has not yet been carried out, and is recommended before public launch.
+The audit and the attack tests were written by the team that built the system. A further security assessment, dated 1 December 2026, reported nine findings. Eight were fixed; the ninth, how a locked account treats its real owner, waits for a decision. A penetration test of the live system by an outside firm has not been carried out, and is recommended.
 
-## 9. Overall test results
+## 9. Overall test results (29 November 2026)
 
 | Test | Result |
 |---|---|
@@ -248,13 +257,18 @@ The audit and the attack tests were written by the team that built the system. A
 | Load, 1,000 users | 0 failures |
 | Security | No way in found; 1 low-risk defect found and fixed |
 
-## 10. Before go-live
+## 10. Since go-live
+
+Live since 16 December 2026: automatic updates that pass every test first, nightly database backups, live email and staff invitations.
+
+Still to do:
 
 | Step | Why |
 |---|---|
+| Keep a copy of the backups on another machine, and rehearse a restore | The backups are on the same server as the live data today |
 | Repeat both load tests on the production server | The tests ran on a development laptop; this confirms the figures on the real hardware |
-| Connect live email | Receipt and confirmation emails were tested with a local test inbox, not real inboxes |
-| Independent penetration test | An outside view of the security (section 8.3) |
-| Decide the two open low-risk security items | Fix them or formally accept them |
+| Move email to a dedicated sending service on the club's own domain | Email goes out through a Gmail account, which sends about 500 messages a day |
+| Penetration test by an outside firm | An outside view of the security (section 8.3) |
+| Decide the open security items (sections 8.1 and 8.3) | Fix them or formally accept them |
 | Import the club's existing tracking sheet | The current records are not yet loaded |
 | Watch the server during the first weeks | Confirms capacity during the busiest hours |

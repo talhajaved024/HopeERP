@@ -32,6 +32,8 @@ apps/portal/src/
 └─ proxy.ts                # Next.js 16 request proxy (formerly middleware.ts)
 ```
 
+As built, `front-end/src/app` also has `(auth)/donor/*` (register, verify, setup, forgot and reset password), `(donor)/my`, `(portal)/vendors`, `donations/[id]`, `donors/link-requests`, `admin/{lookups,announcements,anomalies,roles}` and `view-as`. The `@panel` slide-over was not built.
+
 Zod schemas and API types are imported from `@hope/shared` — never redeclared in the portal.
 
 ## 3. Design system — "Aurora Trust"
@@ -100,6 +102,8 @@ Rules:
 
 ## 4. Screens
 
+The Roles column is from the original plan. Screens and buttons follow the permissions in `02-backend.md` §6: project managers, for example, have worked with donors, donations, payments and receipts since 21 Dec 2026.
+
 | Route | Roles (UI) | Must have |
 |---|---|---|
 | `/login`, `/mfa` | public | Email and password, QR setup, six-digit authenticator verification or a recovery code. `?next=` accepts only safe relative paths. |
@@ -124,6 +128,9 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 | `/donations/[id]` | read | donation detail |
 | `/vendors` | `vendors:manage` | Vendor directory, search, status filter, missing details and Add vendor |
 | `/vendors/[id]` | `vendors:manage` | Contact and bank details, CNIC viewer, assigned projects, Edit and Switch off or on |
+| `/donors/link-requests` | `donors:write` | Portal requests: donors whose phone number matched an existing record, to confirm or reject |
+| `/admin/lookups` | `users:manage` | Projects with their types and serials, Paid Via, Source |
+| `/admin/roles` | `roles:manage` (super admin only) | whether each role sees all records or its own |
 | `/admin/anomalies` | `security:manage` (super admin only) | security anomalies, their events, blocked addresses with manual block and unblock |
 | `/admin/announcements` | `announcements:manage` (super admin, admin) | messages to donors: write, correct, set a last day, withdraw; state, writer and "read by" per announcement (`features/announcements`) |
 | `/view-as/<id>/…` | `users:manage` | another user's full portal under an impersonation banner, opened in a new tab from Users → Impersonate; `/view-as/ended` when it ends |
@@ -137,6 +144,7 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 |---|---|---|
 | `/login?as=donor` | public | the donor side of the sign-in page: the Staff / Donor tabs turn the form over (3D flip) and the two halves of the page trade places on one spring (`features/donor-auth`, Motion); instant with reduced motion; the choice lives in the address |
 | `/donor/register`, `/donor/verify`, `/donor/forgot-password`, `/donor/reset-password` | public | create an account, confirm the address (asks for the password), reset a password |
+| `/donor/setup` | public | Donor ID and one-time setup code from staff, then a new password |
 | `/my` | donor | their donations as cards: amount, received, status, funded projects with progress, a cover photo; unread announcements from the club in full at the top ("Got it" marks one read). The accessible names of "Got it" and the bell panel’s "Mark as read" start with the visible button text and identify the announcement by title |
 | `/my/donations/[id]` | donor | summary, receipts to download, projects and progress, photo and video viewer |
 
@@ -249,7 +257,7 @@ const csp = [
 - Data grids show **20 rows per page** with Previous / Next (`components/pager.tsx`, `lib/use-cursor-pager.ts`): keyset pages, the page's cursor in the URL (`?after=`), the first page rendered on the server. No page numbers or totals (they would need OFFSET and COUNT). Changing a filter returns to the first page. Pick-lists, the projects board and map keep loading in batches ("load more"), because they need every row.
 - `next/image` with responsive `sizes`; blur placeholders.
 - React Compiler enabled; avoid manual memoisation unless profiled.
-- `size-limit` + Lighthouse CI in CI; Web Vitals reported to `POST /v1/metrics/web-vitals`.
+- `size-limit` + Lighthouse CI in CI; Web Vitals reported to `POST /v1/metrics/web-vitals`. (None of these is built. `npm run test:perf -w front-end` measures JavaScript, CLS and LCP by hand; the 170 kB budget is exceeded on all 13 screens it measures.)
 
 ## 8. Accessibility & i18n
 - Radix primitives; visible focus ring (`--ring`); targets ≥ 24×24 px; charts have a data-table alternative.
@@ -265,5 +273,5 @@ const csp = [
 - **Project types (FE-008).** `lookups-view.test.tsx` and `project-form-sheet.test.tsx` cover grouping, linking, ordering, read-only access, dependent choices and projects without types. `e2e/02-workflow.spec.ts` follows a type from creation in Lookups to the project manager’s form. `e2e/03-screens.spec.ts` checks the Projects tab and Edit type dialog in both themes at 1280 and 360 px.
 - **Users password resets as built (FE-006).** MSW tests cover both entry points, session wording, unsaved edits, eligibility and API errors. In `e2e/staff-invite.spec.ts`, Manager Operations requests a personal link, reloads the protected Users page and continues inviting a colleague in the same session.
 - Vitest + Testing Library + MSW for components/hooks/forms.
-- Storybook for every `components/ui` item in light/dark.
+- Storybook for every `components/ui` item in light/dark (not built).
 - Playwright E2E per role: donor → donation → payment → receipt → allocation → project completion → completion report; viewer cannot see write actions; every role must pass MFA.

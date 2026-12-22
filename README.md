@@ -69,7 +69,7 @@ Nobody types another person's password.
 - **Accepting.** The person chooses their password on that page and goes straight on to set up
   two-step verification. Until then the account can't sign in, and Users shows it as "Invited" or
   "Invitation expired".
-- **Resetting a password.** "Reset password" in Users now **emails a reset link** and signs the
+- **Resetting a password.** "Send password reset email" in Users **emails a reset link** and signs the
   person out. The link is valid for `PASSWORD_RESET_TTL_MINUTES` (5 minutes). Before the person
   has accepted the invitation, the API refuses with `invitation-pending`: send the invitation
   again instead.
@@ -125,6 +125,7 @@ The administrator role is labelled **Manager Operations** (its code stays `admin
   receipt or completion report, and seeing beneficiary contacts are recorded (`VIEW`, `DOWNLOAD`).
   Exports are recorded as `EXPORT_RUN`. Inside an impersonation view the administrator is recorded,
   with the viewed user in `on_behalf_of`.
+
 ## Security monitoring (Anomalies, super admins only)
 
 The API watches the sign-in endpoints and every refused request. It records events in
@@ -328,6 +329,7 @@ Add or change a user's picture in **Users → New user / Edit** (JPEG, PNG or We
 The browser uploads it straight to object storage; the API checks the bytes and stores a 256 px WebP
 (location and other metadata removed). It shows next to the name in the top bar and in Users.
 Uploads need the storage service: run `docker compose up -d` first.
+
 ## Receipts, email and background jobs
 
 Receipt PDFs and email need the support services and a headless browser:
@@ -410,7 +412,7 @@ How it's built:
 ## Browser tests (end to end)
 
 ```powershell
-npm run test:e2e          # Docker Desktop must be running; stop `npm run dev` first
+npm run test:e2e          # Docker Desktop must be running. With `npm run dev` running, use the commands in AGENTS.md §6
 ```
 
 Starts a disposable API with its own PostgreSQL container and seeded test users (one per role),

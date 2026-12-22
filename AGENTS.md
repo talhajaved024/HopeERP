@@ -6,8 +6,8 @@ This file is your standing context. Read it fully at the start of every session,
 
 HOPE Club ERP replaces HOPE Club's spreadsheets for
 **Donor → Donation → Payment → Receipt → Project Allocation → Project Completion → Completion Report**,
-and gives donors their own portal to follow their donations. It is not live yet. Production will have
-700–1,000 staff.
+and gives donors their own portal to follow their donations. It has been live at
+`https://hope.brandmatrix.net` since 16 December 2026. It is meant for 700–1,000 staff.
 
 ---
 

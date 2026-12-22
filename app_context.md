@@ -2781,3 +2781,23 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **What happened:** after the push, 8 serial tests failed on GitHub, so nothing was deployed. The app was not at fault. All backend test files shared one database, and `images-reports.test.ts` stores a project with serial number 700178. On GitHub it ran before `project-serials.test.ts`, which expects no serial to be in use yet. On our computer the files run in another, remembered order, so it never showed.
 - **Fix:** `backend/test/setup.ts` gives every test file its own copy of the migrated database and deletes it afterwards. The order of the files no longer matters. No app code changed.
 - **Checked:** the same 8 failures reproduced by changing the order of the two files. With the fix, that order passes, and so do all 558 backend tests in a shuffled order.
+
+## 2026-12-22 — Documentation checked against the code and corrected
+
+**Implemented by Claude Code, at the owner's request.** Documents only: no code, database or setting changed.
+
+- **Runbook** (`hope-erp/docs/runbook.md`): sections 1–6 now describe the real production server instead of the earlier hosting plan. The administrator guide (section 9) is rewritten: invitations and emailed resets instead of temporary passwords, today's roles and who sees which records, lookups, serials, vendors, donor setup codes, announcements, and the "already recorded" and "was changed" messages.
+- **For Codex:** `AGENTS.md` no longer says the system isn't live. `front-end/AGENTS.md` has the missing screens and the rules for `Idempotency-Key`, `warnIfDuplicate` and `expectedRevision`.
+- **Specs:** `02-backend.md` (duplicate and edit checks, project choice on donations, Finance sees all, modules, what was never built), `03-database.md` (migrations to `0061`, a broken table repaired and put in order), `01-frontend.md` (missing screens, what was never built), `04-build-plan.md` (finished items, email after go-live).
+- **Client overview** (`client-overview.md`): describes today's system, and "Before go-live" became "Since go-live". The measured load and security figures keep their November dates.
+- Smaller corrections in `README.md`, `opus_test_guide.md`, `deployment-hostinger.md`, `hope-erp/CLAUDE.md`, `hope-erp/README.md` and the two `hope-erp/apps/*/CLAUDE.md`.
+- **Left as written, because they are dated records:** earlier entries in this log, the accepted handoffs, the load and test reports, the superseded `deployment-vps.md`, and the security audit files.
+
+### Checked
+- Routes, permissions, role scopes, settings, migrations, portal pages, menu wording, CI and the server layout were compared with the code. Tables, code blocks and links in every tracked Markdown file were checked by script.
+
+### Not verified, and things to know
+- No tests were run, because no code changed. The commands in the runbook were not run on the server. The bodies of the 19 handoffs were not reread.
+- The PDFs were not regenerated: `HOPE-ERP_8_Client_Overview.pdf` needs `npm run docs:pdf` before it is given to anyone.
+- `docs/HOPE-ERP_Production_Database_Settings` (HTML and PDF) describes the earlier hosting plan, not the live server. It holds placeholders only, no real passwords.
+- The GitHub repository can still be opened by anyone (checked today). Making it private is an open item in `deployment-hostinger.md`.

@@ -21,9 +21,11 @@ Playwright.
 ```
 front-end/src/
 ├─ app/
-│  ├─ (auth)/      login (Staff / Donor flip), mfa, reset-password, donor/* (register, verify, forgot, reset)
-│  ├─ (portal)/    staff screens: dashboard, donors, donations, payments, projects, allocations, receipts,
-│  │               reports, admin/* (users, audit, import, anomalies, lookups, announcements, roles)
+│  ├─ (auth)/      login (Staff / Donor flip), mfa, accept-invite, reset-password,
+│  │               donor/* (register, verify, setup, forgot-password, reset-password)
+│  ├─ (portal)/    staff screens: dashboard, donors (with link-requests), donations, payments, projects, vendors,
+│  │               allocations, receipts, reports,
+│  │               admin/* (users, audit, import, anomalies, lookups, announcements, roles)
 │  ├─ (donor)/my/  donor area (own session, no sidebar)
 │  ├─ view-as/     impersonation views of another user's portal
 │  ├─ bff/version/route.ts     public release ID, served locally without an API call
@@ -54,8 +56,14 @@ Naming: kebab-case files, PascalCase components, camelCase JSON fields, `import 
 - **Query keys** follow the feature's key factory (see `donorKeys` in `features/donors/api.ts`):
   `all → lists() → list(filters) → page(filters, cursor)`. Mutations invalidate on settle. Optimistic
   updates that walk cached lists go through `mapListRows` (`lib/list-cache.ts`).
-- Writes that create money records send an **`Idempotency-Key`**: one UUID per opened form (see
-  `new-donation-sheet.tsx`, `record-payment-dialog.tsx`). Never one per click.
+- Forms that create donations, payments, projects or vendors send an **`Idempotency-Key`**: one UUID per opened
+  form (see `new-donation-sheet.tsx`, `record-payment-dialog.tsx`). Never one per click.
+- **Possible duplicates:** New donation and Record payment send `warnIfDuplicate: true`. On 409
+  `possible-duplicate` the form asks, then sends again with the same key and without the flag
+  (`features/use-duplicate-warning.tsx`).
+- **Edit conflicts:** edit forms for donors, donations, payments, projects and vendors send
+  `expectedRevision`, the revision the form was filled from. On 409 `record-changed` they offer the latest
+  details (`features/use-edit-conflict.tsx`).
 
 ## 4. Lists and filters
 
