@@ -303,6 +303,8 @@ Donors have their own accounts and their own area, separate from staff.
 - **What a donor sees** at `/my`: their own donations, what has been received, the projects each donation funds
   with their progress, photos and videos, and their receipts to download. Never other donors, project budgets,
   beneficiaries or staff names.
+- **Recording a donation.** A linked donor can send a donation from `/my`, with its reference number and payment proof. It shows as
+  waiting, outside the totals, until staff accept it (see "Donation form for donors, and payment proofs").
 - **Photos and videos.** Staff with `donations:write` share them on a donation's page ("Photos and videos for
   the donor"). Donors also see the photos of the projects their donation is allocated to. Photos: JPEG, PNG or
   WebP up to 10 MB, re-encoded. Videos: MP4 or WebM up to 100 MB, stored as uploaded.

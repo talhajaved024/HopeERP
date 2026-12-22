@@ -402,7 +402,7 @@ Proof files: JPEG, PNG or WebP (re-encoded to WebP) or PDF, at most 10 MB, check
 | PATCH | `/announcements/:id` | announcements:manage | corrects the wording or the last day; read marks stay; 409 once withdrawn |
 | POST | `/announcements/:id/withdraw` | announcements:manage | stops showing it; kept on record; cannot be undone. No DELETE |
 | GET | `/donor-portal/announcements` | donor | `{ data, unreadCount }`: the live ones (not withdrawn, not past their last day), at most 50, with the donor's own `read` flag. Never the author or figures |
-| POST | `/donor-portal/announcements/:id/read`, `/announcements/read-all` | donor | the only donor writes: the donor's own read marks (donor CSRF token); 404 for one that is not live |
+| POST | `/donor-portal/announcements/:id/read`, `/announcements/read-all` | donor | the donor's own read marks (donor CSRF token); 404 for one that is not live |
 
 **Lookups and the tracking sheet's fields** (migration 0032):
 

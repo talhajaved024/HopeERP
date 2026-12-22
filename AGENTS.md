@@ -116,9 +116,9 @@ A front-end-only refinement of a shared schema is fine inside `front-end/`, for 
   Remove-Item Env:NEXT_DIST_DIR
   ```
 
-  Docker Desktop must be running. The suite takes 3–5 minutes. Files run in order and share one
+  Docker Desktop must be running. The suite takes about 7–9 minutes. Files run in order and share one
   database, so fix the **first** failure and run again before reading the later ones. Known traps
-  (two sign-in sides, the 5-sign-ins-per-15-minutes limit, toasts fading during a scan) are in
+  (two sign-in sides, the 5-sign-ins-per-15-minutes limit, toasts fading during a scan, pressing keys before a page is ready) are in
   `opus_test_guide.md` §4.
 - Signed-in screens need two-step verification. If you can't sign in to the dev portal, check screens
   through the browser tests and say in your report that you couldn't look at them yourself.

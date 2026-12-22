@@ -32,7 +32,7 @@ apps/portal/src/
 └─ proxy.ts                # Next.js 16 request proxy (formerly middleware.ts)
 ```
 
-As built, `front-end/src/app` also has `(auth)/donor/*` (register, verify, setup, forgot and reset password), `(donor)/my`, `(portal)/vendors`, `donations/[id]`, `donors/link-requests`, `admin/{lookups,announcements,anomalies,roles}` and `view-as`. The `@panel` slide-over was not built.
+As built, `front-end/src/app` also has `(auth)/donor/*` (register, verify, setup, forgot and reset password), `(donor)/my` with `donations/new`, `give/[token]`, `(portal)/vendors`, `donations/[id]`, `donations/submissions`, `donors/link-requests`, `admin/{lookups,announcements,anomalies,roles}` and `view-as`. The `@panel` slide-over was not built.
 
 Zod schemas and API types are imported from `@hope/shared` — never redeclared in the portal.
 
@@ -149,7 +149,7 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 | `/my/donations/new` | linked donor | record a donation with payment details and proof, review it and send it for staff confirmation |
 | `/my/donations/[id]` | donor | summary, receipts to download, projects and progress, photo and video viewer |
 
-Donor pages are rendered on the server (`lib/donor-auth.ts`); the browser posts account forms, phone updates and announcement read marks (`lib/donor-client.ts`, with the donor's own CSRF cookie). Status wording comes from the database with each record, because donors cannot read `/v1/lookups`. The CSP has `media-src` for videos from storage. Staff share media on the donation page (`features/donations/components/donation-media-card.tsx`).
+Donor pages are rendered on the server (`lib/donor-auth.ts`); the browser posts account forms, phone updates, donations with their proof, and announcement read marks (`lib/donor-client.ts`, with the donor's own CSRF cookie). Status wording comes from the database with each record, because donors cannot read `/v1/lookups`. The CSP has `media-src` for videos from storage. Staff share media on the donation page (`features/donations/components/donation-media-card.tsx`).
 
 ### Recording a donation in the donor portal as built (22 Dec 2026, FE-016)
 

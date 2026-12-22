@@ -23,10 +23,12 @@ front-end/src/
 ├─ app/
 │  ├─ (auth)/      login (Staff / Donor flip), mfa, accept-invite, reset-password,
 │  │               donor/* (register, verify, setup, forgot-password, reset-password)
-│  ├─ (portal)/    staff screens: dashboard, donors (with link-requests), donations, payments, projects, vendors,
+│  ├─ (portal)/    staff screens: dashboard, donors (with link-requests), donations (with
+│  │               submissions: Donor submissions), payments, projects, vendors,
 │  │               allocations, receipts, reports,
 │  │               admin/* (users, audit, import, anomalies, lookups, announcements, roles)
-│  ├─ (donor)/my/  donor area (own session, no sidebar)
+│  ├─ (donor)/my/  donor area (own session, no sidebar), with donations/new (record a donation)
+│  ├─ give/[token]/  public donation form behind a staff member's link (no session)
 │  ├─ view-as/     impersonation views of another user's portal
 │  ├─ bff/version/route.ts     public release ID, served locally without an API call
 │  └─ bff/[...path]/route.ts   the only path from the browser to the API
@@ -48,6 +50,11 @@ Naming: kebab-case files, PascalCase components, camelCase JSON fields, `import 
   calls the API host. ESLint blocks server-only imports in `features/**` and `components/**`.
 - **Donor pages** use their own pair: `lib/donor-auth.ts` (server) and `lib/donor-client.ts` (browser,
   with the donor CSRF cookie). Donor and staff sessions never mix.
+- **The public donation form** calls `/bff/donation-form/*` with the link's token in the body. `bff-client.ts` sends
+  those calls without cookies, CSRF token, referrer or session refresh. Its steps (`features/donation-form/gift-steps.tsx`)
+  are shared with the donor portal's form.
+- **Payment proofs:** use `useProofUpload` and the viewer in `features/payment-proofs/`. A 503 `virus-scan-unavailable`
+  belongs at the upload field and keeps the file; a 422 there needs another file.
 - Types and Zod schemas come from `@hope/shared`. Never redeclare an API type in the portal.
 - API errors are RFC 9457 problems. Use `applyProblemToForm()` to put `errors[].path` on form fields
   and `toastProblem()` for the rest (`lib/form-errors.ts`).
@@ -181,6 +188,11 @@ Naming: kebab-case files, PascalCase components, camelCase JSON fields, `import 
   `expectAccessible`, `bffPost`). Seeded roles: `admin` (super admin), `regular_admin` (Manager
   Operations), `finance`, `project_manager`, `viewer`. Each account may sign in at most 5
   times per 15 minutes. How to run beside the dev server: root `AGENTS.md` §6.
+- **Wait before you press.** After a full page load (every link inside a view of another user's portal, `goto`, `reload`),
+  buttons and shortcuts are visible before they work. Wait for the page's first request, as `shellReady` does in
+  `e2e/04-impersonation.spec.ts`.
+- **Time limits.** Unit tests have 20 s, and `findBy…`/`waitFor` 5 s, because the whole suite shares the processor. Don't
+  hold on to a row across a list reload; look it up again.
 - **Sign-in budget.** Keep a clean run at four attempts or fewer per account, including wrong passwords.
   This leaves room for a worker restart. Reuse a signed-in page within the file where possible.
 - **Trace safety and run order.** Keep tracing off in `03-screens.spec.ts` and `staff-invite.spec.ts`

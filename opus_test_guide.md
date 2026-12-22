@@ -166,10 +166,10 @@ cp /tmp-or-scratchpad/next-env.bak.d.ts next-env.d.ts
 
 - `NEXT_DIST_DIR=.next/e2e` gives the test portal its own build folder, so it runs beside the owner's `next dev`. Without it, stop `npm run dev` first.
 - Next rewrites `next-env.d.ts` to point at the test folder. Put the original back afterwards.
-- Expect 46 tests in 9 files (21 Dec 2026; there were 26 on 29 Nov), about 3–5 minutes. After the last fix, run the whole set once more in one go: on 29 Nov the final fix was only re-run on its own. One file at a time: `npx playwright test e2e/03-screens.spec.ts -g "keyboard"`.
+- Expect 49 tests in 9 files (22 Dec 2026; there were 26 on 29 Nov), about 7–9 minutes. After the last fix, run the whole set once more in one go: on 29 Nov the final fix was only re-run on its own. One file at a time: `npx playwright test e2e/03-screens.spec.ts -g "keyboard"`.
 - The files run in order and share one database. In `02-workflow.spec.ts` a failure skips the rest of that file, and `03-screens` then fails for lack of data. **Fix the first failure and rerun before reading the others.**
 
-Traps met on 29 Nov 2026:
+Traps met so far:
 
 | Symptom | Cause | Fix |
 |---|---|---|
@@ -177,6 +177,7 @@ Traps met on 29 Nov 2026:
 | "Two-step verification" form never appears; page says "Too many sign-in attempts" | More than five sign-ins of one account in 15 minutes | Use another seeded role (`regular_admin`); count `signIn(` per role before adding one |
 | Contrast failure on a toast | The scan ran while a success message was fading | Scan before the action, or after the toast is gone |
 | Keyboard shortcut does nothing | Keys pressed while the loading skeleton is shown | Wait for the page's heading and `networkidle` first |
+| A click or shortcut does nothing right after a full page load, mostly on a cold start | The server-rendered page is visible before it reacts | Wait for the page's first request: `shellReady` in `e2e/04-impersonation.spec.ts` (22 Dec) |
 | Contrast failure on sidebar footer on every screen | **Real defect**: a new sidebar link pushed the footer out of the navy panel at 720 px height | Fixed: the links scroll inside the panel. Check this again whenever a sidebar link is added |
 | Contrast failure on unselected tabs | **Real defect**: muted text on the muted strip is 4.4:1 | Fixed: `text-fg/75`. Do not put `text-muted` on `bg-muted` |
 

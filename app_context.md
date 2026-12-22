@@ -2991,3 +2991,9 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 ### Not checked
 - A real phone, Safari and Firefox, and the live file storage. The public form's requests should carry the right `Origin` there too, by the fetch standard, but this was not tried in those browsers (the download was too slow). If the form says it can't be opened on an iPhone, look at `origin_rejected` in Anomalies first.
 - The JavaScript budget of 170 kB is still exceeded on every measured screen (Codex's measurement).
+
+## 2026-12-22 — Documents checked after the donation form feature
+
+- Searched every living Markdown file for outdated statements and corrected 7: `AGENTS.md`, `front-end/AGENTS.md` (the new screens, the public form's calls, payment proofs, how tests must wait), `opus_test_guide.md` (49 browser tests, a new trap), `README.md`, `01-frontend.md`, `02-backend.md` and the build plan.
+- Left as they were, because they are dated records: accepted handoffs, older entries here, the November test and load reports, and the superseded `deployment-vps.md`.
+- Documents only; no tests were run.

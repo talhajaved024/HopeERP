@@ -100,7 +100,7 @@ Do not start a milestone until the previous one's tasks are ticked. Milestones f
 - [ ] **M8.5 UAT fixes, training, handover.**
 
 ## Built outside the milestones (26–27 Nov 2026)
-Requested by the owner after M8; details and verification are in `app_context.md` (repository root). The schema was at migration `0040` when this section was written; it is now at `0061`.
+Requested by the owner after M8; details and verification are in `app_context.md` (repository root). The schema was at migration `0040` when this section was written; it is now at `0064`.
 
 - [x] Impersonation: super admin read and write, other administrators read only; end tracking.
 - [x] Roles, permissions, payment methods and status labels as data; `super_admin` role; profile pictures.
