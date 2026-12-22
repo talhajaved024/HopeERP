@@ -312,6 +312,26 @@ Routes added since this table was written (all exist in `backend/src`):
 | GET | `/security/anomalies`, `/security/anomalies/:id/events`, `/security/blocks` | security:manage | |
 | POST | `/security/anomalies/:id/resolve`, `/security/blocks`, `/security/blocks/:id/lift` | security:manage | audited |
 
+**Donation form and payment proofs** (migration 0062; modules `donation-form`, `donation-proofs`; owner's decisions of 22 Dec 2026). The staff routes also work inside a view, where the viewed user is the owner.
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| POST | `/donation-form/open` | public | `{token}` → the form's lists. 404 `donation-form-closed` here and on the next three when the link is switched off or replaced, or its owner is inactive or may no longer record donors and donations |
+| POST | `/donation-form/phone` | public | `{token, phone}` → `{registered, greetingName}`. Any spelling of the number (`canonicalPhone`). Name partly hidden ("Ahmed K."), null when old records share the number. 20 per 15 min per address, 300 per hour per link |
+| POST | `/donation-form/proof-uploads` | public | `{token, mimeType, bytes}` → `{uploadUrl, key}`; 20 per hour per address, 200 per link |
+| POST | `/donation-form/submissions` | public | `Idempotency-Key`; 201 `{received}`, 200 when repeated. Stores a submission and notifies its owner; no donor or money record. 10 per hour per address, 100 per link |
+| GET / POST | `/donation-form-link` | donors:write + donations:write | the caller's own link; POST makes a new one and closes the old |
+| POST | `/donation-form-link/close` | donors:write + donations:write | |
+| GET | `/donation-submissions?status=` · `/:id` · `/:id/proof/file` | donors:write + donations:write | own link's submissions, or all for a role that sees all records; `matches` names the registered donors it may belong to |
+| POST | `/donation-submissions/:id/accept` | + payments:write | one transaction: donor (when new), donation, payment, proof; all belong to the link's owner. The phone number is matched again now. 409 `donor-choice-needed`, `possible-duplicate` |
+| POST | `/donation-submissions/:id/reject` | donors:write + donations:write | `{note?}` |
+| POST | `/donation-proof-uploads` | donations:write | `{mimeType, bytes}` → `{uploadUrl, key}`; the key goes into `POST /donations` (`proofKey`) or the next route |
+| GET / POST | `/donations/:id/proofs` | donors:read / donations:write | at most 10 per donation |
+| GET | `/donations/:id/proofs/:proofId/file` | donors:read | the file itself, inline; audited (`VIEW`, once per 30 min) |
+| DELETE | `/donations/:id/proofs/:proofId` | donations:write + records:remove | for a file attached to the wrong donation |
+
+Proof files: JPEG, PNG or WebP (re-encoded to WebP) or PDF, at most 10 MB, checked by content. A PDF is kept as sent; one with scripts, a launch action or embedded files is refused. That is a plain-text check, not a virus scan: compressed parts of a PDF are not opened. Files are served by the API with the session and data scope checked, never through a storage link, and donors don't see them.
+
 **Donor portal** (migration 0030; module `donor-portal`, mounted at `/donor-portal`, outside the staff routes and not reachable inside a view). Donors are separate accounts (`app.donor_accounts`) with their own cookies and an access token of audience `hope-donor`; `donorRoute()` marks a route that needs a donor session, checked live on every request.
 
 | Method | Path | Access | Notes |

@@ -154,15 +154,15 @@ export interface EncodedVariant {
 }
 
 /**
- * Re-encodes an uploaded image as the three WebP variants (smallest first). Re-encoding drops
+ * Re-encodes an uploaded image as WebP, by default as the three variants (smallest first). Re-encoding drops
  * EXIF/GPS data and anything appended to the file. Null when the bytes are not a readable image.
  */
-export async function encodeVariants(original: Buffer): Promise<EncodedVariant[] | null> {
+export async function encodeVariants(original: Buffer, widths: readonly number[] = Object.values(VARIANTS)): Promise<EncodedVariant[] | null> {
   const variants: EncodedVariant[] = [];
   try {
     // rotate() applies the EXIF orientation before the metadata is dropped.
     const image = sharp(original, { failOn: "error", limitInputPixels: 60_000_000 }).rotate();
-    for (const width of Object.values(VARIANTS)) {
+    for (const width of widths) {
       const { data, info } = await image
         .clone()
         .resize({ width, height: width, fit: "inside", withoutEnlargement: true })

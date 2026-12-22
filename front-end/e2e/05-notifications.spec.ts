@@ -20,9 +20,9 @@ const bell = (page: Page) => page.getByRole("button", { name: /^Notifications/ }
 test("a super admin hears about new donors live, without reloading", async ({ page: finance }) => {
   const page = superAdmin;
   await signIn(finance, "finance");
-  // Finance receives no notifications: no bell at all.
+  // Finance hears only about donation forms (migration 0062), not about new donors.
   await expect(finance.getByRole("button", { name: /Account menu/ })).toBeVisible();
-  await expect(bell(finance)).toHaveCount(0);
+  await expect(bell(finance)).toBeVisible();
 
   await bell(page).click();
   const panel = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Notifications" }) });
@@ -49,7 +49,7 @@ test("inside a view of another user's portal, the bell stays the super user's ow
   const page = superAdmin;
   const view = await impersonate(page, "E2E finance");
   await expect(view.getByText("Acting as E2E finance")).toBeVisible();
-  // Finance has no bell; the one shown belongs to the super user.
+  // The bell shown belongs to the super user, not to the viewed Finance account.
   await bell(view).click();
   await expect(view.getByRole("heading", { name: "Notifications" })).toBeVisible();
   await view.keyboard.press("Escape");

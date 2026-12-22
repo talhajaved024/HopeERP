@@ -542,7 +542,7 @@ export const notificationsInApp = app.table("notifications", {
 			name: "notifications_kind_fkey"
 		}).onUpdate("cascade"),
 	check("notifications_check", sql`(entity_type IS NULL) = (entity_id IS NULL)`),
-	check("notifications_entity_type_check", sql`entity_type = ANY (ARRAY['donor'::text, 'donation'::text, 'payment'::text, 'project'::text, 'import'::text, 'anomaly'::text])`),
+	check("notifications_entity_type_check", sql`entity_type = ANY (ARRAY['donor'::text, 'donation'::text, 'payment'::text, 'project'::text, 'import'::text, 'anomaly'::text, 'submission'::text])`),
 	check("notifications_summary_check", sql`(jsonb_typeof(summary) = 'object'::text) AND (pg_column_size(summary) <= 2048)`),
 ]);
 
@@ -1092,6 +1092,153 @@ export const vendorsInApp = app.table("vendors", {
 	check("vendors_vendor_code_check", sql`vendor_code ~ '^VN-[0-9]{6,}$'::text`),
 ]);
 
+export const donationFormLinksInApp = app.table("donation_form_links", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	userId: uuid("user_id").notNull(),
+	tokenHash: bytea("token_hash").notNull(),
+	tokenEnc: bytea("token_enc").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	closedAt: timestamp("closed_at", { withTimezone: true, mode: 'string' }),
+}, (table) => [
+	uniqueIndex("donation_form_links_open_uq").using("btree", table.userId.asc().nullsLast().op("uuid_ops")).where(sql`(closed_at IS NULL)`),
+	index("donation_form_links_user_idx").using("btree", table.userId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.userId],
+			foreignColumns: [usersInApp.id],
+			name: "donation_form_links_user_id_fkey"
+		}),
+	unique("donation_form_links_token_hash_key").on(table.tokenHash),
+	check("donation_form_links_token_hash_check", sql`octet_length(token_hash) = 32`),
+]);
+
+export const donationSubmissionsInApp = app.table("donation_submissions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	linkId: uuid("link_id").notNull(),
+	ownerId: uuid("owner_id").notNull(),
+	idempotencyKey: uuid("idempotency_key").notNull(),
+	requestHash: bytea("request_hash").notNull(),
+	status: text().default('pending').notNull(),
+	fullName: text("full_name"),
+	gender: text(),
+	phoneEnc: bytea("phone_enc").notNull(),
+	phoneHash: bytea("phone_hash").notNull(),
+	emailEnc: bytea("email_enc"),
+	emailHash: bytea("email_hash"),
+	city: text(),
+	country: char({ length: 2 }),
+	amount: moneyAmount("amount").notNull(),
+	currency: currencyCode("currency").notNull(),
+	purpose: text(),
+	beneficiaryName: text("beneficiary_name"),
+	projectNameCode: text("project_name_code"),
+	projectTypeCode: text("project_type_code"),
+	paymentMode: text("payment_mode").notNull(),
+	paymentMethod: text("payment_method").notNull(),
+	paymentAmount: moneyAmount("payment_amount").notNull(),
+	paymentDate: date("payment_date").notNull(),
+	transactionRef: text("transaction_ref"),
+	proofKey: text("proof_key").notNull(),
+	proofMime: text("proof_mime").notNull(),
+	proofBytes: integer("proof_bytes").notNull(),
+	decidedBy: uuid("decided_by"),
+	decidedAt: timestamp("decided_at", { withTimezone: true, mode: 'string' }),
+	decisionNote: text("decision_note"),
+	donationId: uuid("donation_id"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("donation_submissions_decided_by_idx").using("btree", table.decidedBy.asc().nullsLast().op("uuid_ops")),
+	index("donation_submissions_link_idx").using("btree", table.linkId.asc().nullsLast().op("uuid_ops")),
+	index("donation_submissions_list_idx").using("btree", table.status.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("text_ops")),
+	index("donation_submissions_method_idx").using("btree", table.paymentMethod.asc().nullsLast().op("text_ops")),
+	index("donation_submissions_owner_idx").using("btree", table.ownerId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops"), table.id.desc().nullsFirst().op("uuid_ops")),
+	index("donation_submissions_phone_idx").using("btree", table.phoneHash.asc().nullsLast().op("bytea_ops")),
+	index("donation_submissions_project_name_idx").using("btree", table.projectNameCode.asc().nullsLast().op("text_ops")),
+	index("donation_submissions_project_type_idx").using("btree", table.projectTypeCode.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.decidedBy],
+			foreignColumns: [usersInApp.id],
+			name: "donation_submissions_decided_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.donationId],
+			foreignColumns: [donationsInApp.id],
+			name: "donation_submissions_donation_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.linkId],
+			foreignColumns: [donationFormLinksInApp.id],
+			name: "donation_submissions_link_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.ownerId],
+			foreignColumns: [usersInApp.id],
+			name: "donation_submissions_owner_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.paymentMethod],
+			foreignColumns: [paymentMethodsInApp.code],
+			name: "donation_submissions_payment_method_fkey"
+		}).onUpdate("cascade"),
+	foreignKey({
+			columns: [table.projectNameCode],
+			foreignColumns: [projectNamesInApp.code],
+			name: "donation_submissions_project_name_code_fkey"
+		}).onUpdate("cascade"),
+	foreignKey({
+			columns: [table.projectTypeCode],
+			foreignColumns: [projectTypesInApp.code],
+			name: "donation_submissions_project_type_code_fkey"
+		}).onUpdate("cascade"),
+	unique("donation_submissions_idempotency_key_key").on(table.idempotencyKey),
+	unique("donation_submissions_proof_key_key").on(table.proofKey),
+	unique("donation_submissions_donation_id_key").on(table.donationId),
+	check("donation_submissions_amount_check", sql`(amount)::numeric > (0)::numeric`),
+	check("donation_submissions_beneficiary_name_check", sql`length(beneficiary_name) <= 160`),
+	check("donation_submissions_check", sql`(payment_amount)::numeric <= (amount)::numeric`),
+	check("donation_submissions_check1", sql`(project_type_code IS NULL) OR (project_name_code IS NOT NULL)`),
+	check("donation_submissions_check2", sql`(status = 'pending'::text) = (decided_at IS NULL)`),
+	check("donation_submissions_check3", sql`(status = 'accepted'::text) = (donation_id IS NOT NULL)`),
+	check("donation_submissions_city_check", sql`length(city) <= 120`),
+	check("donation_submissions_country_check", sql`country ~ '^[A-Z]{2}$'::text`),
+	check("donation_submissions_decision_note_check", sql`length(decision_note) <= 500`),
+	check("donation_submissions_full_name_check", sql`(length(full_name) >= 2) AND (length(full_name) <= 160)`),
+	check("donation_submissions_gender_check", sql`gender = ANY (ARRAY['female'::text, 'male'::text])`),
+	check("donation_submissions_payment_amount_check", sql`(payment_amount)::numeric > (0)::numeric`),
+	check("donation_submissions_payment_mode_check", sql`payment_mode = ANY (ARRAY['full'::text, 'installment'::text])`),
+	check("donation_submissions_proof_bytes_check", sql`proof_bytes > 0`),
+	check("donation_submissions_proof_mime_check", sql`proof_mime = ANY (ARRAY['image/webp'::text, 'application/pdf'::text])`),
+	check("donation_submissions_purpose_check", sql`length(purpose) <= 500`),
+	check("donation_submissions_request_hash_check", sql`octet_length(request_hash) = 32`),
+	check("donation_submissions_status_check", sql`status = ANY (ARRAY['pending'::text, 'accepted'::text, 'rejected'::text])`),
+	check("donation_submissions_transaction_ref_check", sql`length(transaction_ref) <= 120`),
+]);
+
+export const donationProofsInApp = app.table("donation_proofs", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	donationId: uuid("donation_id").notNull(),
+	storageKey: text("storage_key").notNull(),
+	mimeType: text("mime_type").notNull(),
+	bytes: integer().notNull(),
+	uploadedBy: uuid("uploaded_by"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("donation_proofs_donation_idx").using("btree", table.donationId.asc().nullsLast().op("uuid_ops"), table.createdAt.asc().nullsLast().op("timestamptz_ops")),
+	index("donation_proofs_uploaded_by_idx").using("btree", table.uploadedBy.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.donationId],
+			foreignColumns: [donationsInApp.id],
+			name: "donation_proofs_donation_id_fkey"
+		}).onDelete("restrict"),
+	foreignKey({
+			columns: [table.uploadedBy],
+			foreignColumns: [usersInApp.id],
+			name: "donation_proofs_uploaded_by_fkey"
+		}),
+	unique("donation_proofs_storage_key_key").on(table.storageKey),
+	check("donation_proofs_bytes_check", sql`bytes > 0`),
+	check("donation_proofs_mime_type_check", sql`mime_type = ANY (ARRAY['image/webp'::text, 'application/pdf'::text])`),
+]);
+
 export const rolePermissionsInApp = app.table("role_permissions", {
 	roleCode: text("role_code").notNull(),
 	permission: text().notNull(),
@@ -1176,7 +1323,7 @@ export const statusLabelsInApp = app.table("status_labels", {
 }, (table) => [
 	primaryKey({ columns: [table.kind, table.code], name: "status_labels_pkey"}),
 	check("status_labels_code_check", sql`code ~ '^[a-z][a-z0-9_]{1,39}$'::text`),
-	check("status_labels_kind_check", sql`kind = ANY (ARRAY['payment_status'::text, 'project_status'::text, 'receipt_status'::text, 'image_stage'::text, 'import_status'::text, 'activity'::text, 'audit_table'::text, 'audit_action'::text, 'timeline_event'::text, 'security_event'::text, 'anomaly_kind'::text, 'anomaly_severity'::text, 'gender'::text, 'payment_mode'::text, 'data_scope'::text, 'portal_access'::text, 'donor_link_status'::text, 'donor_journey_step'::text])`),
+	check("status_labels_kind_check", sql`kind = ANY (ARRAY['payment_status'::text, 'project_status'::text, 'receipt_status'::text, 'image_stage'::text, 'import_status'::text, 'activity'::text, 'audit_table'::text, 'audit_action'::text, 'timeline_event'::text, 'security_event'::text, 'anomaly_kind'::text, 'anomaly_severity'::text, 'gender'::text, 'payment_mode'::text, 'data_scope'::text, 'portal_access'::text, 'donor_link_status'::text, 'donor_journey_step'::text, 'submission_status'::text])`),
 	check("status_labels_label_check", sql`(length(label) >= 1) AND (length(label) <= 60)`),
 	check("status_labels_tone_check", sql`tone = ANY (ARRAY['neutral'::text, 'primary'::text, 'info'::text, 'success'::text, 'warning'::text, 'danger'::text])`),
 ]);

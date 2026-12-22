@@ -2801,3 +2801,34 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - The PDFs were not regenerated: `HOPE-ERP_8_Client_Overview.pdf` needs `npm run docs:pdf` before it is given to anyone.
 - `docs/HOPE-ERP_Production_Database_Settings` (HTML and PDF) describes the earlier hosting plan, not the live server. It holds placeholders only, no real passwords.
 - The GitHub repository can still be opened by anyone (checked today). Making it private is an open item in `deployment-hostinger.md`.
+
+## 2026-12-22 — Donation form for donors and payment proofs: API
+
+**Implemented by Claude Code, at the owner's request.** API and database only. The screens are handoffs FE-014 (payment proofs in the app) and FE-015 (public form, staff links, Donor submissions), so users see nothing new yet, except that Finance and Project Manager get a bell.
+
+### The owner's decisions
+- Staff check every form before anything is recorded. A registered donor is greeted by a partly hidden name. Each staff member has one link. The proof file is required from donors and optional for staff.
+
+### Behaviour
+- **Links:** each staff member who records donors and donations can have one link. A new one replaces the old. A link stops when it is switched off, or when its owner is deactivated or loses that permission.
+- **Phone check:** the number is recognised with or without the country code (0300…, 300…, +92…, 0092…). The answer is only "registered" and a name like "Ahmed K.". Tries are limited per address and per link.
+- **Submissions:** a sent form waits, with contacts encrypted, and its link's owner is notified. Accept records donor (when new), donation, payment and proof in one step, in the owner's name. The number is checked again at that moment, so a donor is never added twice. Reject records nothing.
+- **Staff choose** when several old records share the number, or when only the email address is known. A likely duplicate donation is asked about, and a Transaction ID already used is refused, as on the staff forms.
+- **Payment proofs:** image or PDF, up to 10 MB and 10 per donation, on a new donation or later. Images are re-encoded. PDFs with scripts or attached files are refused. Only staff who may see the donation can open a proof, and that is recorded in the audit log. Donors don't see proofs.
+
+### Files
+- `hope-erp/db/migrations/0062_donation_form.sql`, `packages/shared/src/donation-form.ts`, `backend/src/modules/donation-form/`, `backend/src/modules/donation-proofs/`; donation and donor saving can now run inside another transaction (`insertDonation`, `insertDonor`).
+- In `front-end/`, only what the change needed: the new status labels in `src/test/lookups.ts`, and two lines in `e2e/05-notifications.spec.ts`.
+
+### Tests
+- 30 new integration tests in `donation-form.test.ts`, including closed links, wrong roles, other people's records, the same number typed six ways, two forms accepted at once, a form sent twice, and fake or active files.
+- The whole backend suite was run once: 587 of 588 passed. The one failure was a test that said Finance has no bell; it was corrected and its file passes. Front-end unit tests: 458 of 459 on a busy machine; the remaining test, about editing a user, passed when run alone.
+- Upload, check and removal were also tried on the real local file store, with a PDF and an image.
+
+### Not verified, and things to know
+- No screen exists yet. The 46 existing browser tests pass on the new API; none of them covers the new feature.
+- The check on a clean copy, as GitHub does it, has not been run. It comes before the push, once the screens are in.
+- The PDF check reads plain text only. It is not a virus scan, and scripts hidden in compressed parts of a PDF are not found.
+- Rejected submissions and their proof files are kept. No rule for deleting them has been decided.
+- A stranger with a link can still learn whether a phone number belongs to a donor, and see the partly hidden name. The limits slow this down; they don't prevent it.
+- The migration is applied to the development database.

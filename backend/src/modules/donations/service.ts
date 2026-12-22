@@ -13,7 +13,7 @@ import { longDate, toIso } from "../../lib/dates";
 import { isLessThan, money, subtractMoney } from "../../lib/money";
 import { assertPayable } from "../payments/service";
 import { decodeCursor, toPage } from "../../lib/pagination";
-import { assertUnchanged, isUniqueViolation, notFound, possibleDuplicate, unprocessable, validationFailed } from "../../lib/problem";
+import { assertUnchanged, notFound, possibleDuplicate, unprocessable, validationFailed } from "../../lib/problem";
 import type { Executor } from "../../db/client";
 import * as allocationsRepo from "../allocations/repository";
 import { getCatalog } from "../lookups/catalog";
@@ -24,11 +24,11 @@ import * as paymentsRepo from "../payments/repository";
 import { toPayment } from "../payments/mapper";
 import { notify } from "../notifications/events";
 import type { RecordScope } from "../access/scope";
+import { discardFiles, insertProof, publishProof, type PublishedProof } from "../donation-proofs/files";
 import * as repo from "./repository";
 import type { DonationRow } from "./repository";
 
 const CURSOR_SCOPE = "donations";
-const IDEMPOTENCY_CONSTRAINT = "donations_idempotency_key_key";
 
 /**
  * `viewerIsSuper`: a super admin's name is shown only to a super admin (they are invisible to
@@ -66,6 +66,7 @@ export function toDonation(row: DonationRow, viewerIsSuper = false): Donation {
     projects: row.projects,
     paidVia: row.paidVia,
     receiptNo: row.receiptNo,
+    proofCount: row.proofCount,
     recordedBy: row.recordedBySuper && !viewerIsSuper ? null : row.recordedByName,
     createdAt: toIso(row.createdAt),
     updatedAt: toIso(row.updatedAt),
@@ -100,7 +101,7 @@ async function assertSource(code: string | null | undefined): Promise<void> {
  *   installment  a first payment smaller than the donation.
  * A donation saved with no payment (a pledge) has no payment mode yet.
  */
-function assertPaymentMode(input: DonationCreate): void {
+export function assertPaymentMode(input: Pick<DonationCreate, "amount" | "paymentMode" | "payment">): void {
   if (!input.paymentMode) return;
   const fail = (message: string) => validationFailed([{ path: "paymentMode", message }]);
   if (!input.payment) {
@@ -123,7 +124,7 @@ interface ProjectChoice {
 }
 
 /** A type belongs to its project, and is required when the project has types (as on the project form). */
-async function projectChoice(nameCode: string | null, typeCode: string | null): Promise<ProjectChoice | null> {
+export async function projectChoice(nameCode: string | null, typeCode: string | null): Promise<ProjectChoice | null> {
   const fail = (path: string, message: string) => validationFailed([{ path, message }]);
   if (!nameCode) {
     if (typeCode) throw fail("projectNameCode", "Choose the project first");
@@ -187,6 +188,39 @@ async function warnIfRecorded(tx: Executor, input: DonationCreate): Promise<void
 }
 
 /**
+ * Records a donation, its first payment and its allocation inside the caller's transaction, with every
+ * rule a new donation must satisfy. Also used when a donor's submission is accepted.
+ */
+export async function insertDonation(tx: Executor, input: DonationCreate, idempotencyKey: string, actor: Actor & { id: string }, ownerId: string): Promise<DonationRow> {
+  if (!(await donorsRepo.findActiveById(tx, input.donorId))) throw notFound("Donor");
+  if (input.warnIfDuplicate) await warnIfRecorded(tx, input);
+  if (input.campaignId && !(await campaignsRepo.findById(tx, input.campaignId))) {
+    throw validationFailed([{ path: "campaignId", message: "Campaign not found" }]);
+  }
+
+  await assertSource(input.source);
+  assertPaymentMode(input);
+  if (input.payment) await assertPayable(input.payment, "payment.");
+
+  const choice = await projectChoice(input.projectNameCode ?? null, input.projectTypeCode ?? null);
+
+  const id = await repo.insert(tx, input, idempotencyKey, ownerId);
+  // An overpayment makes the payments trigger raise check_violation → 422, rolling back both.
+  if (input.payment) await paymentsRepo.insert(tx, id, input.payment, actor.id);
+  if (input.projectId) await allocateWhole(tx, id, input.projectId, input.amount, input.currency, actor.id, choice);
+
+  const created = await repo.findById(tx, id);
+  if (!created) throw new Error("Created donation could not be read back");
+  await notify(tx, {
+    kind: "donation_created",
+    actorId: actor.id,
+    entity: { type: "donation", id },
+    summary: { subject: created.donorName, code: created.donorCode, amount: created.amount, currency: created.currency },
+  });
+  return created;
+}
+
+/**
  * Atomic and idempotent: donation plus optional first payment commit together or not at all,
  * and a repeated Idempotency-Key returns the donation created the first time.
  */
@@ -198,49 +232,32 @@ export async function createDonation(
   ownerId: string,
   viewerIsSuper = false,
 ): Promise<CreateDonationResult> {
+  /** The donation this key already recorded. A key is only ever replayed to the person it was first used for. */
+  const replay = async (ex: Executor): Promise<CreateDonationResult | undefined> => {
+    const existing = await repo.findByIdempotencyKey(ex, idempotencyKey);
+    if (!existing) return undefined;
+    if (existing.createdBy !== ownerId) throw notFound("Donation");
+    return { donation: toDonation(existing, viewerIsSuper), replayed: true };
+  };
+  // Looked up before the file too: a repeated request's upload was used up by the first one.
+  const earlier = await replay(db);
+  if (earlier) return earlier;
+  let proof: PublishedProof | null = null;
   try {
-    return await withAuditTx(actor, async (tx) => {
-      const existing = await repo.findByIdempotencyKey(tx, idempotencyKey);
-      if (existing) {
-        // A key is only ever replayed to the person it was first used for.
-        if (existing.createdBy !== ownerId) throw notFound("Donation");
-        return { donation: toDonation(existing, viewerIsSuper), replayed: true };
-      }
-
-      if (!(await donorsRepo.findActiveById(tx, input.donorId))) throw notFound("Donor");
-      if (input.warnIfDuplicate) await warnIfRecorded(tx, input);
-      if (input.campaignId && !(await campaignsRepo.findById(tx, input.campaignId))) {
-        throw validationFailed([{ path: "campaignId", message: "Campaign not found" }]);
-      }
-
-      await assertSource(input.source);
-      assertPaymentMode(input);
-      if (input.payment) await assertPayable(input.payment, "payment.");
-
-      const choice = await projectChoice(input.projectNameCode ?? null, input.projectTypeCode ?? null);
-
-      const id = await repo.insert(tx, input, idempotencyKey, ownerId);
-      // An overpayment makes the payments trigger raise check_violation → 422, rolling back both.
-      if (input.payment) await paymentsRepo.insert(tx, id, input.payment, actor.id);
-      if (input.projectId) await allocateWhole(tx, id, input.projectId, input.amount, input.currency, actor.id, choice);
-
-      const created = await repo.findById(tx, id);
-      if (!created) throw new Error("Created donation could not be read back");
-      await notify(tx, {
-        kind: "donation_created",
-        actorId: actor.id,
-        entity: { type: "donation", id },
-        summary: { subject: created.donorName, code: created.donorCode, amount: created.amount, currency: created.currency },
-      });
-      return { donation: toDonation(created, viewerIsSuper), replayed: false };
+    if (input.proofKey) proof = await publishProof(input.proofKey);
+    const donation = await withAuditTx(actor, async (tx) => {
+      const created = await insertDonation(tx, input, idempotencyKey, actor, ownerId);
+      if (proof) await insertProof(tx, created.id, proof, actor.id);
+      return { ...created, proofCount: proof ? 1 : 0 };
     });
+    if (input.proofKey) await discardFiles([input.proofKey]);
+    return { donation: toDonation(donation, viewerIsSuper), replayed: false };
   } catch (err) {
-    // Two concurrent requests with the same key can both miss the lookup; the loser of the
-    // unique index race returns the winner's row.
-    if (isUniqueViolation(err, IDEMPOTENCY_CONSTRAINT)) {
-      const existing = await repo.findByIdempotencyKey(db, idempotencyKey);
-      if (existing && existing.createdBy === ownerId) return { donation: toDonation(existing, viewerIsSuper), replayed: true };
-    }
+    if (proof) await discardFiles([proof.key]);
+    // Two concurrent requests with the same key can both miss the lookup. The slower one, refused by
+    // the unique index or left without its upload, returns the donation of the first.
+    const winner = await replay(db);
+    if (winner) return winner;
     throw err;
   }
 }

@@ -23,6 +23,9 @@ export type PaymentStatus = z.infer<typeof paymentStatusSchema>;
 
 const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 
+/** Issued by POST /donation-proof-uploads. */
+export const staffProofKeySchema = z.string().regex(/^quarantine\/proofs\/staff\/[0-9a-f-]{36}$/, "Upload the file again");
+
 // ---------- Payments -------------------------------------------------
 export const paymentCreateSchema = z.object({
   method: paymentMethodSchema,
@@ -132,6 +135,8 @@ export const donationCreateSchema = z.object({
   projectId: z.preprocess(emptyToUndefined, idSchema.optional()),
   /** Optional first payment, recorded atomically with the donation. */
   payment: paymentCreateSchema.optional(),
+  /** The donor's payment proof: the `key` from POST /donation-proof-uploads, after uploading the file. */
+  proofKey: staffProofKeySchema.optional(),
   /** Ask before saving when this donor has a donation of the same amount and date: 409 `POSSIBLE_DUPLICATE`. */
   warnIfDuplicate: z.boolean().optional(),
 });
@@ -215,6 +220,8 @@ export interface Donation extends Revisioned {
   paidVia: string | null;
   /** The number of the receipt issued for it (not voided), if any: the sheet's Receipt Status. */
   receiptNo: string | null;
+  /** How many payment proofs it has: more than 0 means the amount opens them. See `donationProofsPath`. */
+  proofCount?: number;
   /** Who recorded it (the sheet's Representative). Null when that person is hidden from the reader. */
   recordedBy: string | null;
   createdAt: string;

@@ -1,6 +1,6 @@
 # 03 — Database specification (PostgreSQL)
 
-> Source of truth for the schema is `db/migrations/*.sql` (`0001_init.sql` to `0061`). This file explains it.
+> Source of truth for the schema is `db/migrations/*.sql` (`0001_init.sql` to `0062`). This file explains it.
 > Sections 1–9 describe the initial schema (`0001`); **section 10 lists everything later migrations changed**, and wins where the two differ.
 > The initial migration has been executed and tested on PostgreSQL 16; it uses no features newer than 16, so it runs on 16–19.
 > Production target: **PostgreSQL 18**.
@@ -122,7 +122,7 @@ Keyset pagination for donation lists orders by `(donation_date DESC, id DESC)`. 
 4. Dry-run report (create / merge / reject counts) shown in the portal.
 5. Commit in a single transaction with `app.user_id` set and audit action tagged `IMPORT`.
 
-## 10. Changes after `0001` (migrations `0002`–`0061`)
+## 10. Changes after `0001` (migrations `0002`–`0062`)
 
 Index migrations marked *concurrent* hold one `CREATE INDEX CONCURRENTLY` statement and start with `-- migrate:no-transaction`.
 
@@ -171,6 +171,7 @@ Index migrations marked *concurrent* hold one `CREATE INDEX CONCURRENTLY` statem
 | `0059` donation project choice | `donations.project_name_code` and `project_type_code`: the project name and type a donation was given for. A type needs a name. Money is still allocated only through `donation_allocations`. |
 | `0060` no duplicate records | `create_requests`: the Idempotency-Key each new project or vendor form was sent with, a keyed hash of the form, and the record it made. `vendors.phone_hash`, unique: one vendor per phone number. |
 | `0061` record revisions | `revision` on donors, donations, payments, projects and vendors, raised by the `*_version` triggers when the record itself is edited. Totals, serial donor counts and re-encrypted contacts don't raise it, and the audit log leaves it out. |
+| `0062` donation form | `donation_form_links`: one open link per user, token hashed and encrypted, `closed_at`. `donation_submissions`: a form a donor sent, owned by the link's user (`owner_id`), contacts encrypted, `pending` → `accepted` (with its `donation_id`) or `rejected`. `donation_proofs`: the donor's payment slip on a donation (WebP or PDF); `uploaded_by` NULL means the donor sent it. DELETE is granted on proofs only. Notification kind `donation_submitted`, for every role with `donations:write`. |
 
 Corrections to the sections above:
 

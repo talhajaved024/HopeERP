@@ -133,6 +133,7 @@ Details in `app_context.md`; front-end work by Codex through `team/handoffs/`.
 - [x] New Donation: Project, then its types, then the project's serial (migration `0059`; FE-011, accepted 21 Dec).
 - [x] No duplicate records (migration `0060`; FE-012, accepted 21 Dec).
 - [x] Tell the second person when a record changed while they edited it (migration `0061`; FE-013, accepted 21 Dec).
+- [ ] Donation form for donors with a link per staff member, donor submissions, payment proofs (migration `0062`). API done 22 Dec; screens in FE-014 and FE-015.
 - [x] **Production on the VPS (16 Dec):** `https://hope.brandmatrix.net`, empty database, first super admin, automatic updates and nightly backups.
 
 ## M9 — Live email provider (planned; the system went live on Gmail)

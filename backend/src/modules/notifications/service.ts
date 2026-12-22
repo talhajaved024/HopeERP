@@ -44,19 +44,20 @@ async function access(reader: Reader): Promise<Access> {
 
 /**
  * For a role that sees only its own records: a notification about a donor, donation, payment or
- * import shows only when that record is the reader's (a payment counts as its donation's). Shared
+ * import or donation form shows only when that record is the reader's (a payment counts as its donation's). Shared
  * records — projects, a donor who registered online, anomalies — show as before.
  */
 function ownRecordsOnly(reader: Reader): SQL {
   const me = sql`${reader.id}::uuid`;
   return sql`(n.entity_type IS NULL
-    OR n.entity_type NOT IN ('donor', 'donation', 'payment', 'import')
+    OR n.entity_type NOT IN ('donor', 'donation', 'payment', 'import', 'submission')
     OR n.kind = 'donor_registered'
     OR (n.entity_type = 'donor' AND EXISTS (SELECT 1 FROM app.donors od WHERE od.id = n.entity_id AND od.created_by = ${me}))
     OR (n.entity_type = 'donation' AND EXISTS (SELECT 1 FROM app.donations od WHERE od.id = n.entity_id AND od.created_by = ${me}))
     OR (n.entity_type = 'payment' AND EXISTS (SELECT 1 FROM app.payments op JOIN app.donations od ON od.id = op.donation_id
                                                WHERE op.id = n.entity_id AND od.created_by = ${me}))
-    OR (n.entity_type = 'import' AND EXISTS (SELECT 1 FROM staging.import_batches ob WHERE ob.id = n.entity_id AND ob.uploaded_by = ${me})))`;
+    OR (n.entity_type = 'import' AND EXISTS (SELECT 1 FROM staging.import_batches ob WHERE ob.id = n.entity_id AND ob.uploaded_by = ${me}))
+    OR (n.entity_type = 'submission' AND EXISTS (SELECT 1 FROM app.donation_submissions os WHERE os.id = n.entity_id AND os.owner_id = ${me})))`;
 }
 
 /**
@@ -98,6 +99,8 @@ function href(row: Row): string | null {
       return row.summary.donationId ? `/donations/${row.summary.donationId}` : "/payments";
     case "project":
       return `/projects/${row.entity_id}`;
+    case "submission":
+      return `/donations/submissions/${row.entity_id}`;
     case "import":
       return "/admin/import";
     case "anomaly":

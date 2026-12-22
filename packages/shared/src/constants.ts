@@ -147,6 +147,22 @@ export const MEDIA_CAPTION_MAX = 500;
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 export const AVATAR_SIZE = 256;
 
+// ---------- Donation form and payment proofs --------------------------
+/** Portal page of the public donation form: `/give/<token>`. */
+export const DONATION_FORM_PATH = "/give";
+/** API path (under /v1) of the four public calls of that page. */
+export const DONATION_FORM_API = "/donation-form";
+/** 404 of those calls: the link was switched off or replaced, or never existed. */
+export const DONATION_FORM_CLOSED = "donation-form-closed";
+/** 409 on accepting a submission that fits several donors: send `donorId` (or `withoutEmail`). */
+export const DONOR_CHOICE_NEEDED = "donor-choice-needed";
+/** The donor's own payment slip or screenshot. Not one of the club's numbered receipts. */
+export const PROOF_MIME_TYPES = [...IMAGE_MIME_TYPES, "application/pdf"] as const;
+export const PROOF_MAX_BYTES = 10 * 1024 * 1024;
+export const PROOFS_PER_DONATION = 10;
+export const SUBMISSION_STATUSES = ["pending", "accepted", "rejected"] as const;
+export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
+
 // ---------- Receipts, jobs, exports ----------------------------------
 export const RECEIPT_STATUSES = ["issued", "emailed", "voided"] as const;
 

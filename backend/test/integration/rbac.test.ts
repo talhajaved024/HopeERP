@@ -104,9 +104,14 @@ describe("every /v1 route declares access and validation", () => {
       "POST /logout",
       "POST /mfa",
       "POST /mfa/enroll",
+      // The public donation form (mounted at /donation-form): a staff member's link is the credential.
+      "POST /open",
+      "POST /phone",
+      "POST /proof-uploads",
       "POST /refresh",
       "POST /reset-password",
       "POST /reset-password/check",
+      "POST /submissions",
     ]);
   });
 

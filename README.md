@@ -207,6 +207,24 @@ Date of payment. Outstanding amount is worked out, never typed. A donation can n
 and one of its types (since migration `0059`). Choosing a project record as well allocates the whole donation to it;
 without one, the donation remembers the project and type and is attached later. The person signed in is recorded as the representative. Donors have a Gender field, and a phone number is required when staff add or edit a donor.
 
+## Donation form for donors, and payment proofs
+
+*The API is ready (migration `0062`, 22 Dec 2026). The screens are handoffs FE-014 and FE-015.*
+
+- **One link per staff member** (`/give/…`), to share on WhatsApp. It works any number of times until its owner switches it off or
+  replaces it. It also stops when the owner's account is deactivated or may no longer record donors and donations.
+- **The donor types a phone number first**, with or without a country code. A registered donor is greeted by a partly hidden name
+  ("Welcome back, Ahmed K.") and goes straight to the donation. Anyone else gives their details first.
+- **The payment proof is required on the form**: the donor's bank slip or screenshot, as an image or PDF up to 10 MB. It is not one
+  of the club's numbered receipts.
+- **Nothing is recorded until staff accept it.** The form waits in Donor submissions. Accepting records donor, donation and payment
+  together, in the name of the link's owner. The phone number is checked again at that moment, so a donor is never added twice.
+  Rejecting records nothing.
+- **Who sees submissions:** the link's owner, and roles that see all records. They get a "Donation form received" notification, so
+  Finance and Project Manager now have a bell too. Accepting also needs `payments:write`.
+- **Staff can attach a proof as well**, optionally: on a new donation or later, up to 10 per donation. Removing one needs
+  `records:remove`. Donors don't see proofs in their portal.
+
 ## No duplicate records
 
 Since 21 Dec 2026 (migration `0060`). **A form is saved once**, however often it is sent (double click, slow connection):

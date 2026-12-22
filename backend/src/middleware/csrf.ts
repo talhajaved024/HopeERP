@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { COOKIE_CSRF, COOKIE_DONOR_CSRF, CSRF_HEADER, DONOR_API_PREFIX } from "@hope/shared";
+import { COOKIE_CSRF, COOKIE_DONOR_CSRF, CSRF_HEADER, DONATION_FORM_API, DONOR_API_PREFIX } from "@hope/shared";
 import { getEnv } from "../config/env";
 import { randomToken, safeEqual, signValue, unsignValue } from "../lib/crypto";
 import { forbidden } from "../lib/problem";
@@ -19,6 +19,11 @@ const TOKEN_EXEMPT = new Set([
   "/v1/auth/reset-password/check",
   "/v1/auth/invite/check",
   "/v1/auth/invite/accept",
+  // The public donation form: the link's token is the credential.
+  `/v1${DONATION_FORM_API}/open`,
+  `/v1${DONATION_FORM_API}/phone`,
+  `/v1${DONATION_FORM_API}/proof-uploads`,
+  `/v1${DONATION_FORM_API}/submissions`,
   // Donor portal, before a donor session exists.
   `/v1${DONOR_API_PREFIX}/auth/register`,
   `/v1${DONOR_API_PREFIX}/auth/verify-email`,

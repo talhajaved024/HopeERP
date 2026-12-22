@@ -42,6 +42,7 @@ const donationColumns = {
                              ORDER BY pm.payment_date DESC, pm.created_at DESC LIMIT 1)`,
   // Receipt Status: the receipt issued for it, unless voided.
   receiptNo: sql<string | null>`(SELECT r.receipt_no FROM app.receipts r WHERE r.donation_id = ${donations.id} AND r.status <> 'voided' LIMIT 1)`,
+  proofCount: sql<number>`(SELECT count(*) FROM app.donation_proofs pr WHERE pr.donation_id = ${donations.id})::int`,
   // Representative: who recorded it. A super admin's name is never shown to anyone else.
   recordedByName: sql<string | null>`(SELECT u.full_name FROM app.users u WHERE u.id = ${donations.createdBy})`,
   recordedBySuper: sql<boolean>`COALESCE((SELECT ro.is_super FROM app.users u JOIN app.roles ro ON ro.code = u.role WHERE u.id = ${donations.createdBy}), false)`,

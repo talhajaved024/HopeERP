@@ -166,6 +166,27 @@ export async function limitDonorRegistration(ip: string | null, email: string): 
   await consume(donorSignupByEmail, email);
 }
 
+const formLimits = {
+  /** Every check says whether a number belongs to a donor, so this is what stops someone trying many. */
+  phone: { address: [20, FIFTEEN_MINUTES], link: [300, 60 * 60] },
+  upload: { address: [20, 60 * 60], link: [200, 60 * 60] },
+  submit: { address: [10, 60 * 60], link: [100, 60 * 60] },
+} as const;
+const formLimiters = new Map<string, RateLimiterAbstract>();
+
+/** The public donation form: per address, and per link however many addresses are used. */
+export async function limitDonationForm(what: keyof typeof formLimits, ip: string | null, linkId: string): Promise<void> {
+  const limiter = (by: "address" | "link") => {
+    const name = `form-${what}-${by}`;
+    const [points, seconds] = formLimits[what][by];
+    let found = formLimiters.get(name);
+    if (!found) formLimiters.set(name, (found = createLimiter(name, points, seconds)));
+    return found;
+  };
+  if (!perIpExempt(ip)) await consume(limiter("address"), ip ?? "unknown");
+  await consume(limiter("link"), linkId);
+}
+
 /** Forgot/reset password: 10 per 15 min per IP. */
 export async function limitPasswordReset(ip: string | null): Promise<void> {
   passwordResetByIp ??= createLimiter("pwreset-ip", 10, FIFTEEN_MINUTES);

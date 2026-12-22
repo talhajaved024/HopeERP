@@ -94,5 +94,10 @@ export const TEST_LOOKUPS: Lookups = {
       { code: "full", label: "Full payment", tone: "success" },
       { code: "installment", label: "Installment", tone: "warning" },
     ],
+    submission_status: [
+      { code: "pending", label: "Waiting for a check", tone: "warning" },
+      { code: "accepted", label: "Accepted", tone: "success" },
+      { code: "rejected", label: "Rejected", tone: "danger" },
+    ],
   },
 };

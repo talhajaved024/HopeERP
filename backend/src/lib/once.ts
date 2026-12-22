@@ -14,7 +14,7 @@ export interface CreateRequest {
   body: unknown;
 }
 
-const reused = () =>
+export const keyReused = () =>
   new HttpProblem({
     status: 409,
     slug: "idempotency-key-reused",
@@ -31,7 +31,7 @@ export async function createdBefore(ex: Executor, request: CreateRequest): Promi
     earlier.kind === request.kind &&
     earlier.userId === request.userId &&
     Buffer.compare(Buffer.from(earlier.requestHash), requestLookup(JSON.stringify(request.body))) === 0;
-  if (!same) throw reused();
+  if (!same) throw keyReused();
   return earlier.recordId;
 }
 

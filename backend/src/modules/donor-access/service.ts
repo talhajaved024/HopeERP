@@ -48,11 +48,11 @@ async function readerIsSuper(role: string): Promise<boolean> {
 }
 
 /** The name of a staff member, unless they are a super admin and the reader is not. */
-const staffName = (column: SQL) => sql<{ name: string | null; isSuper: boolean } | null>`(
+export const staffName = (column: SQL) => sql<{ name: string | null; isSuper: boolean } | null>`(
   SELECT json_build_object('name', u.full_name, 'isSuper', COALESCE(r.is_super, false))
   FROM app.users u LEFT JOIN app.roles r ON r.code = u.role WHERE u.id = ${column})`;
 
-const visibleName = (value: { name: string | null; isSuper: boolean } | null, superReader: boolean) =>
+export const visibleName = (value: { name: string | null; isSuper: boolean } | null, superReader: boolean) =>
   value && (!value.isSuper || superReader) ? value.name : null;
 
 /** A one-time code from an alphabet without look-alike characters (no 0/O, 1/I/L). */

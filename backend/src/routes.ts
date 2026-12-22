@@ -10,11 +10,13 @@ import { announcementsRouter } from "./modules/announcements/routes";
 import { authRouter } from "./modules/auth/routes";
 import { beneficiariesRouter } from "./modules/beneficiaries/routes";
 import { campaignsRouter } from "./modules/campaigns/routes";
+import { donationFormLinkRouter, donationFormRouter, donationSubmissionsRouter } from "./modules/donation-form/routes";
 import { donationMediaRouter } from "./modules/donation-media/routes";
+import { donationProofsRouter } from "./modules/donation-proofs/routes";
 import { donationsRouter } from "./modules/donations/routes";
 import { donorLinkRequestsRouter, donorPortalAccessRouter } from "./modules/donor-access/routes";
 import { donorPortalRouter } from "./modules/donor-portal/routes";
-import { DONOR_API_PREFIX } from "@hope/shared";
+import { DONATION_FORM_API, DONOR_API_PREFIX } from "@hope/shared";
 import { donorsRouter } from "./modules/donors/routes";
 import { auditRouter } from "./modules/audit/routes";
 import { dashboardRouter } from "./modules/dashboard/routes";
@@ -55,6 +57,8 @@ export function buildV1Router(): Router {
   // Donors sign in with their own accounts and cookies; nothing below accepts a donor session,
   // and the donor routes accept no staff session (and are not reachable inside a view).
   v1.use(DONOR_API_PREFIX, donorPortalRouter);
+  // The public donation form (`/give/<token>`): the link is the credential, whoever is signed in.
+  v1.use(DONATION_FORM_API, donationFormRouter);
   const business = Router();
   // A view runs the normal routes as the viewed user. Writes are allowed only in a super user's
   // view, and are recorded under the super user (actorOf); the viewed user's own sign-in,
@@ -73,6 +77,8 @@ export function buildV1Router(): Router {
   business.use("/auth", authRouter);
   business.use("/donors", donorsRouter);
   business.use("/donors", donorPortalAccessRouter);
+  business.use("/donation-form-link", donationFormLinkRouter);
+  business.use("/donation-submissions", donationSubmissionsRouter);
   business.use("/donor-link-requests", donorLinkRequestsRouter);
   business.use("/campaigns", campaignsRouter);
   business.use("/donations", donationsRouter);
@@ -97,6 +103,7 @@ export function buildV1Router(): Router {
   business.use("/", beneficiariesRouter);
   business.use("/", imagesRouter);
   business.use("/", donationMediaRouter);
+  business.use("/", donationProofsRouter);
   business.use("/", reportsRouter);
   return v1;
 }

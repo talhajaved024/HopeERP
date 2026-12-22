@@ -56,8 +56,11 @@ describe("who is notified", () => {
       actorName: "Test finance",
       read: false,
     });
-    // Finance does not receive notifications (role data), and nobody hears about their own actions.
-    expect(await bell(finance)).toEqual({ enabled: false, data: [], unreadCount: 0, nextCursor: null });
+    // Finance hears only about donation forms (migration 0062), a viewer about nothing: both are role data.
+    expect(await bell(finance)).toEqual({ enabled: true, data: [], unreadCount: 0, nextCursor: null });
+    const { client: viewer } = await clientFor("viewer");
+    expect(await bell(viewer)).toEqual({ enabled: false, data: [], unreadCount: 0, nextCursor: null });
+    // Nobody hears about their own actions.
     const own = await newDonor(admin);
     expect(await about(admin, `/donors/${own.id}`)).toBeUndefined();
     expect(await about(superAdmin, `/donors/${own.id}`)).toMatchObject({ actorName: "Test admin" });

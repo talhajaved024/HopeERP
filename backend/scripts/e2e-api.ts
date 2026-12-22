@@ -99,19 +99,27 @@ const { createUser } = await import("../src/modules/users/service");
 const { requiresMfa } = await import("../src/modules/lookups/catalog");
 
 const objects = new Map<string, Buffer>();
-// Browser uploads never reach this stack (tests answer the PUT themselves), so a vendor image is
-// read back as a plain picture: saving a vendor then checks and publishes it as usual.
+// Browser uploads never reach this stack (tests answer the PUT themselves), so a vendor image or a
+// payment proof is read back as a plain picture, or as a small PDF when a PDF was announced: saving
+// the form then checks and publishes it as usual.
 const sharp = (await import("sharp")).default;
 const vendorUpload = await sharp({ create: { width: 800, height: 500, channels: 3, background: { r: 20, g: 120, b: 110 } } }).jpeg().toBuffer();
+const pdfUpload = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+const pdfKeys = new Set<string>();
+const uploaded = (key: string) =>
+  key.startsWith("quarantine/vendors/") || key.startsWith("quarantine/proofs/") ? (pdfKeys.has(key) ? pdfUpload : vendorUpload) : undefined;
 setStorage({
   put: async (key, body) => void objects.set(key, body),
   get: async (key) => {
-    const body = objects.get(key) ?? (key.startsWith("quarantine/vendors/") ? vendorUpload : undefined);
+    const body = objects.get(key) ?? uploaded(key);
     if (!body) throw new Error(`no object ${key}`);
     return body;
   },
   remove: async (key) => void objects.delete(key),
-  presignedPutUrl: async (key) => `${PORTAL_ORIGIN}/e2e-storage/${key}`,
+  presignedPutUrl: async (key, contentType) => {
+    if (contentType === "application/pdf") pdfKeys.add(key);
+    return `${PORTAL_ORIGIN}/e2e-storage/${key}`;
+  },
   signedGetUrl: async (key) => `${PORTAL_ORIGIN}/e2e-storage/${key}`,
 });
 setPdfRenderer(async (html) => Buffer.from(`%PDF-e2e\n${html}`));

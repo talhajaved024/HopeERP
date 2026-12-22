@@ -19,7 +19,7 @@ const viewed = alias(users, "viewed");
 /** Row snapshots can hold ciphertext (TOTP secrets, beneficiary contacts); never send it out. */
 const SECRET_KEYS = new Set([
   "password_hash", "totp_secret_enc", "contact_enc", "token_hash", "code_hash",
-  "email_enc", "email_hash", "phone_enc", "phone_hash",
+  "email_enc", "email_hash", "phone_enc", "phone_hash", "token_enc", "request_hash",
 ]);
 
 function redact(data: unknown): Record<string, unknown> | null {
@@ -39,7 +39,8 @@ function ownRecordsOnly(scope: RecordScope): SQL {
   const viaDonation = (table: SQL) =>
     sql`EXISTS (SELECT 1 FROM ${table} x JOIN app.donations od ON od.id = x.donation_id WHERE x.id = ${auditLog.recordId} AND od.created_by = ${me})`;
   return sql`(${auditLog.tableName} IS NULL
-    OR ${auditLog.tableName} NOT IN ('donors', 'donations', 'payments', 'receipts', 'donation_allocations', 'donation_media')
+    OR ${auditLog.tableName} NOT IN ('donors', 'donations', 'payments', 'receipts', 'donation_allocations', 'donation_media',
+                                       'donation_proofs', 'donation_submissions', 'donation_form_links')
     OR ${auditLog.actorId} = ${me}
     OR ${auditLog.onBehalfOf} = ${me}
     OR (${auditLog.tableName} = 'donors' AND EXISTS (SELECT 1 FROM app.donors od WHERE od.id = ${auditLog.recordId} AND od.created_by = ${me}))
@@ -47,7 +48,10 @@ function ownRecordsOnly(scope: RecordScope): SQL {
     OR (${auditLog.tableName} = 'payments' AND ${viaDonation(sql`app.payments`)})
     OR (${auditLog.tableName} = 'receipts' AND ${viaDonation(sql`app.receipts`)})
     OR (${auditLog.tableName} = 'donation_allocations' AND ${viaDonation(sql`app.donation_allocations`)})
-    OR (${auditLog.tableName} = 'donation_media' AND ${viaDonation(sql`app.donation_media`)}))`;
+    OR (${auditLog.tableName} = 'donation_media' AND ${viaDonation(sql`app.donation_media`)})
+    OR (${auditLog.tableName} = 'donation_proofs' AND ${viaDonation(sql`app.donation_proofs`)})
+    OR (${auditLog.tableName} = 'donation_submissions' AND EXISTS (SELECT 1 FROM app.donation_submissions s WHERE s.id = ${auditLog.recordId} AND s.owner_id = ${me}))
+    OR (${auditLog.tableName} = 'donation_form_links' AND EXISTS (SELECT 1 FROM app.donation_form_links l WHERE l.id = ${auditLog.recordId} AND l.user_id = ${me})))`;
 }
 
 const superAccount = (id: SQL) =>

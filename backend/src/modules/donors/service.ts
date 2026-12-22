@@ -85,24 +85,27 @@ const phoneTaken = (message = "This phone number is already on another donor") =
   conflict(message, [{ path: "phone", message }]);
 
 /** A parallel request took the number between the check and the write. */
-function rethrowPhoneTaken(err: unknown): never {
+export function rethrowPhoneTaken(err: unknown): never {
   if (isUniqueViolation(err, PHONE_UNIQUE)) throw phoneTaken();
   throw err;
 }
 
 /** `ownerId`: who the donor belongs to — the signed-in user, or the viewed user inside a view. */
 export async function createDonor(input: DonorCreate, actor: Actor & { id: string }, ownerId: string): Promise<Donor> {
-  return withAuditTx(actor, async (tx) => {
-    await assertPhoneFree(tx, input.phone);
-    const donor = toDonor(await repo.insert(tx, input, ownerId), { userId: ownerId, all: false });
-    await notify(tx, {
-      kind: "donor_created",
-      actorId: actor.id,
-      entity: { type: "donor", id: donor.id },
-      summary: { subject: donor.fullName, code: donor.donorCode },
-    });
-    return donor;
-  }).catch(rethrowPhoneTaken);
+  return withAuditTx(actor, (tx) => insertDonor(tx, input, actor, ownerId)).catch(rethrowPhoneTaken);
+}
+
+/** `createDonor` inside the caller's transaction (which then handles `rethrowPhoneTaken` itself). */
+export async function insertDonor(tx: Executor, input: DonorCreate, actor: Actor & { id: string }, ownerId: string): Promise<Donor> {
+  await assertPhoneFree(tx, input.phone);
+  const donor = toDonor(await repo.insert(tx, input, ownerId), { userId: ownerId, all: false });
+  await notify(tx, {
+    kind: "donor_created",
+    actorId: actor.id,
+    entity: { type: "donor", id: donor.id },
+    summary: { subject: donor.fullName, code: donor.donorCode },
+  });
+  return donor;
 }
 
 export async function updateDonor(id: string, patch: DonorUpdate, actor: Actor, scope: RecordScope): Promise<Donor> {
