@@ -26,5 +26,30 @@ services:
     image: axllent/mailpit
     ports: ["127.0.0.1:1025:1025", "127.0.0.1:8025:8025"]
 
+  # Virus scanner, as in production (deploy/hostinger/compose.yaml). Optional here: it needs about 1.5 GB of
+  # memory. `docker compose --profile scan up -d clamav`, and CLAMAV_URL in .env.
+  clamav:
+    image: clamav/clamav:1.4@sha256:e52e6f2993b54546561fc1f574e5ceba98c05f1b09fc74471f54297cabb3f89b
+    profiles: [scan]
+    init: true
+    user: clamav
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        printf '%s\n' 'Foreground yes' 'TCPSocket 3310' 'User clamav' 'MaxThreads 4' 'StreamMaxLength 12M' 'AlertEncryptedDoc yes' 'AlertExceedsMax yes' 'ConcurrentDatabaseReload yes' > /tmp/clamd.conf
+        printf '%s\n' 'DatabaseMirror database.clamav.net' 'DatabaseOwner clamav' 'NotifyClamd /tmp/clamd.conf' > /tmp/freshclam.conf
+        [ -f /var/lib/clamav/main.cvd ] || [ -f /var/lib/clamav/main.cld ] || freshclam --stdout --config-file=/tmp/freshclam.conf
+        (while :; do sleep 60; freshclam --stdout --config-file=/tmp/freshclam.conf || true; sleep 21600; done) &
+        exec clamd --config-file=/tmp/clamd.conf
+    healthcheck:
+      test: ["CMD-SHELL", "[ \"$$(echo PING | nc -w 3 127.0.0.1 3310)\" = PONG ]"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 180s
+    ports: ["127.0.0.1:3311:3310"]
+    volumes: [clamavdata:/var/lib/clamav]
+
 volumes:
   storagedata:
+  clamavdata:

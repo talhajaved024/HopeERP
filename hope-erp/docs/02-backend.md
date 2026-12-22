@@ -66,6 +66,7 @@ As built (`backend/src/config/env.ts`; the root `.env.example` documents every v
 | `DATABASE_LISTEN_URL` | direct connection for the notification listener when `DATABASE_URL` goes through PgBouncer; defaults to `DATABASE_URL` |
 | `SECURITY_ALLOWLIST` | addresses or CIDR networks that are never blocked automatically and skip the per-address rate limits |
 | `HIBP_CHECK` | default `true` |
+| `CLAMAV_URL` | `tcp://host:3310`, the virus scanner for uploaded PDFs. Required in production. Unset in development = PDFs are not scanned |
 | `S3_SSE` | `AES256` or `aws:kms` for objects the API writes; empty means unset; never applied to browser upload links |
 | `ORG_NAME`, `ORG_ADDRESS`, `ORG_CONTACT`, `ORG_LOGO_FILE` | printed on receipts and reports. `ORG_ADDRESS` defaults to the club's address; the logo defaults to `backend/src/templates/assets/hope-club-logo.png` |
 | `ORG_FULL_NAME`, `ORG_EMAIL`, `ORG_PHONE`, `ORG_WEBSITE` | receipt wording, queries contact, footer and the stamp's number; default to the club's paper receipt (Hope Club Pakistan, Support@hopeclub.pk, +92-326-0666778, www.hopeclub.pk). Empty = default |
@@ -336,7 +337,7 @@ Routes added since this table was written (all exist in `backend/src`):
 
 **Retention** (owner's rule, 22 Dec 2026): maintenance task `purge-submissions`, every 6 hours, deletes submissions rejected more than 90 days ago and their proof. Backups keep them up to 14 days longer.
 
-Proof files: JPEG, PNG or WebP (re-encoded to WebP) or PDF, at most 10 MB, checked by content. A PDF is kept as sent; one with scripts, a launch action or embedded files is refused. That is a plain-text check, not a virus scan: compressed parts of a PDF are not opened. Files are served by the API with the session and data scope checked, never through a storage link, and donors don't see them.
+Proof files: JPEG, PNG or WebP (re-encoded to WebP) or PDF, at most 10 MB, checked by content. A PDF is kept as sent; one with scripts, a launch action or embedded files is refused. That is a plain-text check. **Every PDF is then scanned by ClamAV** (`src/lib/virus-scan.ts`, clamd's INSTREAM protocol), compressed parts included, for the public form, the donor portal and staff uploads. Infected: 422 at the upload field, the upload is deleted, and the log names what was found. Encrypted PDFs, also those that open without a password, and ones over ClamAV's limits are refused too, because they can't be checked. When the scanner doesn't answer within 20 seconds: 503 `virus-scan-unavailable`, also at the upload field, and no PDF is accepted; images still are. Files are served by the API with the session and data scope checked, never through a storage link, and donors don't see them.
 
 **Donor portal** (migration 0030; module `donor-portal`, mounted at `/donor-portal`, outside the staff routes and not reachable inside a view). Donors are separate accounts (`app.donor_accounts`) with their own cookies and an access token of audience `hope-donor`; `donorRoute()` marks a route that needs a donor session, checked live on every request.
 

@@ -42,7 +42,8 @@ first.
 4. Within two minutes the VPS timer runs `/usr/local/sbin/hope-erp-update` (`deploy/hostinger/update.sh`):
    1. builds the images while the current version keeps serving;
    2. snapshots the database to `backups/pre-<sha>-<time>.dump`;
-   3. applies migrations;
+   3. applies migrations (this step also starts the virus scanner, `clamav`: about 1 GB of memory, 2 GB for half a
+      minute when it loads new signatures);
    4. replaces **lane A** (API and portal) and waits until it answers on the new version, while Nginx sends everyone
       to lane B;
    5. replaces lane B, then the PDF worker.
@@ -358,6 +359,8 @@ export HOPE_ROOT=/opt/hope-erp
 | Deploy now | `systemctl start hope-erp-update.service` |
 | Retry a failed revision | `hope-erp-update --retry` |
 | Pause automatic updates | `systemctl stop hope-erp-update.timer` (start it again afterwards) |
+| Virus scanner works | `"${hope[@]}" run --rm -T --no-deps api-a dist/check-scanner.js` (scans a harmless test file that every scanner reports) |
+| Virus scanner is down | PDF uploads say they can't be checked; nothing else is affected. `"${hope[@]}" logs --tail 40 clamav`, then `"${hope[@]}" up -d --no-build --no-deps clamav` |
 | Backup now | `hope-erp-backup` |
 | Database console (read only) | `"${hope[@]}" exec postgres psql -U postgres -d hope_erp` |
 | Never | `"${hope[@]}" config` without `--quiet` (prints the secrets); `down -v`; deleting `database/` |

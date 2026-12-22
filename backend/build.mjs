@@ -32,6 +32,7 @@ await build({
     // One-time bootstrap of a fresh installation (hope-erp/docs/deployment-hostinger.md).
     "create-super-admin": "scripts/create-super-admin.ts",
     "prepare-storage": "scripts/prepare-storage.ts",
+    "check-scanner": "scripts/check-scanner.ts",
   },
   outdir: "dist",
   bundle: true,

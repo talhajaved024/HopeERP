@@ -221,6 +221,9 @@ without one, the donation remembers the project and type and is attached later. 
   refused, however it is typed, if it is already on a payment or on a form that is still waiting. It becomes the payment's Transaction ID.
 - **A donor signed in to the donor portal can send a donation as well**, without phone number or details. It goes to the staff member
   who added the donor. If there is none, roles that see all records handle it, and it belongs to whoever accepts it.
+- **Uploaded files are checked.** Images are drawn again as new pictures. PDFs with scripts or attachments are refused, and every PDF is
+  scanned for viruses by ClamAV on our own server. While the scanner is down no PDF is accepted; images are. Protected (encrypted) PDFs
+  can't be checked and are refused: the donor sends a screenshot instead.
 - **Nothing is recorded until staff accept it.** The form waits in Donor submissions. Accepting records donor, donation and payment
   together, in the name of the link's owner. The phone number is checked again at that moment, so a donor is never added twice.
   Rejecting records nothing. A rejected form and its proof are deleted after 90 days.

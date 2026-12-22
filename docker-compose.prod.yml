@@ -44,6 +44,8 @@ x-backend-env: &backend-env
   # Optional server-side encryption header for files the API writes (AES256 or aws:kms). Leave
   # empty for R2/B2, which encrypt at rest by default and may not accept the header.
   S3_SSE: ${S3_SSE:-}
+  # Virus scanner for uploaded PDFs (ClamAV's clamd): the API refuses to start in production without it.
+  CLAMAV_URL: ${CLAMAV_URL:?set CLAMAV_URL, e.g. tcp://clamav:3310}
   # Donor portal: Google sign-in. Optional, both or neither (empty = email and password only).
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
   GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}

@@ -43,6 +43,7 @@ the file only when they are created.
 | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | Ed25519, newlines as `\n`. |
 | `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | The file store's credentials. |
 | `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `MAIL_FROM` | All email goes out through Gmail. `SMTP_URL` is the alternative; Gmail wins when both are set. |
+| `CLAMAV_URL` | Set in `compose.yaml`, not in `.env`: the virus scanner for uploaded PDFs. |
 | `WHATSAPP_API_KEY` | Optional. Receipts on WhatsApp through Whatix. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional, both or neither. "Continue with Google" for donors. |
 | `SECURITY_ALLOWLIST` | Optional. Addresses never blocked automatically, such as the office's fixed IP. |

@@ -114,6 +114,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     delete process.env.JWT_PRIVATE_KEY_FILE;
     delete process.env.JWT_PUBLIC_KEY_FILE;
     // Tests capture mail with setMailer; never let a real sender in from the shell.
+    delete process.env.CLAMAV_URL;
     delete process.env.GMAIL_USER;
     delete process.env.GMAIL_APP_PASSWORD;
     // Nor a real WhatsApp sender: tests use setWhatsappSender.

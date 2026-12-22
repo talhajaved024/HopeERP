@@ -35,7 +35,7 @@ Donor session and donor CSRF token, like the other donor-portal writes. Only for
 | GET | `/donor-portal/submissions` | | `DonorSubmissionList`: waiting and rejected, newest first |
 
 - **Shared:** `portalSubmitSchema`, `DonorSubmission`, in `packages/shared/src/donation-form.ts`.
-- **Errors:** as in FE-015: 422 per field, 409 `reference-already-used` at Reference No., 409 `idempotency-key-reused`, 429.
+- **Errors:** as in FE-015: 422 per field, 409 `reference-already-used` at Reference No., 409 `idempotency-key-reused`, 503 `virus-scan-unavailable` at the upload field, 429.
 
 ## 4. What to build
 

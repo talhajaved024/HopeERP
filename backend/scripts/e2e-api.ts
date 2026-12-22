@@ -79,7 +79,7 @@ Object.assign(process.env, {
   JWT_PUBLIC_KEY: publicKey.export({ type: "spki", format: "pem" }).toString(),
   HIBP_CHECK: "false",
 });
-for (const name of ["VALKEY_URL", "JWT_PRIVATE_KEY_FILE", "JWT_PUBLIC_KEY_FILE", "S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY", "SMTP_URL", "GMAIL_USER", "GMAIL_APP_PASSWORD", "WHATSAPP_API_KEY", "whatsapp_api_key", "WHATSAPP_API_URL"]) {
+for (const name of ["VALKEY_URL", "JWT_PRIVATE_KEY_FILE", "JWT_PUBLIC_KEY_FILE", "S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY", "SMTP_URL", "GMAIL_USER", "GMAIL_APP_PASSWORD", "WHATSAPP_API_KEY", "whatsapp_api_key", "WHATSAPP_API_URL", "CLAMAV_URL"]) {
   delete process.env[name];
 }
 

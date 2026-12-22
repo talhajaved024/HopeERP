@@ -41,6 +41,7 @@ x-backend-env: &backend-env
   S3_ACCESS_KEY: ${STORAGE_ACCESS_KEY:?Set STORAGE_ACCESS_KEY}
   S3_SECRET_KEY: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY}
   S3_REGION: us-east-1
+  CLAMAV_URL: tcp://clamav:3310
   GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
   GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
   GMAIL_USER: ${GMAIL_USER:-}
@@ -147,6 +148,10 @@ services:
       MIGRATION_DATABASE_URL: postgres://hope_migrator:${DB_MIGRATOR_PASSWORD}@postgres:5432/hope_erp
     depends_on:
       postgres: { condition: service_healthy }
+      # Nothing to do with migrations: this is the step of update.sh that starts what it doesn't name, so the scanner
+      # arrives with the release. Its health is not waited for: without it only PDF uploads are refused. An image that
+      # can't be downloaded stops the release here, while the previous version keeps serving.
+      clamav: { condition: service_started, required: false }
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
@@ -222,8 +227,35 @@ services:
     logging: *logging
     networks: [internal, ingress]
 
+  # Virus scanner for uploaded PDFs. The API sends it the bytes; it sees no other file, no database and no secret.
+  # It looks for new signatures every 6 hours (needs a route out, so `ingress`). About 1 GB of memory, and twice that
+  # for the half minute it loads a new set: the old one stays in use meanwhile, so uploads never wait for it.
+  clamav:
+    <<: *hardening
+    image: clamav/clamav:1.4@sha256:e52e6f2993b54546561fc1f574e5ceba98c05f1b09fc74471f54297cabb3f89b
+    init: true
+    user: clamav
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        printf '%s\n' 'Foreground yes' 'TCPSocket 3310' 'User clamav' 'MaxThreads 4' 'StreamMaxLength 12M' 'AlertEncryptedDoc yes' 'AlertExceedsMax yes' 'ConcurrentDatabaseReload yes' > /tmp/clamd.conf
+        printf '%s\n' 'DatabaseMirror database.clamav.net' 'DatabaseOwner clamav' 'NotifyClamd /tmp/clamd.conf' > /tmp/freshclam.conf
+        [ -f /var/lib/clamav/main.cvd ] || [ -f /var/lib/clamav/main.cld ] || freshclam --stdout --config-file=/tmp/freshclam.conf
+        (while :; do sleep 60; freshclam --stdout --config-file=/tmp/freshclam.conf || true; sleep 21600; done) &
+        exec clamd --config-file=/tmp/clamd.conf
+    healthcheck:
+      test: ["CMD-SHELL", "[ \"$$(echo PING | nc -w 3 127.0.0.1 3310)\" = PONG ]"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 180s
+    deploy: { resources: { limits: { memory: 3g } } }
+    volumes: [clamavdata:/var/lib/clamav]
+    networks: [ingress]
+
 volumes:
   valkeydata:
+  clamavdata:
 
 networks:
   internal:

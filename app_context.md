@@ -2886,3 +2886,28 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - Front-end unit tests 472 of 472, browser tests 47 of 47, typecheck and lint clean.
 - **One correction, moved to the start of FE-015:** on a device that can't show a PDF inside a page, the viewer's hint to open it in a new tab can turn into "Couldn't display this payment proof" after 30 seconds. Open in a new tab stays available meanwhile.
 - **Not checked:** the production build, live storage, or a real phone. The first screens were already over the 170 kB JavaScript budget; FE-014 adds about 1 kB to Donations (Codex's measurement).
+
+## 2026-12-22 — Virus scan for uploaded PDFs
+
+**Implemented by Claude Code, at the owner's request.** It goes live together with the donation form.
+
+### Behaviour
+- Every PDF payment proof is scanned by ClamAV on our own server before it is stored: from the public form, the donor portal and staff. An infected file is refused with a message at the upload field and deleted; the server log names what was found.
+- **Protected (encrypted) PDFs are refused**, also ones that open without a password, because the scanner reports them all. The message asks for a screenshot instead.
+- **While the scanner is down no PDF is accepted.** The message says to try again or send a picture. Images still work: they are drawn again as new pictures and not scanned.
+- Development doesn't scan unless `CLAMAV_URL` is set in `.env` (`docker compose --profile scan up -d clamav`). Production refuses to start without `CLAMAV_URL`; the server's `compose.yaml` sets it.
+
+### Files
+- `backend/src/lib/virus-scan.ts`, `backend/scripts/check-scanner.ts`, `backend/src/modules/donation-proofs/files.ts`, `backend/src/config/env.ts`; the `clamav` service in `deploy/hostinger/compose.yaml` and `docker-compose.yml`; `deploy/hostinger/smoke.sh`.
+
+### On the server
+- Nothing to install: the release starts the scanner itself, during its migration step. It uses about 1 GB of memory, and about 2 GB for half a minute when new signatures load (limit 3 GB). It looks for new signatures every 6 hours. It can't reach the database, and gets no secrets.
+- If the scanner's image can't be downloaded, the release stops and the previous version keeps serving.
+
+### Tests
+- Against the real scanner: the standard test file was found on its own and inside a compressed PDF stream, which the earlier text check can't see. A 10 MB PDF took 2.3 seconds. Scans went on while new signatures loaded.
+- On a clean copy of the last commit plus this change: backend 607 tests, lint, typecheck and dependency audit pass, and the server layout starts with the scanner working (`smoke.sh`).
+
+### Not verified, and things to know
+- Not run on the live server. The browser tests were not run again; they don't use the scanner.
+- No scanner finds everything. The other protections stay: scripts and attachments refused, files served only to signed-in staff.

@@ -63,6 +63,9 @@ const rawSchema = z.object({
   // Empty means "not set" (docker-compose.prod.yml passes `${S3_SSE:-}`): leave it unset for R2/B2.
   S3_SSE: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["AES256", "aws:kms"]).optional()),
 
+  /** Virus scanner for uploaded PDFs (ClamAV's clamd). Required in production; elsewhere unset = not scanned. */
+  CLAMAV_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().regex(/^tcp:\/\/[^/:]+:\d+$/, "must look like tcp://host:3310").optional()),
+
   /** Outgoing mail (Mailpit locally, SES/Resend in production). */
   MAIL_FROM: z.string().min(3).default("HOPE Club <no-reply@hopeclub.local>"),
   SMTP_URL: z.preprocess((v) => (v === "" ? undefined : v), z.url({ protocol: /^smtps?$/ }).optional()),
@@ -145,6 +148,8 @@ export interface Env {
   hibpCheck: boolean;
   /** Undefined when object storage is not configured (documents cannot be generated). */
   s3: S3Config | undefined;
+  /** Undefined: uploaded PDFs are not scanned (never in production). */
+  clamavUrl: string | undefined;
   mailFrom: string;
   smtpUrl: string | undefined;
   /** Gmail sender (GMAIL_USER, GMAIL_APP_PASSWORD); wins over smtpUrl. */
@@ -227,6 +232,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   if (raw?.NODE_ENV === "production") {
     if (s3Set.length === 0) issues.push("S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY: required in production");
+    if (!raw.CLAMAV_URL) issues.push("CLAMAV_URL: required in production");
     if (!raw.SMTP_URL && !raw.GMAIL_USER) issues.push("SMTP_URL or GMAIL_USER and GMAIL_APP_PASSWORD: required in production");
   }
   if (raw && Boolean(raw.GMAIL_USER) !== Boolean(raw.GMAIL_APP_PASSWORD)) {
@@ -265,6 +271,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
             sse: raw.S3_SSE,
           }
         : undefined,
+    clamavUrl: raw.CLAMAV_URL,
     mailFrom: raw.MAIL_FROM,
     smtpUrl: raw.SMTP_URL,
     gmail:

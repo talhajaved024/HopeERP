@@ -1,9 +1,10 @@
 /** The public donation form, donor submissions and payment proofs (migrations 0062–0064). */
 import { randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { COOKIE_DONOR_CSRF, CSRF_HEADER, type Donation, type DonationProofList, type DonationSubmission, type Donor, type FormPhoneResult, type ImagePresigned, type Paginated } from "@hope/shared";
 import { setStorage } from "../../src/lib/storage";
+import { setScanner } from "../../src/lib/virus-scan";
 import { greetingName } from "../../src/modules/donation-form/public";
 import { purgeRejectedSubmissions } from "../../src/modules/donation-form/submissions";
 import { Client, PASSWORD, asOperator, clientFor, memoryStorage, problem, query, slug, uniquePhone, type TestUser } from "../helpers";
@@ -635,5 +636,59 @@ describe("rejected submissions are deleted after 90 days", () => {
     const log = await query("SELECT old_data::text, new_data::text FROM audit_log WHERE record_id = $1", [old.id]);
     expect(log.length).toBeGreaterThanOrEqual(3);
     expect(JSON.stringify(log)).not.toContain("Forgotten");
+  });
+});
+
+describe("virus scan of PDFs", () => {
+  const published = () => [...objects.keys()].filter((k) => k.startsWith("proofs/")).length;
+  const staffUpload = async (): Promise<string> => {
+    const { key } = (await pm.post("/v1/donation-proof-uploads", { mimeType: "application/pdf", bytes: PDF.length })).body as ImagePresigned;
+    await storage.put(key, PDF, "application/pdf");
+    return key;
+  };
+  const newDonation = async (proofKey: string) => {
+    const donor = (await pm.post("/v1/donors", { fullName: "Scan Donor", phone: uniquePhone() })).body as Donor;
+    return pm.post("/v1/donations", { donorId: donor.id, donationDate: "2026-12-20", amount: "10", proofKey }, { "Idempotency-Key": randomUUID() });
+  };
+  afterEach(() => setScanner(undefined));
+
+  it.each([
+    ["Win.Test.EICAR_HDB-1", "did not pass the virus check"],
+    ["Heuristics.Encrypted.PDF", "This PDF is protected"],
+    ["Heuristics.Limits.Exceeded.MaxFiles", "too complex"],
+  ])("refuses %s and deletes the upload; nothing is recorded", async (signature, message) => {
+    setScanner(async () => ({ clean: false, signature }));
+    const before = [published(), await counts()];
+    const key = await upload();
+    const res = await send(await form({ proofKey: key }));
+    expect(res.status).toBe(422);
+    expect(problem(res).errors?.[0]).toMatchObject({ path: "proofKey", message: expect.stringContaining(message) as string });
+    // What the scanner calls it is for the log, not for whoever sent it.
+    expect(JSON.stringify(res.body)).not.toContain(signature);
+    expect(objects.has(key)).toBe(false);
+    expect([published(), await counts()]).toEqual(before);
+  });
+
+  it("also covers what staff upload", async () => {
+    setScanner(async () => ({ clean: false, signature: "Win.Test.EICAR_HDB-1" }));
+    expect((await newDonation(await staffUpload())).status).toBe(422);
+    setScanner(undefined);
+    const donation = (await newDonation(await staffUpload())).body as Donation;
+    setScanner(async () => ({ clean: false, signature: "Win.Test.EICAR_HDB-1" }));
+    const res = await pm.post(`/v1/donations/${donation.id}/proofs`, { key: await staffUpload() });
+    expect([res.status, problem(res).errors?.[0]?.path]).toEqual([422, "key"]);
+  });
+
+  it("without the scanner no PDF is accepted, but pictures are; the same form works once it is back", async () => {
+    setScanner(async () => Promise.reject(new Error("connect ECONNREFUSED")));
+    const body = await form();
+    const key = randomUUID();
+    const res = await send(body, key);
+    expect([res.status, slug(res), problem(res).errors?.[0]?.path]).toEqual([503, "virus-scan-unavailable", "proofKey"]);
+    expect(JSON.stringify(res.body)).not.toContain("ECONNREFUSED");
+    const picture = await sharp({ create: { width: 30, height: 30, channels: 3, background: "red" } }).png().toBuffer();
+    expect((await send(await form({ proofKey: await upload(picture, "image/png") }))).status).toBe(201);
+    setScanner(undefined);
+    expect((await send(body, key)).status).toBe(201);
   });
 });

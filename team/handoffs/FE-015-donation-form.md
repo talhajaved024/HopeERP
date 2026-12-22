@@ -66,6 +66,9 @@ Types and schemas: `packages/shared/src/donation-form.ts`. Constants: `DONATION_
 - 404 `donation-form-closed` on any public call: the link stopped working. Replace the form with the closed page.
 - 422 on submit: paths are the form's fields (`donor.fullName`, `paymentMode`, `payment.paymentDate`, `proofKey` …).
 - 429 on any public call: "Too many tries. Please wait a few minutes." Respect `Retry-After`, keep what was typed.
+- 503 `virus-scan-unavailable` on submit, and on the staff's New donation and Add proof: PDFs are scanned for viruses, and the scanner
+  doesn't answer. It has `errors[]` with the upload field's path, like a 422: show that message at the upload field, not in a toast. An
+  infected or protected PDF is an ordinary 422 there. After a 422 the donor chooses another file (the upload is gone).
 - 409 `reference-already-used` (`REFERENCE_USED`) on submit: go to the payment step and show the message at Reference No.
 - 409 `idempotency-key-reused` on submit: a changed form was sent with a used key. Say the first version was already received.
 - 409 `donor-choice-needed` on accept: show `detail` and let staff choose (step 5 below).
