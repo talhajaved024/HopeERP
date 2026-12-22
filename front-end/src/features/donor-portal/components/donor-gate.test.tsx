@@ -5,7 +5,7 @@ import type { DonorSession } from "@hope/shared";
 import { donorPost } from "@/lib/donor-client";
 import { ApiError } from "@/lib/problem";
 
-import { donorData } from "@/lib/donor-auth";
+import { donorData, donorFormData } from "@/lib/donor-auth";
 import { DonorGate } from "./donor-gate";
 
 const refresh = vi.fn();
@@ -35,6 +35,24 @@ it.each([session, pending])("does not fetch even a deep-linked donation in $stat
   vi.mocked(apiFetch).mockResolvedValueOnce(donor);
   expect(await donorData("/donations/d")).toEqual({ donor, data: null });
   expect(apiFetch).toHaveBeenCalledTimes(1);
+});
+it.each([session, pending])("does not request form choices or submissions in $state", async (donor) => {
+  apiFetch.mockResolvedValue(donor);
+  for (const path of ["/donation-form", "/submissions"] as const) {
+    expect(await donorFormData(path)).toMatchObject({ donor, data: null });
+  }
+  expect(apiFetch.mock.calls).toEqual([["/donor-portal/me"], ["/donor-portal/me"]]);
+});
+it("keeps the active donor and retry delay when the submissions read is rate limited", async () => {
+  apiFetch.mockResolvedValue(active).mockResolvedValueOnce(active).mockRejectedValueOnce(
+    new ApiError({ status: 429, type: "rate-limited", title: "Busy", requestId: "req1" }, 12),
+  );
+  expect(await donorFormData("/submissions")).toEqual({
+    donor: active,
+    data: null,
+    retryAfter: 12,
+    requestId: "req1",
+  });
 });
 it("loads active donations and rechecks the session after a lost link", async () => {
   vi.mocked(apiFetch)

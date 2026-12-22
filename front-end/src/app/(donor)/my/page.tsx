@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import Decimal from "decimal.js";
 import { HeartHandshake } from "lucide-react";
 import type { DonorDonation } from "@hope/shared";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AnnouncementBanner } from "@/features/donor-portal/components/donor-announcements";
 import { DonationCard } from "@/features/donor-portal/components/donor-parts";
 import { DonorGate } from "@/features/donor-portal/components/donor-gate";
-import { donorData, getDonorAnnouncements } from "@/lib/donor-auth";
+import { DonorReadError, RefreshDonorHome } from "@/features/donor-portal/components/donor-refresh";
+import { DonorSubmissions } from "@/features/donor-portal/components/donor-submissions";
+import { donorData, donorFormData, getDonorAnnouncements } from "@/lib/donor-auth";
+import { DONOR_NEW_DONATION_URL } from "@/lib/donor-routes";
 import { formatMoney } from "@/lib/format";
 
 export const metadata: Metadata = { title: "My donations" };
@@ -37,9 +42,14 @@ function Figure({ label, value, hint }: { label: string; value: string; hint?: s
 }
 
 export default async function DonorHomePage() {
-  const { donor, data } = await donorData<{ data: DonorDonation[] }>("/donations");
-  const announcements = await getDonorAnnouncements();
+  const [{ donor, data }, submissions, announcements] = await Promise.all([
+    donorData<{ data: DonorDonation[] }>("/donations"),
+    donorFormData("/submissions"),
+    getDonorAnnouncements(),
+  ]);
   if (!data) return <DonorGate donor={donor} key={donor.state} announcements={announcements} />;
+  if (submissions.donor.state !== "active")
+    return <DonorGate donor={submissions.donor} key={submissions.donor.state} announcements={announcements} />;
   const donations = data.data;
   const firstName = donor.fullName.trim().split(/\s+/)[0] ?? donor.fullName;
   const projects = new Set(donations.flatMap((d) => d.projects.map((p) => p.id)));
@@ -47,20 +57,32 @@ export default async function DonorHomePage() {
 
   return (
     <>
-      <header className="mb-6">
-        <h1 className="font-display text-xl leading-8 font-semibold tracking-tight text-balance">Thank you, {firstName}</h1>
-        <p className="mt-1 text-sm text-muted">Here is everything you have given to HOPE Club, and what it is making possible.</p>
-        <p className="mt-1 text-sm sm:hidden">Donor ID <code>{donor.donorCode}</code></p>
+      <RefreshDonorHome />
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-xl leading-8 font-semibold tracking-tight text-balance">Thank you, {firstName}</h1>
+          <p className="mt-1 text-sm text-muted">Here is everything you have given to HOPE Club, and what it is making possible.</p>
+          <p className="mt-1 text-sm sm:hidden">Donor ID <code>{donor.donorCode}</code></p>
+        </div>
+        <Button asChild size="lg">
+          <Link href={DONOR_NEW_DONATION_URL}>Record a donation</Link>
+        </Button>
       </header>
 
       {/* What the club has announced and this donor has not read yet. */}
       <AnnouncementBanner list={announcements} />
 
+      {submissions.data ? (
+        <DonorSubmissions submissions={submissions.data.data} />
+      ) : (
+        <DonorReadError key={submissions.requestId} what="your submissions" retryAfter={submissions.retryAfter} />
+      )}
+
       {donations.length === 0 ? (
         <Card>
           <EmptyState
             icon={HeartHandshake}
-            title="No donations on your account yet"
+            title={submissions.data?.data.length ? "No confirmed donations yet" : "No donations on your account yet"}
             description={
               <>
                 Donations recorded under your Donor ID <strong>{donor.donorCode}</strong> will appear here. Contact HOPE Club if a donation is missing.

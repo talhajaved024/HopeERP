@@ -4,6 +4,7 @@
 export const DONOR_LOGIN_URL = "/login?as=donor";
 export const STAFF_LOGIN_URL = "/login";
 export const DONOR_HOME_URL = "/my";
+export const DONOR_NEW_DONATION_URL = "/my/donations/new";
 export const DONOR_REGISTER_URL = "/donor/register";
 export const DONOR_FORGOT_URL = "/donor/forgot-password";
 

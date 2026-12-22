@@ -1,25 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { bffPost, donorSignIn, expectAccessible, identityFixtures, signIn } from "./helpers";
+import { bffPost, donorAccount, donorSignIn, expectAccessible, identityFixtures, signIn } from "./helpers";
 
 /**
  * Donor portal: the sign-in page's Staff / Donor switch, a donor's own area, and the wall
  * between donor sessions and staff sessions. The donor account is seeded by
  * backend/scripts/e2e-api.ts (already confirmed and linked to a donor record).
  */
-interface SeededDonor {
-  email: string;
-  password: string;
-  donorId: string;
-}
-
-function donorAccount(): SeededDonor {
-  const file = path.resolve(process.cwd(), "e2e/.auth/users.json");
-  return (JSON.parse(readFileSync(file, "utf8")) as { donor: SeededDonor }).donor;
-}
-
 // Donation setup, announcement publishing and donor confirmation share one Manager Operations session.
 // Start it on demand so either test can also run by itself.
 let manager: Page | undefined;
@@ -239,10 +226,15 @@ test("donor setup, phone and waiting screens pass axe in both themes", async ({ 
     await donorSignIn(donor, account.email, account.password);
     const dialog = donor.getByRole("dialog", { name: "Add your phone number" });
     await expect(dialog).toBeVisible();
+    await expect(donor.locator('a[href="/my/donations/new"]')).toHaveCount(0);
+    await donor.goto("/my/donations/new");
+    await expect(donor).toHaveURL(/\/my$/);
+    await expect(dialog).toBeVisible();
     await scan("Phone step");
     await dialog.getByLabel("Phone").fill(donorLinkTarget.phone);
     await dialog.getByRole("button", { name: "Continue" }).click();
     await expect(donor.getByRole("heading", { name: "We're confirming your record" })).toBeVisible();
+    await expect(donor.locator('a[href="/my/donations/new"]')).toHaveCount(0);
     await scan("Waiting for confirmation");
     // Cancel the scan request before the next test requests the same record for confirmation.
     await donor.getByRole("button", { name: "Use a different number" }).click();

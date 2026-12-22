@@ -347,7 +347,8 @@ it("refreshes the row after sending and leaves the email status alone", async ()
   );
   await user.click(button());
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(await screen.findByText(/Sent on WhatsApp ·/)).toBeVisible();
+  // The row is replaced when the list reloads, so look it up again on every try.
+  await waitFor(() => expect(screen.getByText(/Sent on WhatsApp ·/)).toBeVisible());
   await user.click(button("Actions for " + row.receiptNo));
   expect(screen.getByRole("menuitem", { name: "Email to donor" })).toBeVisible();
   expect(screen.getByRole("menuitem", { name: "Send on WhatsApp again" })).toBeVisible();

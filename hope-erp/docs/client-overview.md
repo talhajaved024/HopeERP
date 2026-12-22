@@ -16,7 +16,7 @@ HOPE Club ERP replaces the club's spreadsheets with one secure web system that f
 | Two portals | A staff portal for running the work, and a separate donor portal where each donor sees their own donations |
 | Capacity tested | 1,000 staff using it at the same moment, with **0 failed requests** |
 | Security tested | Source-code security audit and attack testing: **no Critical or High finding**, no way in found without a valid session |
-| Quality checks | 1,057 automated tests and 46 full browser tests, all passing (21 December 2026) |
+| Quality checks | 1,152 automated tests and 49 full browser tests, all passing (22 December 2026) |
 | Records | Nothing financial is ever deleted; every change and every viewing of personal data is logged |
 
 ## 2. Who uses it
@@ -60,6 +60,9 @@ Roles and their permissions are stored as data, so they can be adjusted without 
 - The form warns when the donor still has unpaid earlier donations.
 - The form asks before saving when the donor already has a donation of the same amount and date.
 - The person signed in is recorded as the representative.
+- The donor's bank slip or screenshot can be attached as a payment proof, and opened by clicking the amount in the list.
+- **Donation form for donors:** each staff member has a link to share, for example on WhatsApp. The donor enters a phone number and is recognised if already registered; otherwise they give their details. They then send the donation with its reference number and payment proof.
+- Nothing a donor sends is recorded until staff have checked it and accepted it. A reference number that was already used is refused.
 
 ### 3.4 Payments
 
@@ -94,7 +97,7 @@ Roles and their permissions are stored as data, so they can be adjusted without 
 ### 3.9 Working faster
 
 - **Search everywhere:** press Ctrl K to jump to a page or find a donor, project or receipt.
-- **Live notifications:** a bell tells administrators at once about new donors, donations, payments, projects and imports.
+- **Live notifications:** a bell tells administrators at once about new donors, donations, payments, projects and imports, and tells staff when a donor sends a donation form.
 - **Spreadsheet import:** upload the old sheet as a CSV file. The system first shows what will be created, which donors were matched, possible duplicates and rejected rows. Nothing is saved until Import is pressed, and then every row is imported or none is.
 - **Exports:** data can be exported to CSV or Excel; every export is logged.
 - **Lists:** 20 rows per page with Previous and Next; date filters start on the current month.
@@ -119,6 +122,7 @@ Donors have their own area, fully separate from the staff portal.
 
 - **Sign-in:** with an email address or Donor ID and a password, or with a Google account where that is switched on. New donors register themselves and confirm their email address. Donors without email can use a one-time setup code from staff.
 - **What a donor sees:** their own donations, each donation's journey step by step, what has been received, the projects each donation funds and their progress, their receipts and project completion reports to download, and the club's announcements.
+- **Recording a donation:** a donor can send a new donation with its payment proof. It shows as waiting until staff confirm it.
 - **Photos and videos:** staff can share photos and videos on a donation, and donors see the photos of the projects their donation supports.
 - **Privacy:** a donor never sees other donors, project budgets, beneficiaries or staff names.
 - **Linking to the right record:** a confirmed account is linked to the donor's existing record by email address. Otherwise the donor enters a phone number. If it is already on a record, staff confirm that it is the same person before anything is shown; if not, a new donor record is created and staff are notified.
@@ -149,7 +153,7 @@ These rules are enforced by the system itself, not only by the screens, and each
 | Sessions | Access ends within seconds when someone signs out, is deactivated or has their role changed |
 | Personal data | Donor, vendor and beneficiary contact details, and vendors' bank account numbers, are encrypted in the database (AES-256) |
 | Audit | Every change is logged, and so is every viewing or download of donor records, receipts and reports |
-| Files | Photos and documents are private and served only through short-lived links. Uploaded images are checked and cleaned of location data |
+| Files | Photos and documents are private and served only through short-lived links. Uploaded images are checked and cleaned of location data. Uploaded PDFs are scanned for viruses |
 | Attack detection | The system watches for password guessing, injection attempts and request flooding, and blocks the source address automatically |
 | Separation | Donor accounts cannot reach any staff function, and staff accounts cannot reach donor functions |
 

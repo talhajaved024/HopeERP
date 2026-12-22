@@ -8,6 +8,13 @@ async function signedInOwner(browser: Browser, baseURL: string | undefined, role
   return { context, page };
 }
 
+/**
+ * Inside a view every link loads a full page, whose server-rendered buttons and shortcuts are visible
+ * before they work. The bell's first request on the new page shows that the shell is listening.
+ */
+const shellReady = (view: Page, path: string) =>
+  view.waitForResponse((r) => r.url().includes("/bff/notifications?") && new URL(view.url()).pathname.endsWith(path));
+
 // Keep a single super-admin session for the view and both scope changes.
 let superAdmin: Page;
 test.beforeAll(async ({ browser }) => {
@@ -36,15 +43,19 @@ test("a super user acts in another user's full portal in an independent tab", as
     await expect(view.getByRole("button", { name: /Jump to/ })).toBeVisible();
     await expect(view.getByRole("link", { name: /New donor/ })).toBeVisible();
 
+    const donorsReady = shellReady(view, "/donors");
     await sidebar.getByRole("link", { name: "Donors", exact: true }).click();
     await expect(view).toHaveURL(/\/view-as\/[\w-]+\/donors$/);
     await expect(sidebar.getByRole("link", { name: "Donors", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(view.getByRole("button", { name: "New donor" }).first()).toBeVisible();
 
+    await donorsReady;
+    const paymentsReady = shellReady(view, "/payments");
     await view.keyboard.press("g");
     await view.keyboard.press("p");
     await expect(view).toHaveURL(/\/view-as\/[\w-]+\/payments$/);
 
+    await paymentsReady;
     await view.getByRole("button", { name: "Account menu for E2E finance" }).click();
     await expect(view.getByRole("menuitem", { name: "Sign out" })).toHaveCount(0);
     await view.getByRole("menuitem", { name: "End impersonation" }).click();
@@ -108,10 +119,12 @@ async function viewFinanceReadOnly(page: Page) {
   await expect(view.getByRole("heading", { name: "Donors", exact: true })).toBeVisible();
   await expect(view.getByRole("button", { name: "New donor" })).toHaveCount(0);
 
+  const receiptsReady = shellReady(view, "/receipts");
   await sidebar.getByRole("link", { name: "Receipts", exact: true }).click();
   await expect(view.getByRole("heading", { name: "Receipts", exact: true })).toBeVisible();
   await expect(view.getByRole("button", { name: "Issue receipt" })).toHaveCount(0);
 
+  await receiptsReady;
   await view.getByRole("button", { name: "End impersonation" }).click();
   await expect(view).toHaveURL(/\/view-as\/ended$/);
 }

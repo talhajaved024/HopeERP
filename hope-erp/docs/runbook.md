@@ -252,6 +252,21 @@ super admin and Manager Operations open vendor records. A vendor is switched off
 Give setup code. The code is shown once and works for 7 days. When someone registers with a phone number that is already on a donor record, the
 request waits under Donors → Portal requests until staff confirm it is the same person.
 
+**Donation form for donors.** Donor submissions → Create my link → share it on WhatsApp. Each staff member has their own
+link; it works until they switch it off or replace it. The donor types a phone number, gives their details if they are new,
+and sends the donation with the reference number and the payment proof (bank slip or screenshot). Donors with a portal
+account can also use Record a donation there.
+
+**Checking a submission.** Donor submissions → open it → compare the details with the proof and with the club's bank account.
+*Accept* records the donor (if new), the donation and the payment together. *Reject* records nothing; the donor is not told
+automatically, and the form and its proof are deleted after 90 days. The details can't be corrected before accepting: reject
+the form, or accept it and correct the donation. You see the forms sent through your own link; Finance and the super admin
+see all of them. If a link is misused, choose New link: the old one stops working at once.
+
+**Payment proofs.** In the Donations list, click an amount to see the donor's bank slip. Staff can add one on a new donation
+or later on the donation's page. It is not one of the club's numbered receipts. If a PDF is refused because it can't be
+checked for viruses, use a screenshot.
+
 **Announcements.** Admin → Announcements writes a message to every donor. It appears in their portal at once, not by
 email. It can be corrected or withdrawn, not deleted.
 

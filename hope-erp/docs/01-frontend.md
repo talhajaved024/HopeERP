@@ -146,9 +146,18 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 | `/donor/register`, `/donor/verify`, `/donor/forgot-password`, `/donor/reset-password` | public | create an account, confirm the address (asks for the password), reset a password |
 | `/donor/setup` | public | Donor ID and one-time setup code from staff, then a new password |
 | `/my` | donor | their donations as cards: amount, received, status, funded projects with progress, a cover photo; unread announcements from the club in full at the top ("Got it" marks one read). The accessible names of "Got it" and the bell panel’s "Mark as read" start with the visible button text and identify the announcement by title |
+| `/my/donations/new` | linked donor | record a donation with payment details and proof, review it and send it for staff confirmation |
 | `/my/donations/[id]` | donor | summary, receipts to download, projects and progress, photo and video viewer |
 
 Donor pages are rendered on the server (`lib/donor-auth.ts`); the browser posts account forms, phone updates and announcement read marks (`lib/donor-client.ts`, with the donor's own CSRF cookie). Status wording comes from the database with each record, because donors cannot read `/v1/lookups`. The CSP has `media-src` for videos from storage. Staff share media on the donation page (`features/donations/components/donation-media-card.tsx`).
+
+### Recording a donation in the donor portal as built (22 Dec 2026, FE-016)
+
+- Linked donors open **Record a donation** on `/my`. Other accounts return to the existing phone or link confirmation step if they open the address directly.
+- The server reads the form options with the donor session. The form starts at Donation and reuses Payment and Review from `features/donation-form/gift-steps.tsx`. It needs no public link, phone or contact details. Proof upload authorisation and submission go through `/bff/donor-portal/` with the donor’s CSRF cookie. Both can renew an expired donor session once.
+- The open form keeps one idempotency key for retries. A duplicate reference takes the donor back to Reference No. A scanner outage shows the message at Payment proof and keeps the uploaded file. A refused file must be replaced. Other entered fields stay in the form.
+- After sending, **Back to my donations** loads the latest submissions. **Your submissions** appears above confirmed donations only when there are waiting or rejected payments. These cards show amount, project, reference, payment date and status. They have no links, proofs or staff notes. Only confirmed donations contribute to totals. On window focus the portal refreshes both lists so a staff decision moves an accepted entry into donations or shows **Not accepted** with contact guidance.
+- Date fields use the browser’s native calendar icon for each colour scheme, including the public and staff forms.
 
 ### Donation form and staff review as built (22 Dec 2026, FE-015)
 
@@ -281,6 +290,7 @@ const csp = [
 - `next-intl`, English now; use logical CSS properties (`ms-`, `me-`, `ps-`) so Urdu RTL can be added.
 
 ## 9. Testing
+- **Donor portal donation (FE-016).** Component tests in `features/donor-portal/components/donor-donation-form.test.tsx` cover donor credentials, renewal, required fields, retries, proof errors, submission privacy and refresh. `e2e/03-screens.spec.ts` follows the donor and staff through acceptance and rejection, checking the keyboard flow and axe at 1280 and 360 px in both themes. `e2e/06-donor-portal.spec.ts` covers unlinked accounts and direct entry.
 - **Donation form (FE-015).** Component tests in `features/donation-form/` and `features/submissions/` cover phone checks, validation, retries, keys, link management, portal submissions, permissions and staff decisions. The proof fallback test advances past 30 seconds. `e2e/01-auth.spec.ts` checks restricted routes. `e2e/03-screens.spec.ts` follows a project manager, a new donor and the same donor returning with a different phone format. It checks duplicate references, keyboard use, privacy, and both themes at 1280 and 360 px.
 - **Payment proofs (FE-014).** `features/payment-proofs/payment-proofs.test.tsx` covers uploads, validation, retries, duplicate confirmation, navigation, errors, limits and permissions. The Finance workflow in `e2e/02-workflow.spec.ts` records a PDF, opens it by keyboard from the amount and adds an image on donation detail. `e2e/03-screens.spec.ts` scans the card, upload, both file types and removal confirmation at 1280 and 360 px in light and dark.
 - **Editing and permissions (FE-007).** `src/features/project-manager.test.tsx` covers permission combinations, read-only views, PATCH bodies, refreshes and errors with MSW. The project manager's existing session in `e2e/02-workflow.spec.ts` covers donor creation, donations, payments, funding and receipt issuance. `e2e/03-screens.spec.ts` scans the three edit forms in light and dark at 1280 and 360 px.

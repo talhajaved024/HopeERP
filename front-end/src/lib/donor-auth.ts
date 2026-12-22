@@ -1,7 +1,13 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { DONOR_API_PREFIX, type DonorAnnouncementList, type DonorSession } from "@hope/shared";
+import {
+  DONOR_API_PREFIX,
+  type DonationForm,
+  type DonorAnnouncementList,
+  type DonorSession,
+  type DonorSubmissionList,
+} from "@hope/shared";
 import { apiFetch } from "@/lib/api-client";
 import { isApiError } from "@/lib/problem";
 import { DONOR_LOGIN_URL } from "@/lib/donor-routes";
@@ -31,6 +37,26 @@ export async function donorData<T>(path: string) {
     const fresh = await apiFetch<DonorSession>(`${DONOR_API_PREFIX}/me`, { signal: new AbortController().signal });
     if (fresh.state === "active") throw error;
     return { donor: fresh, data: null };
+  }
+}
+
+type FormReads = { "/donation-form": DonationForm; "/submissions": DonorSubmissionList };
+
+/** Keep confirmed donations available even when the submissions read fails. */
+export async function donorFormData<P extends keyof FormReads>(path: P) {
+  try {
+    const result = await donorData<FormReads[P]>(path);
+    return { ...result, retryAfter: null, requestId: undefined };
+  } catch (error) {
+    if (!isApiError(error)) throw error;
+    if (error.status === 401) redirect(DONOR_LOGIN_URL);
+    return {
+      donor: await requireDonor(),
+      data: null,
+      retryAfter: error.status === 429 ? Math.max(1, error.retryAfter ?? 60) : null,
+      // Reset the cooldown even if the next response has the same Retry-After.
+      requestId: error.problem.requestId,
+    };
   }
 }
 

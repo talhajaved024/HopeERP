@@ -2946,3 +2946,48 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Browser tests:** 46 of 48 passed in the full run. The vendor screens test and the impersonation test (keyboard shortcut `g p`) failed once and both passed when run again. That run was about twice as slow as usual, so a busy computer is the likely cause, not proven. If either fails on GitHub, look at it again.
 - **One small correction, moved to the start of FE-016:** the calendar icon of date fields is almost invisible in the dark theme.
 - **Not checked:** a real phone, live storage, and the form together with the real virus scanner. The public form loads 282 kB of JavaScript, over the 170 kB budget like the other screens (Codex's measurement).
+
+## 2026-12-22 — Donors can record a donation from their account (FE-016)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-016-donor-portal-donation.md`.**
+
+### Behaviour
+- Linked donors choose **Record a donation** on `/my`. They enter the donation and payment, attach proof, review and send. The form uses their donor account and skips the phone and personal details steps.
+- A duplicate Reference No. takes the donor back to the number. If PDF scanning is unavailable, the message appears at Payment proof and the same upload can be sent again. A refused file needs replacing. Other entries stay in the form.
+- **Back to my donations** shows waiting and rejected submissions above confirmed donations. These entries do not open or affect totals. Staff notes stay private. Returning to the tab refreshes both lists and totals after a staff decision.
+- The calendar icon on date fields is visible in both themes.
+
+### Files
+- In `front-end/src/`, updated `styles/globals.css`, `app/(donor)/my/page.tsx` and added `app/(donor)/my/donations/new/{page,loading}.tsx`.
+- Donor reads and writes in `lib/donor-auth.ts`, `lib/donor-client.ts`, `lib/donor-routes.ts` and `features/donor-portal/api.ts`. Added `donor-donation-form.tsx`, `donor-refresh.tsx` and `donor-submissions.tsx` under `features/donor-portal/components/`.
+- Updated `hope-erp/docs/01-frontend.md` and the FE-016 report.
+
+### Tests
+- Front-end and shared typechecks and front-end lint passed. All 505 unit tests passed, including nine new tests in `donor-donation-form.test.tsx` and `donor-gate.test.tsx`.
+- All 49 browser tests passed. `front-end/e2e/03-screens.spec.ts` covers duplicate references, acceptance, rejection and refreshed totals. `06-donor-portal.spec.ts` checks unlinked access. Both use `helpers.ts`.
+- Checked the public Payment date and staff project Start date before building the portal form. Reviewed portal screenshots and ran axe in light and dark at 360 and 1280 px.
+
+### Not verified, and things to know
+- Browser tests used disposable data and intercepted uploads. Unit tests simulated scanner replies. No physical phone, screen reader, live storage or live virus scanner was used.
+- Production build passed. The separate 170 kB JavaScript budget failed on the 13 existing routes. Donor home measured 298.1 kB and the new form 304.9 kB. All 15 routes passed local paint and layout-shift checks.
+
+## 2026-12-22 — FE-016 accepted; the donation form feature is complete (FE-014 to FE-016)
+
+**Reviewed by Claude Code.**
+
+- All 8 acceptance criteria are met. Checked by reading all changed code and tests, running the checks, and looking at a sample of screenshots on desktop and phone in both themes. The calendar icon of date fields is clear in the dark theme now.
+- **GitHub's Verify steps on a clean copy:** no vulnerabilities in production packages, lint, typecheck, 40 shared and 607 backend tests, both builds, and the server layout with the real virus scanner (`smoke.sh`) pass.
+- **Browser tests:** all 49 passed, in two groups. The second group passed after the test corrections below.
+- **Front-end unit tests:** 505 of 505, twice in a row, after the corrections below.
+
+### Test corrections by Claude (no application code changed)
+- `front-end/e2e/04-impersonation.spec.ts`: a view of another user's portal loads a full page for every link, and the test pressed keys and buttons before the page was ready. The recorded trace showed the keys 0.16 s before the first request. This is also why this test failed once in the FE-015 review. It now waits for the bell's first request on the new page.
+- `front-end/vitest.config.ts` and `src/test/setup.ts`: 20 s per test and 5 s for `findBy`/`waitFor`. In the first full run 5 tests failed on the default limits, because every file runs at once; they take 1-2 s alone.
+- `receipt-whatsapp-dialog.test.tsx`: looks the row up again when the list reloads.
+
+### Documents
+- The runbook's administrator guide explains the donation form, checking a submission and payment proofs. README, client overview and build plan updated. The overview PDF must be made again (`npm run docs:pdf`).
+
+### Not checked
+- A real phone, Safari and Firefox, and the live file storage. The public form's requests should carry the right `Origin` there too, by the fetch standard, but this was not tried in those browsers (the download was too slow). If the form says it can't be opened on an iPhone, look at `origin_rejected` in Anomalies first.
+- The JavaScript budget of 170 kB is still exceeded on every measured screen (Codex's measurement).

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-22) |
 | **Written by** | Claude Code, 2026-12-22 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "a donor in its own Portal Account may be able to record a donation as well." |
@@ -79,4 +79,68 @@ Editing or withdrawing a submission; showing the proof to the donor; notifying t
 
 ## Codex report
 
-*Filled in by Codex when the work is done, with the sections of `_TEMPLATE.md`.*
+**Date** 2026-12-22
+
+**Status** Done, in review
+
+### Summary
+Fixed the date picker icon first. Linked donors can now record a donation at `/my/donations/new`, then see it on `/my` while staff check it. The three steps and upload control are shared with FE-015. The portal uses the donor session and CSRF token, with no public form token or contact questions. Only confirmed donations contribute to totals.
+
+### Acceptance criteria
+| AC | Met? | How it was checked |
+|---|---|---|
+| AC1 | Yes | A linked donor sent a donation and saw Waiting for confirmation. The browser compared the figures before and after sending. |
+| AC2 | Yes | The unit and browser tests submit an incomplete payment, then exercise a duplicate reference and correct the number on Payment. |
+| AC3 | Yes | MSW checked donor credentials and the same key across a 409, session renewal, failed send and retry. Tests checked the retained draft, a scanner outage, a refused file, field errors, replay and Retry-After. |
+| AC4 | Yes | Staff rejected a second submission with a private note. The donor saw Not accepted and the contact message. The note was absent and totals unchanged. |
+| AC5 | Yes | The unlinked account had no action and a direct visit returned it to the phone step. Unit tests also check that neither protected read runs while linking. |
+| AC6 | Yes | Enter-key navigation, file selection through Playwright, axe and width checks on Donation, Payment, Review, thanks, waiting and rejected states, light and dark at 1280 and 360 px. |
+| AC7 | Yes | Staff opened the portal entry in Donor submissions and accepted it. On focus the waiting section disappeared, the donation link appeared and totals updated. |
+| AC8 | Yes | Both typechecks, lint, the complete unit and browser suites passed. Updated the front-end spec. |
+
+### Files changed
+- Calendar icon in `front-end/src/styles/globals.css`.
+- Donor home and form in `front-end/src/app/(donor)/my/page.tsx`, `front-end/src/app/(donor)/my/donations/new/page.tsx` and `front-end/src/app/(donor)/my/donations/new/loading.tsx`.
+- Reads, writes and routes in `front-end/src/lib/donor-auth.ts`, `front-end/src/lib/donor-client.ts`, `front-end/src/lib/donor-routes.ts` and `front-end/src/features/donor-portal/api.ts`.
+- In `front-end/src/features/donor-portal/components/`, added `donor-donation-form.tsx`, `donor-refresh.tsx`, `donor-submissions.tsx` and `donor-donation-form.test.tsx`. Extended `donor-gate.test.tsx`.
+- Browser tests in `front-end/e2e/03-screens.spec.ts`, `front-end/e2e/06-donor-portal.spec.ts` and `front-end/e2e/helpers.ts`.
+- `hope-erp/docs/01-frontend.md`, `app_context.md` and this report in `team/handoffs/FE-016-donor-portal-donation.md`.
+
+### Tests
+- `npm run typecheck -w front-end`, `npm run typecheck -w packages/shared` and `npm run lint -w front-end` passed.
+- `npm test -w front-end -- --maxWorkers=6` passed all 505 tests across 62 files. Nine new tests cover the donor form, submissions and access.
+- `npx playwright test --max-failures=1` in `front-end/` with `NEXT_DIST_DIR=.next/e2e` passed all 49 tests in 8.3 minutes.
+- `npm run test:perf` in `front-end/` built the production portal. The standard test failed on the 170 kB JavaScript budget for all 13 existing routes, also over budget in FE-015. Reports measured 317.0 kB against 316.3 kB in FE-015. A temporary Playwright test using the same measurement function checked the two donor pages and was then removed. Both exceed the JS budget. All 15 routes met the local LCP and CLS thresholds.
+
+| Route | Gzipped JS (kB) | LCP (ms) | CLS |
+|---|---:|---:|---:|
+| /my | 298.1 | 44 | 0.001 |
+| /my/donations/new | 304.9 | 80 | 0 |
+| /dashboard | 310.8 | 100 | 0.001 |
+| /donors | 343.6 | 124 | 0 |
+| /donations | 345.5 | 48 | 0 |
+| /payments | 343.4 | 48 | 0 |
+| /projects | 350.6 | 44 | 0 |
+| /vendors | 338.9 | 52 | 0 |
+| /allocations | 318.9 | 52 | 0 |
+| /receipts | 344.6 | 44 | 0 |
+| /reports | 317 | 40 | 0 |
+| /admin/users | 344.5 | 60 | 0 |
+| /admin/lookups | 319.4 | 56 | 0.019 |
+| /admin/audit | 339 | 356 | 0 |
+| /admin/import | 317.3 | 68 | 0 |
+
+### Checked in a browser
+Checked Payment date on the public form and Start date on the staff project form in light and dark before building the portal flow. The temporary date check passed and was removed. Reviewed Chromium screenshots of the portal at 1280 and 360 px in both themes. Tests used disposable accounts and data with intercepted storage uploads. Scanner responses were simulated in unit tests. No live storage, live virus scanner, physical phone or screen reader was tested.
+
+### Deviations from the handoff
+None. The thank-you screen uses a **Back to my donations** link so the donor can read the message before loading the latest submissions. The staff decision and donor accessibility checks share a browser test to stay within the sign-in limit.
+
+### Requests to Claude
+None.
+
+### Questions for the owner
+None.
+
+### Found along the way
+The first focused browser run reached acceptance and corrected a duplicate reference, then timed out waiting for the rejection note. The test had matched the list filter **Rejected** before the detail page opened. Changed the selector to the exact **Reject** button and checked the dialog before entering the note.

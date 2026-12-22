@@ -13,6 +13,17 @@ interface SeededUser {
   totpSecret?: string;
 }
 
+interface SeededDonor {
+  email: string;
+  password: string;
+  donorId: string;
+}
+
+export function donorAccount(): SeededDonor {
+  const file = path.resolve(process.cwd(), "e2e/.auth/users.json");
+  return (JSON.parse(readFileSync(file, "utf8")) as { donor: SeededDonor }).donor;
+}
+
 /** Written by backend/scripts/e2e-api.ts when the disposable API starts. */
 export function user(role: Role): SeededUser {
   // Playwright runs from the front-end workspace.

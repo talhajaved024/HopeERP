@@ -158,12 +158,10 @@
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]), summary, select {
     cursor: pointer;
   }
+  /* The browser already chooses the calendar icon for the current color-scheme. */
   input[type="date"]::-webkit-calendar-picker-indicator {
-    opacity: .6;
+    opacity: .85;
     cursor: pointer;
-  }
-  .dark input[type="date"]::-webkit-calendar-picker-indicator {
-    filter: invert(1);
   }
 }
 

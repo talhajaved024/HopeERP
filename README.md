@@ -209,7 +209,7 @@ without one, the donation remembers the project and type and is attached later. 
 
 ## Donation form for donors, and payment proofs
 
-*The API is ready (migrations `0062`–`0064`, 22 Dec 2026). The screens are handoffs FE-014, FE-015 and FE-016.*
+Since 22 Dec 2026 (migrations `0062`–`0064`; screens in FE-014, FE-015 and FE-016).
 
 - **One link per staff member** (`/give/…`), to share on WhatsApp. It works any number of times until its owner switches it off or
   replaces it. It also stops when the owner's account is deactivated or may no longer record donors and donations.

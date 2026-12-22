@@ -2,7 +2,7 @@ import { vendorImages } from "./vendor-images";
 import { randomUUID } from "node:crypto";
 import { invitationPath } from "./invitation";
 import { expect, test, type Page } from "@playwright/test";
-import { accessibilityProblems, bffPost, enterStaffPassword, expectAccessible, finishMfaSetup, signIn } from "./helpers";
+import { accessibilityProblems, bffPost, donorAccount, donorSignIn, enterStaffPassword, expectAccessible, finishMfaSetup, signIn } from "./helpers";
 
 /**
  * Accessibility sweep (build plan M7.4): every screen is scanned with axe for WCAG 2.2 A/AA,
@@ -176,6 +176,104 @@ test("donation form, staff review, acceptance and a returning donor", async ({ b
   } finally {
     await visitor.context().close();
     await pm.context().close();
+  }
+});
+
+test("donor portal submission, staff decision and refreshed donations", async ({ browser }, info) => {
+  test.setTimeout(220_000);
+  const donor = await (await browser.newContext()).newPage();
+  const account = donorAccount();
+  const press = (name: string) => donor.getByRole("button", { name, exact: true }).press("Enter");
+  const submissions = donor.getByRole("region", { name: "Your submissions" });
+  const figures = donor.getByRole("region", { name: "Your giving in figures" });
+  async function scan(label: string) {
+    for (const theme of ["light", "dark"] as const) {
+      await donor.emulateMedia({ colorScheme: theme });
+      for (const width of [1280, 360]) {
+        await donor.setViewportSize({ width, height: 800 });
+        await expectAccessible(donor, label + " " + theme + " " + width);
+        expect(await donor.evaluate(() => document.documentElement.scrollWidth <= innerWidth), label).toBe(true);
+        if (process.env.PORTAL_SCREENSHOTS) {
+          await donor.screenshot({ path: info.outputPath("portal-" + label + "-" + theme + "-" + width + ".png"), fullPage: true });
+        }
+      }
+    }
+  }
+  try {
+    await donorSignIn(donor, account.email, account.password);
+    const record = donor.getByRole("link", { name: "Record a donation" });
+    await expect(record).toBeVisible();
+    await expect(submissions).toHaveCount(0);
+    const { file } = await vendorImages(donor);
+    for (const reject of [false, true]) {
+      const totals = await figures.allTextContents();
+      const ref = reject ? "PORTAL-01602" : "PORTAL-01601";
+      await record.press("Enter");
+      await expect(donor).toHaveURL(/\/my\/donations\/new$/);
+      await donor.getByLabel("Amount").fill(reject ? "2501" : "2500");
+      await donor.getByLabel("Purpose").fill("Water for the school");
+      if (!reject) await scan("donation");
+      await press("Continue");
+      if (!reject) {
+        await press("Continue");
+        await expect(donor.getByText("Add your payment proof.")).toBeVisible();
+        await expect(donor.getByLabel("Reference No.")).toHaveAttribute("aria-invalid", "true");
+      }
+      await donor.getByLabel("Paid via").selectOption({ index: 1 });
+      await donor.getByLabel("Reference No.").fill("PORTAL-01601");
+      await donor.locator("input[type=file]").setInputFiles(file);
+      await expect(donor.getByText("Uploaded", { exact: true })).toBeVisible();
+      if (!reject) await scan("payment");
+      await press("Continue");
+      await expect(donor.getByRole("heading", { name: "Review and send" })).toBeVisible();
+      if (!reject) await scan("review");
+      await press("Send donation");
+      if (reject) {
+        await expect(donor.getByText(/We already have a donation with this reference number/)).toBeVisible();
+        await expect(donor.getByLabel("Reference No.")).toBeFocused();
+        await donor.getByLabel("Reference No.").fill(ref);
+        await press("Continue");
+        await press("Send donation");
+      }
+      await expect(donor.getByText("Thank you. We have received your donation details.")).toBeVisible();
+      if (!reject) await scan("thanks");
+      await donor.getByRole("link", { name: "Back to my donations" }).press("Enter");
+      await expect(submissions.getByText(ref)).toBeVisible();
+      await expect(submissions.getByText("Waiting for confirmation")).toBeVisible();
+      expect(await figures.allTextContents()).toEqual(totals);
+      if (!reject) await scan("waiting");
+      await page.bringToFront();
+      await page.goto("/donations/submissions");
+      const row = page.getByRole("row").filter({ hasText: ref });
+      await expect(row).toContainText("Donor portal");
+      await row.getByRole("link", { name: "E2E Donor" }).press("Enter");
+      if (reject) {
+        await page.getByRole("button", { name: "Reject", exact: true }).press("Enter");
+        await expect(page.getByLabel("Note for staff")).toBeVisible();
+        await page.getByLabel("Note for staff").fill("Internal review only");
+        await page.getByRole("dialog").getByRole("button", { name: "Reject" }).press("Enter");
+        await expect(page.getByText("Rejected", { exact: true })).toBeVisible();
+      } else {
+        await page.getByRole("button", { name: "Accept", exact: true }).press("Enter");
+        await expect(page.getByRole("link", { name: /Open donation/ })).toBeVisible();
+      }
+      await donor.bringToFront();
+      // Headless tabs can both stay focused.
+      await donor.evaluate(() => window.dispatchEvent(new Event("focus")));
+      if (reject) {
+        await expect(submissions.getByText("Not accepted")).toBeVisible();
+        await expect(submissions).toContainText("We could not confirm this payment. Please contact our representative.");
+        await expect(donor.getByText("Internal review only")).toHaveCount(0);
+        expect(await figures.allTextContents()).toEqual(totals);
+        await scan("rejected");
+      } else {
+        await expect(submissions).toHaveCount(0);
+        await expect(donor.getByRole("article").filter({ hasText: "Water for the school" }).getByRole("link", { name: /2,500/ })).toBeVisible();
+        expect(await figures.allTextContents()).not.toEqual(totals);
+      }
+    }
+  } finally {
+    await donor.context().close();
   }
 });
 

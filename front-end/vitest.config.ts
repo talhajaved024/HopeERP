@@ -19,6 +19,8 @@ export default defineConfig({
     include: ["src/**/*.test.{ts,tsx}"],
     css: false,
     restoreMocks: true,
+    // Form tests take 1-2 s alone and over 5 s (the default limit) when the whole suite shares the processor.
+    testTimeout: 20_000,
     server: { deps: { inline: ["@hope/shared"] } },
   },
 });

@@ -1,20 +1,23 @@
+import type { FormSubmitted, ImagePresigned, PortalSubmitInput, ProofPresign } from "@hope/shared";
 import { donorPost } from "@/lib/donor-client";
 import { isApiError } from "@/lib/problem";
 
-/**
- * The only things a signed-in donor's browser writes: "I have read this announcement".
- * The donor's pages are rendered on the server; these two calls come from buttons on them.
- */
-async function withFreshSession(call: () => Promise<void>): Promise<void> {
+async function withFreshSession<T>(call: () => Promise<T>): Promise<T> {
   try {
-    await call();
+    return await call();
   } catch (error) {
     // The page may have been open longer than the 15-minute access cookie: renew once, try again.
     if (!isApiError(error) || error.status !== 401) throw error;
     await donorPost("/auth/refresh");
-    await call();
+    return call();
   }
 }
 
 export const markAnnouncementRead = (id: string) => withFreshSession(() => donorPost(`/announcements/${encodeURIComponent(id)}/read`));
 export const markAllAnnouncementsRead = () => withFreshSession(() => donorPost("/announcements/read-all"));
+
+export const presignDonorProof = (body: ProofPresign, signal: AbortSignal) =>
+  withFreshSession(() => donorPost<ImagePresigned>("/donation-form/proof-uploads", body, { signal }));
+
+export const submitDonation = (body: PortalSubmitInput, idempotencyKey: string) =>
+  withFreshSession(() => donorPost<FormSubmitted>("/submissions", body, { idempotencyKey }));
