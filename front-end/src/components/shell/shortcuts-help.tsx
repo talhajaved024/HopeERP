@@ -1,8 +1,7 @@
 "use client";
 
-import { can } from "@/lib/rbac";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { NAV_ITEMS } from "@/components/shell/nav";
+import { visiblePages } from "@/components/shell/nav";
 import { useSession } from "@/components/shell/session-context";
 import { useShellUi } from "@/components/shell/ui-store";
 
@@ -26,7 +25,7 @@ export function ShortcutsHelp() {
   const open = useShellUi((s) => s.shortcutsOpen);
   const setOpen = useShellUi((s) => s.setShortcutsOpen);
   const { permissions } = useSession();
-  const pages = NAV_ITEMS.filter((item) => !item.permission || can(permissions, item.permission));
+  const pages = visiblePages(permissions);
 
   const rows: Array<[string, string]> = [
     ["Open the command palette", "Ctrl K"],

@@ -363,6 +363,10 @@ function NewDonationForm({
           setStep(2);
           return;
         }
+        if (proof.handleRefusal(error, "proofKey")) {
+          setStep(2);
+          return;
+        }
         if (applyProblemToForm(error, setError, ALL_FIELDS) > 0 && isApiError(error)) {
           const first = error.problem.errors?.map((e) => e.path.replace(/^body\./, "")).find((p) => ALL_FIELDS.some((f) => f === p));
           if (first) setStep(stepOfField(first));

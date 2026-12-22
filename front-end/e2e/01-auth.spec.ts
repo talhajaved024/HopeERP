@@ -21,7 +21,7 @@ test.describe("sign-in and access", () => {
 
   test("a viewer sees no write actions and cannot open restricted screens", async ({ page }) => {
     await signIn(page, "viewer");
-    for (const name of ["Vendors", "New vendor", "Allocations", "Receipts", "Reports", "Users", "Audit log", "Import"]) {
+    for (const name of ["Donor submissions", "Vendors", "New vendor", "Allocations", "Receipts", "Reports", "Users", "Audit log", "Import"]) {
       await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
     }
     await page.goto("/donors");
@@ -31,7 +31,7 @@ test.describe("sign-in and access", () => {
     await page.goto("/projects");
     await expect(page.getByRole("button", { name: "New project" })).toHaveCount(0);
 
-    for (const path of ["/vendors", "/vendors/10000000-0000-4000-8000-000000000001", "/admin/users", "/admin/audit", "/admin/import", "/receipts", "/allocations", "/reports"]) {
+    for (const path of ["/donations/submissions", "/donations/submissions/10000000-0000-4000-8000-000000000001", "/vendors", "/vendors/10000000-0000-4000-8000-000000000001", "/admin/users", "/admin/audit", "/admin/import", "/receipts", "/allocations", "/reports"]) {
       await page.goto(path);
       await expect(page, path).toHaveURL(/\/dashboard/);
     }

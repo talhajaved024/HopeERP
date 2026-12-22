@@ -2911,3 +2911,38 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 ### Not verified, and things to know
 - Not run on the live server. The browser tests were not run again; they don't use the scanner.
 - No scanner finds everything. The other protections stay: scripts and attachments refused, files served only to signed-in staff.
+
+## 2026-12-22 — Public donation form and Donor submissions (FE-015)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-015-donation-form.md`.**
+
+### Behaviour
+- Staff can create, copy, share, replace or switch off their own donation link in Donor submissions. The link works without signing in. A paused phone number check greets a registered donor with the name the API supplies, if any. New donors give their details.
+- Donors enter a donation, payment, Reference No. and proof, then review and send. A used reference returns to its field without losing the draft. A retry keeps the same submission key. The thank-you page explains the staff check and links to donor sign-in.
+- Staff can filter submissions, open a proof from an amount and review it beside the details. The page identifies donor account submissions and explains unassigned records. Staff resolve phone or email matches before accepting and can follow the link to the donation. Rejection allows a private note. The dialog explains the 90-day retention period.
+- On all three proof forms, a scanner outage shows the API message at the upload field and keeps the file available for another save. A refused file loses its upload key and must be replaced. The other fields stay intact. Devices without inline PDF support get the new-tab link without a frame or a timeout.
+
+### Files
+- Public form in `front-end/src/app/give/[token]/page.tsx`, `src/features/donation-form/`, `src/proxy.ts` and `src/lib/bff-client.ts`. Shared donation, payment and review steps are in `gift-steps.tsx`.
+- Staff pages in `front-end/src/app/(portal)/donations/submissions/` and `src/features/submissions/`. Updated navigation, shortcuts, command palette and scope hints under `src/components/`, plus `features/lazy-forms.ts` and `features/use-duplicate-warning.tsx`.
+- Proof handling in `front-end/src/features/payment-proofs/` and `donations/components/new-donation-sheet.tsx`. Updated `front-end/e2e/01-auth.spec.ts`, `02-workflow.spec.ts`, `03-screens.spec.ts`, `hope-erp/docs/01-frontend.md` and the FE-015 report.
+
+### Tests
+- All 496 front-end unit tests passed, including 24 new tests. Mock API responses cover scanner outages in all three forms and replacement of rejected files.
+- Front-end and shared typechecks and front-end lint passed. The expanded access checks and the public workflow passed again after the final changes.
+- All 48 browser tests passed, including a project manager accepting a new donor’s submission, opening its proof and a second submission by the same donor after correcting a duplicate reference. Axe covered the form steps and both staff pages at 1280 and 360 px in both themes.
+
+### Not verified, and things to know
+- Browser tests used disposable data and intercepted uploads. No live storage, real scanner, physical phone, screen reader or WhatsApp delivery was tested by Codex.
+- Sending from the donor portal remains FE-016. Only the staff view of those submissions is included here.
+- Production build passed. The 170 kB JavaScript budget is still exceeded on all 13 existing routes. The public form measured 281.9 kB, the list 340.9 kB and detail 321.6 kB. Paint and layout shift passed on all 16 routes.
+
+## 2026-12-22 — FE-015 (donation form and Donor submissions) accepted
+
+**Reviewed by Claude Code.**
+
+- All 12 acceptance criteria are met. Checked by reading the application code and the new browser test, running the checks, and looking at a sample of screenshots of the form and the staff screens on desktop and phone.
+- On a clean copy: front-end unit tests 496 of 496, typecheck, lint and the production build pass.
+- **Browser tests:** 46 of 48 passed in the full run. The vendor screens test and the impersonation test (keyboard shortcut `g p`) failed once and both passed when run again. That run was about twice as slow as usual, so a busy computer is the likely cause, not proven. If either fails on GitHub, look at it again.
+- **One small correction, moved to the start of FE-016:** the calendar icon of date fields is almost invisible in the dark theme.
+- **Not checked:** a real phone, live storage, and the form together with the real virus scanner. The public form loads 282 kB of JavaScript, over the 170 kB budget like the other screens (Codex's measurement).

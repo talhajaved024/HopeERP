@@ -45,7 +45,7 @@ function AddProofForm({ donationId, close }: { donationId: string; close: () => 
       client.setQueryData(donationKeys.proofs(donationId), result);
       close();
     } catch (error) {
-      if (applyProblemToForm(error, setError, ["key"])) return;
+      if (proof.handleRefusal(error, "key") || applyProblemToForm(error, setError, ["key"])) return;
       if (isApiError(error) && error.slug === "too-many-proofs")
         setError("key", { message: error.message });
       else toastProblem(error, "Couldn't add the payment proof");

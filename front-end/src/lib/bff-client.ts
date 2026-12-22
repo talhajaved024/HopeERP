@@ -1,5 +1,5 @@
 import { browserViewPrefix } from "@/lib/view-as";
-import { CSRF_HEADER, IDEMPOTENCY_HEADER } from "@hope/shared";
+import { CSRF_HEADER, DONATION_FORM_API, IDEMPOTENCY_HEADER } from "@hope/shared";
 import { getCsrfToken, isWriteMethod } from "@/lib/csrf";
 import { ApiError, networkProblem, readErrorResponse } from "@/lib/problem";
 import { loginUrl, type LoginReason } from "@/lib/safe-next";
@@ -39,6 +39,7 @@ const NO_REFRESH_PATHS = [
   "/auth/forgot-password",
   "/auth/reset-password",
   "/auth/logout",
+  DONATION_FORM_API,
 ];
 
 function shouldTryRefresh(path: string): boolean {
@@ -77,7 +78,8 @@ async function send(path: string, init: BffRequestInit): Promise<Response> {
     headers.set("content-type", "application/json");
     body = JSON.stringify(init.body);
   }
-  if (isWriteMethod(method)) {
+  const publicForm = path.startsWith(DONATION_FORM_API + "/");
+  if (!publicForm && isWriteMethod(method)) {
     const csrf = getCsrfToken();
     if (csrf) headers.set(CSRF_HEADER, csrf);
   }
@@ -88,7 +90,8 @@ async function send(path: string, init: BffRequestInit): Promise<Response> {
       method,
       headers,
       body,
-      credentials: "same-origin",
+      credentials: publicForm ? "omit" : "same-origin",
+      ...(publicForm && { referrerPolicy: "no-referrer" }),
       cache: "no-store",
       signal: init.signal,
     });
@@ -186,7 +189,7 @@ export async function bff<T>(path: string, init: BffRequestInit = {}): Promise<T
     const error = await readErrorResponse(response);
     // The session lacks two-step verification its role now requires: sign in again (the
     // authenticator set-up follows), rather than failing every request on the screen.
-    if (error.slug === "mfa-required" && !browserViewPrefix()) redirectToLogin("two-step");
+    if (error.slug === "mfa-required" && !path.startsWith(DONATION_FORM_API + "/") && !browserViewPrefix()) redirectToLogin("two-step");
     throw error;
   }
   return parse<T>(response);

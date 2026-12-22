@@ -1,7 +1,7 @@
 import { DONOR_HOME_URL } from "@/lib/donor-routes";
 import { viewPrefix } from "@/lib/view-as";
 import { NextResponse, type NextRequest } from "next/server";
-import { COOKIE_ACCESS, COOKIE_DONOR_ACCESS, COOKIE_DONOR_REFRESH, COOKIE_REFRESH } from "@hope/shared";
+import { COOKIE_ACCESS, COOKIE_DONOR_ACCESS, COOKIE_DONOR_REFRESH, COOKIE_REFRESH, DONATION_FORM_PATH } from "@hope/shared";
 import { buildCsp, securityHeaders } from "@/lib/csp";
 import { mapTileOrigin } from "@/lib/map-config";
 import { loginUrl, nextOrDefault } from "@/lib/safe-next";
@@ -10,7 +10,7 @@ import { refreshSession } from "@/lib/server/refresh-session";
 import { mergeCookieHeader } from "@/lib/set-cookie";
 
 // "/donor/…" are the donor portal's own public pages (register, confirm email, reset password).
-const PUBLIC_PATHS = ["/login", "/mfa", "/reset-password", "/accept-invite", "/donor"];
+const PUBLIC_PATHS = ["/login", "/mfa", "/reset-password", "/accept-invite", "/donor", DONATION_FORM_PATH];
 /** Where a signed-in donor lives. It needs a donor session; a staff session does not count. */
 const DONOR_LOGIN = "/login?as=donor";
 
@@ -191,6 +191,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return new NextResponse(null, { status: 404 });
   const response = scope ? NextResponse.rewrite(destination, options) : NextResponse.next(options);
   withSecurityHeaders(response, csp, isDev);
+  if (pathname.startsWith(DONATION_FORM_PATH + "/")) response.headers.set("Referrer-Policy", "no-referrer");
   response.headers.set("x-request-id", requestId);
   for (const cookie of rotatedCookies) response.headers.append("Set-Cookie", cookie);
   return response;

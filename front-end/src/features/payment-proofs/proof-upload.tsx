@@ -109,7 +109,22 @@ export function useProofUpload(presign: Presign, onKey: (key: string | undefined
     }
   }
 
-  return { upload, choose, blocked: !!upload && upload.status !== "ready" };
+  /** A refused file is gone. A scanner outage leaves the upload available for
+   * another save, without asking for a new URL or transferring the file again. */
+  function handleRefusal(error: unknown, field: "key" | "proofKey") {
+    if (!upload || !isApiError(error)) return false;
+    const issue = error.problem.errors?.find((e) => e.path.replace(/^body\./, "") === field);
+    if (!issue) return false;
+    if (error.status === 422) {
+      onKey(undefined);
+      setUpload({ file: upload.file, status: "invalid", error: issue.message });
+    } else if (error.status === 503 && error.slug === "virus-scan-unavailable") {
+      setUpload({ ...upload, error: issue.message });
+    } else return false;
+    return true;
+  }
+
+  return { upload, choose, handleRefusal, blocked: !!upload && upload.status !== "ready" };
 }
 
 export function ProofUploadField({
@@ -220,7 +235,7 @@ export function ProofUploadField({
             <Upload aria-hidden="true" /> {upload ? "Replace" : "Choose file"}
           </Button>
           {!upload && <span className="text-sm text-muted">or drop a file here</span>}
-          {upload && (upload.status === "failed" || error) && (
+          {upload && (upload.status === "failed" || (upload.status === "ready" && error)) && (
             <Button
               size="sm"
               variant="secondary"

@@ -4,11 +4,10 @@ import Link from "@/components/shell/portal-link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { stripViewPrefix } from "@/lib/view-as";
-import { can } from "@/lib/rbac";
 import { Brand } from "@/components/brand";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip } from "@/components/ui/tooltip";
-import { NAV_ITEMS, type NavItem } from "@/components/shell/nav";
+import { visiblePages, type NavItem } from "@/components/shell/nav";
 import { useSession } from "@/components/shell/session-context";
 import { useShellUi } from "@/components/shell/ui-store";
 
@@ -16,10 +15,11 @@ function NavLinks({ collapsed = false, onNavigate }: { collapsed?: boolean; onNa
   // Inside a view the address carries /view-as/<id>; match the portal path under it.
   const pathname = stripViewPrefix(usePathname());
   const { permissions } = useSession();
-  const items = NAV_ITEMS.filter((item) => !item.permission || can(permissions, item.permission));
+  const items = visiblePages(permissions);
+  const current = items.findLast((item) => pathname === item.href || pathname.startsWith(`${item.href}/`));
 
   const renderItem = (item: NavItem) => {
-        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+        const active = item === current;
         const Icon = item.icon;
         const link = (
           <Link

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -15,6 +15,33 @@ import { NewDonationSheet } from "@/features/donations/components/new-donation-s
 import { renderWithQuery } from "@/test/render";
 import { PaymentProofsCard } from "./payment-proofs-card";
 import { DonationAmount } from "./proof-trigger";
+import { ProofFile } from "./proof-viewer";
+
+it("keeps the new-tab hint past 30 seconds without framing an unsupported PDF", () => {
+  vi.useFakeTimers();
+  const original = Object.getOwnPropertyDescriptor(navigator, "pdfViewerEnabled");
+  Object.defineProperty(navigator, "pdfViewerEnabled", { configurable: true, value: false });
+  try {
+    const { container } = render(<ProofFile kind="pdf" path="/proof/file" />);
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => {
+      vi.advanceTimersByTime(31_000);
+    });
+    expect(
+      screen.getByText("This device can't show a PDF here. Open it in a new tab."),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open in a new tab" })).toHaveAttribute(
+      "href",
+      "/bff/proof/file",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  } finally {
+    if (original) Object.defineProperty(navigator, "pdfViewerEnabled", original);
+    else Reflect.deleteProperty(navigator, "pdfViewerEnabled");
+    vi.useRealTimers();
+  }
+});
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock(import("@/features/projects/image-upload"), async (original) => ({
@@ -212,7 +239,61 @@ it("blocks review during upload, retries a 503, and retains payment fields on a 
   expect(screen.getByLabelText(/^Transaction ID/)).toHaveValue("TX42");
   expect(screen.getByLabelText(/^Amount/)).toHaveValue("5000");
   expect(screen.getByText("slip.pdf")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(button("Continue")).toBeDisabled();
 });
+
+it.each(["New donation", "Add proof"])(
+  "shows a scanner outage beside the file in %s and keeps the key",
+  async (form) => {
+    const adding = form === "Add proof";
+    const message =
+      "PDF files can't be checked for viruses right now. Try again in a few minutes, or send a photo or screenshot instead.";
+    const signed = vi.fn();
+    const sent: unknown[] = [];
+    server.use(
+      http.post(presign, () => {
+        signed();
+        return HttpResponse.json({ key, uploadUrl });
+      }),
+      http.post(adding ? list : api + "/donations", async ({ request }) => {
+        sent.push(await request.json());
+        if (sent.length > 1) return HttpResponse.json(adding ? { data: [image, pdf] } : donation);
+        return HttpResponse.json(
+          {
+            status: 503,
+            type: "virus-scan-unavailable",
+            title: "The file could not be checked",
+            errors: [{ path: adding ? "key" : "proofKey", message }],
+          },
+          { status: 503 },
+        );
+      }),
+    );
+    const user = adding ? show(<PaymentProofsCard donation={donation} />) : await paymentStep();
+    if (adding) {
+      await screen.findByText(/Sent by the donor/);
+      await user.click(button("Add proof"));
+    }
+    await user.upload(
+      await screen.findByLabelText(/^Payment proof/, { selector: "input" }),
+      file(),
+    );
+    await screen.findByText(/^Uploaded/);
+    async function save() {
+      if (!adding) await user.click(button("Continue"));
+      await user.click(button(adding ? "Save proof" : "Save donation"));
+    }
+    await save();
+    await screen.findByText(message);
+    expect(input()).toHaveAccessibleDescription(message);
+    if (!adding) expect(screen.getByLabelText(/^Transaction ID/)).toHaveValue("TX42");
+    await save();
+    await waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[0]).toEqual(sent[1]);
+    expect(signed).toHaveBeenCalledOnce();
+  },
+);
 
 it("replaces the key, then reuses the new one after duplicate confirmation without another upload", async () => {
   const second = key.replace(/2$/, "3");
@@ -319,6 +400,8 @@ it("maps key errors in Add proof and requires confirmation before deletion", asy
   await user.click(button("Save proof"));
   await screen.findByText("Choose a different file");
   expect(input()).toHaveAccessibleDescription("Choose a different file");
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(button("Save proof")).toBeDisabled();
   await user.click(button("Cancel"));
   await user.click(button("Remove Image · 1"));
   expect(removed).not.toHaveBeenCalled();

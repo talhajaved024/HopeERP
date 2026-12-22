@@ -29,5 +29,5 @@ status of its own row to **In progress**, **Blocked** or **Done, in review**.
 | [FE-012](FE-012-no-duplicate-records.md) | Save once, and ask before saving what may already be recorded | Accepted | 2026-12-21 | 2026-12-21 | 2026-12-21 |
 | [FE-013](FE-013-edit-conflicts.md) | Tell the second person when a record changed while they edited it | Accepted | 2026-12-21 | 2026-12-21 | 2026-12-21 |
 | [FE-014](FE-014-payment-proofs.md) | Payment proof on donations: upload in New Donation, open it from the amount | Accepted | 2026-12-22 | 2026-12-22 | 2026-12-22 |
-| [FE-015](FE-015-donation-form.md) | Public donation form, each staff member's link, and Donor submissions | Ready | 2026-12-22 | | |
+| [FE-015](FE-015-donation-form.md) | Public donation form, each staff member's link, and Donor submissions | Accepted | 2026-12-22 | 2026-12-22 | 2026-12-22 |
 | [FE-016](FE-016-donor-portal-donation.md) | Donor portal: a donor records their own donation | Ready | 2026-12-22 | | |

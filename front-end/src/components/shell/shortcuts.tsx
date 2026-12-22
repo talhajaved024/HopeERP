@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { can } from "@/lib/rbac";
-import { NAV_ITEMS } from "@/components/shell/nav";
+import { visiblePages } from "@/components/shell/nav";
 import { usePortalNavigate } from "@/components/shell/portal-link";
 import { useSession } from "@/components/shell/session-context";
 import { useShellUi } from "@/components/shell/ui-store";
@@ -55,9 +54,7 @@ export function GlobalShortcuts() {
       }
       if (Date.now() - goArmedAt.current < GO_TIMEOUT_MS) {
         goArmedAt.current = 0;
-        const target = NAV_ITEMS.find(
-          (item) => item.shortcut === key && (!item.permission || can(permissions, item.permission)),
-        );
+        const target = visiblePages(permissions).find((item) => item.shortcut === key);
         if (target) {
           event.preventDefault();
           navigate(target.href);

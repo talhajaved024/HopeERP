@@ -21,69 +21,72 @@ import { useDonationProofs } from "./use-donation-proofs";
 /** Both donation and submission files are audited, same-origin BFF resources. */
 export function ProofFile({ path, kind }: { path: string; kind: ProofKind }) {
   const src = "/bff" + browserViewPrefix() + path;
+  const externalOnly = kind === "pdf" && navigator.pdfViewerEnabled === false;
   const [attempt, setAttempt] = useState(0);
   const [zoom, setZoom] = useState(false);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   useEffect(() => {
-    if (state !== "loading") return;
+    if (externalOnly || state !== "loading") return;
     const timer = window.setTimeout(() => setState("error"), 30_000);
     return () => window.clearTimeout(timer);
-  }, [state]);
+  }, [externalOnly, state]);
 
   return (
     <>
-      <div className="relative h-[52dvh] overflow-auto rounded-input border border-border bg-muted sm:h-[60dvh]">
-        {state === "loading" && (
-          <div
-            role="status"
-            className="pointer-events-none absolute inset-0 grid place-items-center px-4 text-center text-sm text-fg/75"
-          >
-            {kind === "pdf" && navigator.pdfViewerEnabled === false
-              ? "Open the PDF in a new tab to view it on this device."
-              : "Loading payment proof…"}
-          </div>
-        )}
-        {state === "error" ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 px-3 text-center text-sm">
-            <p role="alert">Couldn’t display this payment proof.</p>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setAttempt(attempt + 1);
-                setState("loading");
-              }}
+      {externalOnly ? (
+        <p className="text-sm">This device can&apos;t show a PDF here. Open it in a new tab.</p>
+      ) : (
+        <div className="relative h-[52dvh] overflow-auto rounded-input border border-border bg-muted sm:h-[60dvh]">
+          {state === "loading" && (
+            <div
+              role="status"
+              className="pointer-events-none absolute inset-0 grid place-items-center px-4 text-center text-sm text-fg/75"
             >
-              Retry
-            </Button>
-          </div>
-        ) : kind === "pdf" ? (
-          <iframe
-            key={attempt}
-            title="Payment proof PDF"
-            src={src}
-            className="size-full border-0"
-            onError={() => setState("error")}
-            onLoad={(event) => {
-              // A failed same-origin request also fires load, with a problem document.
-              const type = event.currentTarget.contentDocument?.contentType;
-              setState(type && type !== "application/pdf" ? "error" : "ready");
-            }}
-          />
-        ) : (
-          // eslint-disable-next-line @next/next/no-img-element -- authenticated BFF request, never optimized or cached
-          <img
-            key={attempt}
-            alt="Payment proof"
-            src={src}
-            className={cn(
-              "block object-contain",
-              zoom ? "h-[110dvh] w-[200%] max-w-none" : "size-full",
-            )}
-            onLoad={() => setState("ready")}
-            onError={() => setState("error")}
-          />
-        )}
-      </div>
+              Loading payment proof…
+            </div>
+          )}
+          {state === "error" ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 px-3 text-center text-sm">
+              <p role="alert">Couldn’t display this payment proof.</p>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setAttempt(attempt + 1);
+                  setState("loading");
+                }}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : kind === "pdf" ? (
+            <iframe
+              key={attempt}
+              title="Payment proof PDF"
+              src={src}
+              className="size-full border-0"
+              onError={() => setState("error")}
+              onLoad={(event) => {
+                // A failed same-origin request also fires load, with a problem document.
+                const type = event.currentTarget.contentDocument?.contentType;
+                setState(type && type !== "application/pdf" ? "error" : "ready");
+              }}
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- authenticated BFF request, never optimized or cached
+            <img
+              key={attempt}
+              alt="Payment proof"
+              src={src}
+              className={cn(
+                "block object-contain",
+                zoom ? "h-[110dvh] w-[200%] max-w-none" : "size-full",
+              )}
+              onLoad={() => setState("ready")}
+              onError={() => setState("error")}
+            />
+          )}
+        </div>
+      )}
       <div className="flex flex-row-reverse flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" asChild>
           <a href={src} target="_blank" rel="noopener noreferrer">

@@ -11,7 +11,7 @@ import { useDebouncedValue } from "@/lib/hooks";
 import { can } from "@/lib/rbac";
 import { toQueryString } from "@/lib/utils";
 import { Dialog, DialogContent, DialogSrOnly } from "@/components/ui/dialog";
-import { NAV_ITEMS, QUICK_ACTIONS } from "@/components/shell/nav";
+import { visiblePages, QUICK_ACTIONS } from "@/components/shell/nav";
 import { useLookups } from "@/components/shell/lookups-context";
 import { usePortalNavigate } from "@/components/shell/portal-link";
 import { useReadOnly, useSession } from "@/components/shell/session-context";
@@ -55,7 +55,7 @@ export function CommandPalette() {
     action();
   };
 
-  const pages = NAV_ITEMS.filter((item) => !item.permission || can(permissions, item.permission));
+  const pages = visiblePages(permissions);
   const actions = readOnly ? [] : QUICK_ACTIONS.filter((action) => can(permissions, action.permission));
 
   return (

@@ -45,6 +45,140 @@ test.afterAll(async () => {
   await page.context().close();
 });
 
+test("donation form, staff review, acceptance and a returning donor", async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  const pm = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
+  const visitor = await (await browser.newContext({ viewport: { width: 360, height: 800 } })).newPage();
+  const donor = "Marwa Qasim";
+  const phone = "0316 4196527";
+  const reference = "TRX-01501";
+  const submit = (label: string) => visitor.getByRole("button", { name: label }).press("Enter");
+  async function scan(screen: Page, label: string) {
+    for (const theme of ["light", "dark"] as const) {
+      await screen.emulateMedia({ colorScheme: theme });
+      for (const width of [1280, 360]) {
+        await screen.setViewportSize({ width, height: 800 });
+        await expectAccessible(screen, label + " " + theme + " " + width);
+        expect(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth), label).toBe(true);
+        if (process.env.FORM_SCREENSHOTS) {
+          await screen.screenshot({ path: info.outputPath(label + "-" + theme + "-" + width + ".png"), fullPage: true,
+            mask: [screen.locator("p").filter({ hasText: /\/give\// })] });
+        }
+      }
+    }
+  }
+  try {
+    await signIn(pm, "project_manager");
+    await pm.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Donor submissions" }).press("Enter");
+    await pm.getByRole("button", { name: "Create my link" }).press("Enter");
+    const share = pm.getByRole("link", { name: "Share on WhatsApp" });
+    await expect(share).toBeVisible();
+    const url = new URL((await share.getAttribute("href"))!).searchParams.get("text")!;
+    const signedIn = await pm.context().newPage();
+    await signedIn.goto(url);
+    await expect(signedIn.getByRole("textbox", { name: "Phone number" })).toBeVisible();
+    await signedIn.close();
+    const { file } = await vendorImages(visitor);
+    const leaked: string[] = [];
+    visitor.on("request", request => {
+      if (request.url().includes("/bff/donation-form/") && (request.headers().referer || request.headers()["x-csrf-token"] || request.url().includes("/give/")))
+        leaked.push("public request included a credential");
+    });
+    const opened = await visitor.goto(url);
+    expect(opened?.headers()["referrer-policy"]).toBe("no-referrer");
+    await expect(visitor.locator('meta[name=robots]')).toHaveAttribute("content", /noindex/);
+    const phoneField = visitor.getByLabel("Phone number");
+    await expect(phoneField).toBeVisible();
+    await scan(visitor, "phone");
+    await phoneField.fill(phone);
+    await expect(visitor.getByRole("button", { name: "Continue" })).toBeEnabled();
+    await submit("Continue");
+    await visitor.getByLabel("Full name").fill(donor);
+    await visitor.getByLabel("City").fill("Karachi");
+    await scan(visitor, "details");
+    await submit("Continue");
+    for (const returning of [false, true]) {
+      if (returning) {
+        await submit("Send another donation");
+        await phoneField.fill("+92 316 4196527");
+        await expect(visitor.getByText("Welcome back, Marwa Q.")).toBeVisible();
+        await submit("Continue");
+        await expect(visitor.getByLabel("Full name")).toHaveCount(0);
+      }
+      await visitor.getByLabel("Amount", { exact: false }).fill(returning ? "751" : "750");
+      if (!returning) await scan(visitor, "donation");
+      await submit("Continue");
+      if (!returning) {
+        await submit("Continue");
+        await expect(visitor.getByText("Add your payment proof.")).toBeVisible();
+        await expect(visitor.getByLabel("Reference No.")).toHaveAttribute("aria-invalid", "true");
+      }
+      await visitor.getByLabel("Paid via").selectOption({ index: 1 });
+      await visitor.getByLabel("Reference No.").fill(returning ? "trX 01501" : reference);
+      await expect(visitor.getByLabel("Paid via")).not.toHaveAttribute("aria-invalid", "true");
+      await expect(visitor.getByLabel("Reference No.")).not.toHaveAttribute("aria-invalid", "true");
+      await visitor.locator('input[type=file]').setInputFiles(file);
+      await expect(visitor.getByText("Uploaded", { exact: true })).toBeVisible();
+      if (!returning) await scan(visitor, "payment");
+      await submit("Continue");
+      await expect(visitor.getByRole("heading", { name: "Review and send" })).toBeVisible();
+      if (!returning) {
+        await expect(visitor.getByText(donor)).toBeVisible();
+        await scan(visitor, "review");
+      }
+      const sending = visitor.waitForResponse(r => r.url().endsWith("/donation-form/submissions"));
+      await submit("Send donation");
+      const response = await sending;
+      if (returning) {
+        expect(response.status()).toBe(409);
+        const ref = visitor.getByLabel("Reference No.");
+        await expect(ref).toHaveAttribute("aria-invalid", "true");
+        await expect(visitor.getByText(/We already have a donation with this reference number/)).toBeVisible();
+        await ref.fill("TRX-01502");
+        await submit("Continue");
+        await submit("Send donation");
+      } else expect(response.status()).toBe(201);
+      await expect(visitor.getByText("Thank you. We have received your donation details.")).toBeVisible();
+      await expect(visitor.getByRole("link", { name: "hope.brandmatrix.net" })).toHaveAttribute("href", "/login?as=donor");
+      expect(visitor.url() === url).toBe(true);
+      expect(await visitor.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toMatch(/Marwa|4196527|01501|01502/);
+      expect(leaked).toEqual([]);
+      if (returning) break;
+      await scan(visitor, "thanks");
+      await pm.reload();
+      const row = pm.getByRole("row").filter({ hasText: reference });
+      await expect(row).toBeVisible();
+      await scan(pm, "submissions");
+      const amount = row.getByRole("button", { name: /View payment proof/ });
+      await amount.press("Enter");
+      await expect(pm.getByRole("button", { name: "Enlarge" })).toBeVisible();
+      await scan(pm, "submission-proof");
+      await pm.keyboard.press("Escape");
+      await expect(amount).toBeFocused();
+      await row.getByRole("link", { name: donor }).press("Enter");
+      await expect(pm.getByText("New donor", { exact: true })).toBeVisible();
+      await expect(pm.getByRole("button", { name: "Enlarge" })).toBeVisible();
+      await scan(pm, "submission");
+      await pm.getByRole("button", { name: "Reject" }).press("Enter");
+      await expect(pm.getByLabel("Note for staff")).toBeVisible();
+      await scan(pm, "reject");
+      await pm.keyboard.press("Escape");
+      await pm.getByRole("button", { name: "Accept", exact: true }).press("Enter");
+      await pm.getByRole("link", { name: /Open donation/ }).press("Enter");
+      await pm.getByRole("region", { name: "Payment proofs" }).getByRole("button", { name: /Image/ }).press("Enter");
+      await expect(pm.getByRole("dialog").getByText(/Sent by the donor/)).toBeVisible();
+      await expect(pm.getByRole("button", { name: "Enlarge" })).toBeVisible();
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const footer = page.locator("aside").getByText(/Donor data is confidential/);
+    await expect(footer).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1280, height: 800 });
+  } finally {
+    await visitor.context().close();
+    await pm.context().close();
+  }
+});
+
 test("the login screen is accessible", async ({ browser }) => {
   const anonymous = await (await browser.newContext()).newPage();
   await anonymous.goto("/login");
@@ -245,7 +379,9 @@ test("payment proof upload, viewer, card and removal at both widths in both them
     const amount = page.getByRole("button", { name: "View payment proof, PKR 100,000.00" });
     await amount.click();
     const viewer = page.getByRole("dialog", { name: "Payment proof" });
-    await expect(viewer.locator("iframe")).toBeVisible();
+    if (await page.evaluate(() => navigator.pdfViewerEnabled === false))
+      await expect(viewer.getByText(/This device can't show a PDF/)).toBeVisible();
+    else await expect(viewer.locator("iframe")).toBeVisible();
     await scan("PDF");
     await viewer.getByRole("button", { name: "Next" }).click();
     await expect(viewer.getByRole("button", { name: "Enlarge" })).toBeVisible();

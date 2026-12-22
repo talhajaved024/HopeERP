@@ -3,6 +3,7 @@
 import { useSession } from "@/components/shell/session-context";
 
 const TEXT = {
+  submissions: "You see submissions assigned to you.",
   money: "You see the donations you recorded, with their payments, receipts and allocations.",
   donors: "Every donor is listed; email and phone are shown for the donors you added.",
   dashboard: "Money figures are from the donations you recorded; projects are for the whole club.",

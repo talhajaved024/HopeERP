@@ -39,6 +39,10 @@ Donor session and donor CSRF token, like the other donor-portal writes. Only for
 
 ## 4. What to build
 
+**First, one small correction:** in the dark theme the calendar icon of date fields is almost invisible (seen in the FE-014 and FE-015
+screenshots). Look at the `::-webkit-calendar-picker-indicator` rule in `globals.css` together with `color-scheme: dark`. Check one
+date field on the public form and one on a staff form, in both themes.
+
 1. **"Record a donation"** button on `/my` (donor home), opening `/my/donations/new`. Not shown before the account is linked.
 2. **The form:** the donation, payment, proof and review steps of FE-015, in the donor portal's layout. No token, no phone, no details.
 3. **After sending:** "Thank you. We have received your donation details. Our team will check your payment and confirm it. You can
@@ -67,6 +71,8 @@ Editing or withdrawing a submission; showing the proof to the donor; notifying t
 
 ## 7. Pointers
 
+- The steps to reuse: `front-end/src/features/donation-form/gift-steps.tsx` (`useGiftSteps`, `DonationStep`, `PaymentStep`, `ReviewStep`).
+  Error handling to follow: `public-donation-form.tsx`. Unlike there, these calls need the donor session and its CSRF token.
 - `front-end/src/app/(donor)/my/page.tsx`, `front-end/src/features/donor-portal/`, `front-end/e2e/06-donor-portal.spec.ts`.
 
 ---

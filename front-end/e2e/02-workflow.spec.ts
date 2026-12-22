@@ -79,21 +79,28 @@ test("a 100,000 donation with a 40,000 payment is Partial; paying 60,000 makes i
   const list = await finance.request.get("/bff/donations?limit=1");
   donationId = ((await list.json()) as { data: { id: string }[] }).data[0]!.id;
   const amount = row.getByRole("button", { name: "View payment proof, PKR 100,000.00" });
-  const pdf = finance.waitForResponse(r => r.url().includes("/proofs/") && r.url().endsWith("/file"));
+  const inline = await finance.evaluate(() => navigator.pdfViewerEnabled !== false);
+  const pdf = inline ? finance.waitForResponse(r => r.url().includes("/proofs/") && r.url().endsWith("/file")) : null;
   await amount.press("Enter");
   const viewer = finance.getByRole("dialog", { name: "Payment proof" });
-  const response = await pdf;
-  expect(response.headers()["content-type"]).toContain("application/pdf");
-  const path = new URL(response.url()).pathname;
-  expect(path.startsWith("/bff/donations/" + donationId + "/proofs/")).toBeTruthy();
-  await expect(viewer.locator("iframe")).toHaveAttribute("src", path);
-  await expect(viewer.getByRole("link", { name: "Open in a new tab" })).toHaveAttribute("href", path);
-  if (await finance.evaluate(() => navigator.pdfViewerEnabled)) {
+  const link = viewer.getByRole("link", { name: "Open in a new tab" });
+  await expect(link).toHaveAttribute("href", new RegExp("^/bff/donations/" + donationId + "/proofs/[^/]+/file$"));
+  const path = (await link.getAttribute("href"))!;
+  if (pdf) {
+    const response = await pdf;
+    expect(response.headers()["content-type"]).toContain("application/pdf");
+    expect(new URL(response.url()).pathname).toBe(path);
+    await expect(viewer.locator("iframe")).toHaveAttribute("src", path);
     const opened = finance.waitForEvent("popup");
     await viewer.getByRole("link", { name: "Open in a new tab" }).click();
     const pdfTab = await opened;
     await expect(pdfTab).toHaveURL(response.url());
     await pdfTab.close();
+  } else {
+    await expect(viewer.locator("iframe")).toHaveCount(0);
+    await expect(viewer.getByText(/This device can't show a PDF/)).toBeVisible();
+    const response = await finance.request.get(path);
+    expect(response.headers()["content-type"]).toContain("application/pdf");
   }
   await expect(finance).toHaveURL(/\/donations(\?.*)?$/);
   await finance.keyboard.press("Escape");
@@ -116,7 +123,8 @@ test("a 100,000 donation with a 40,000 payment is Partial; paying 60,000 makes i
   await expect(tab).toHaveURL(new URL(image!, finance.url()).href);
   await tab.close();
   await viewer.getByRole("button", { name: "Previous" }).click();
-  await expect(viewer.locator("iframe")).toHaveAttribute("src", path);
+  await expect(viewer.getByRole("link", { name: "Open in a new tab" })).toHaveAttribute("href", path);
+  if (inline) await expect(viewer.locator("iframe")).toHaveAttribute("src", path);
   await finance.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
   await finance.getByRole("button", { name: "Record payment" }).click();

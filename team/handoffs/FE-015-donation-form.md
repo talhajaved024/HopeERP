@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-22) |
 | **Written by** | Claude Code, 2026-12-22 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "We need to design a form like there's a google form That takes information of Donor like we take in our app and record donor. Then onwards The donation exactly as our donation input form works. And we need to generate a link from our app […] if the phone number is already present then it welocmoes that user with its name and then starts to record the donation process accordingly" |
@@ -175,4 +175,80 @@ version; online payment.
 
 ## Codex report
 
-*Filled in by Codex when the work is done, with the sections of `_TEMPLATE.md`.*
+**Date** 2026-12-22
+
+**Status** Done, in review
+
+### Summary
+The first change fixes the PDF fallback in FE-014. Staff can now share their own donation form, review submissions from links and donor accounts, and accept or reject each one. Visitors enter a phone number, add personal details only if needed and send a donation with a required payment proof and Reference No. The donation, payment and review steps are reusable. No donor portal screens changed.
+
+### Acceptance criteria
+| AC | Met? | How it was checked |
+|---|---|---|
+| AC1 | Yes | A signed-out visitor completed both paths at 360 px. A differently formatted version of the same number got a masked greeting and skipped details. |
+| AC2 | Yes | The phone test pauses for 599 ms, changes the number while a reply is outstanding, then releases the old reply last. Back and an edit drop the greeting. |
+| AC3 | Yes | Required fields, a real 409 on the disposable API, reference correction, proof retry, 422, service failure and retries with the same key. The second form uses a fresh key. |
+| AC4 | Yes | The browser reached the thank-you screen twice and checked the donor sign-in link. |
+| AC5 | Yes | Component tests closed the link on each of the four calls, delayed requests after 429, suppressed a diagnostic and explained a previously received version. |
+| AC6 | Yes | The project manager created a link. The component test checked Copy, the encoded WhatsApp address, replacement and switch-off with confirmation. |
+| AC7 | Yes | Staff opened the proof, accepted, followed the donation link and reopened its proof. Component tests covered rejection, portal accounts, multiple phone matches, both email choices, Save anyway, 422 and a colleague deciding first. |
+| AC8 | Yes | The server and navigation use the same two permissions. Tests covered each permission missing, read-only views and the separate permission to record payments. |
+| AC9 | Yes | The visitor’s address did not change and web storage contained none of the sample name, phone or references. Public requests omitted session credentials and CSRF. Checked the no-referrer response, noindex metadata and public access while signed in. |
+| AC10 | Yes | Keyboard checks and axe at 1280 and 360 px in light and dark on every public step, confirmation, staff list, proof dialog, detail and rejection. Also checked for page overflow and the sidebar footer at 720 px height. |
+| AC11 | Yes | The new journey in `03-screens.spec.ts` uses separate project manager and signed-out contexts. It checks both sends, acceptance, proof ownership, and refusal of a reference after changing its case and spacing. |
+| AC12 | Yes | Front-end and shared typechecks, lint, 496 unit tests and 48 browser tests passed. The screen and test notes are in `01-frontend.md`. |
+
+### Files changed
+- Under `front-end/src/app/` — `give/[token]/page.tsx`, and under `(portal)/donations/submissions/` — `require-access.ts`, `page.tsx`, `loading.tsx`, `[id]/page.tsx`, `[id]/loading.tsx`.
+- Under `front-end/src/features/donation-form/` — `public-donation-form.tsx`, `gift-steps.tsx` and `public-donation-form.test.tsx`.
+- Under `front-end/src/features/submissions/` — `access.ts`, `api.ts`, `search-params.ts`, `form-link.tsx`, `submissions-view.tsx`, `submission-detail.tsx`, `submission-proof.tsx`, `reject-dialog.tsx` and `submissions.test.tsx`.
+- Under `front-end/src/features/` — `lazy-forms.ts`, `use-duplicate-warning.tsx`, `payment-proofs/proof-viewer.tsx` and `payment-proofs/payment-proofs.test.tsx`.
+- Scanner responses in `front-end/src/features/payment-proofs/proof-upload.tsx`, `front-end/src/features/payment-proofs/add-proof-dialog.tsx`, `front-end/src/features/donations/components/new-donation-sheet.tsx` and the public form above.
+- Under `front-end/src/` — `proxy.ts`, `lib/bff-client.ts`, `components/own-records-hint.tsx`, and under `components/shell/` — `nav.ts`, `sidebar.tsx`, `shortcuts.tsx`, `shortcuts-help.tsx`, `command-palette.tsx`.
+- Under `front-end/e2e/` — `01-auth.spec.ts`, `02-workflow.spec.ts` and `03-screens.spec.ts`.
+- `hope-erp/docs/01-frontend.md`, `app_context.md` and this report.
+
+### Tests
+- First ran `npm test -w front-end -- payment-proofs.test.tsx`. All 14 passed. The new test advances 31 seconds and checks the absence of both the iframe and timer on an unsupported device.
+- `npm run typecheck -w front-end`, `npm run typecheck -w packages/shared` and `npm run lint -w front-end` passed.
+- `npm test -w front-end -- --maxWorkers=6` passed 496/496 tests in 61 files. The 24 new tests cover 12 public form cases, nine staff cases, the PDF fallback and two staff scanner outages.
+- All three forms were tested with a 503 `virus-scan-unavailable` whose field message differs from the title. Each shows the message at the upload field and preserves the key for another save. A 422 invalidates the file and offers replacement instead of retrying the discarded upload. New donation still allows removal of the optional proof. The public test checks that the reference survives replacement.
+- `npx playwright test --max-failures=1` in `front-end/` with `NEXT_DIST_DIR=.next/e2e` passed all 48 tests in 8.3 minutes. After the validation and scanner changes, reran the expanded viewer-access test in `01-auth.spec.ts` and the full FE-015 journey in `03-screens.spec.ts`. Both passed. Browser tests do not run ClamAV.
+
+- `npm run test:perf` in `front-end/` built the production bundle. The standard budget test failed on JavaScript for all 13 existing routes, also over budget in FE-014. Donations grew from 345.1 to 345.5 kB. A temporary local Playwright test using the same measurement function created a disposable link and submission to measure all three new pages, then was removed. Those pages also exceed 170 kB. All 16 measurements passed the local paint and layout-shift thresholds.
+
+| Route | Gzipped JS (kB) | LCP (ms) | CLS |
+|---|---:|---:|---:|
+| /give/[token] | 281.9 | 148 | 0 |
+| /donations/submissions | 340.9 | 52 | 0.014 |
+| /donations/submissions/[id] | 321.6 | 368 | 0.018 |
+| /dashboard | 310.8 | 92 | 0.001 |
+| /donors | 343.6 | 64 | 0 |
+| /donations | 345.5 | 52 | 0 |
+| /payments | 343.4 | 44 | 0 |
+| /projects | 350.6 | 372 | 0 |
+| /vendors | 338.9 | 44 | 0 |
+| /allocations | 318.9 | 48 | 0 |
+| /receipts | 344.6 | 40 | 0 |
+| /reports | 316.3 | 40 | 0 |
+| /admin/users | 344.5 | 52 | 0 |
+| /admin/lookups | 319.4 | 44 | 0.019 |
+| /admin/audit | 339.0 | 56 | 0 |
+| /admin/import | 317.3 | 56 | 0 |
+
+### Checked in a browser
+Reviewed screenshots of the public form, thank-you page, list and staff review in the light and dark themes at desktop and phone widths. Used synthetic data, a disposable database and intercepted storage PUTs. No live files, production writes, physical phone or screen reader. Checked the WhatsApp destination without sending a message.
+
+### Deviations from the handoff
+The project manager journey and accessibility scans share one browser test to stay within the sign-in and public form limits. The phone check runs automatically. Continue moves to details or straight to Donation so a pause while typing cannot move the donor to another screen. Currency defaults to PKR and can be changed as on New donation. The existing notification bell already follows the submission URL returned by the API.
+
+### Requests to Claude
+None.
+
+### Questions for the owner
+None.
+
+### Found along the way
+The first browser attempts exposed two test context setup errors and a field error that disappeared when Payment remounted. Each step now subscribes to its own form state and the form focuses refused fields after they mount. The browser checks the actual duplicate message and a successful correction. The existing PDF checks now cover both browser capabilities. Reviewing the screenshots also showed stale messages after correcting required fields. Each invalid field is now rechecked on edit.
+
+One component run passed 19 of 20 tests because the project selector expected a space before the Optional marker. Fixed the selector and reran all 20 successfully before adding the scanner tests.

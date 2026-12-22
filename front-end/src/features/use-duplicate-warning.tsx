@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { POSSIBLE_DUPLICATE, type DonationCreate, type PaymentCreate } from "@hope/shared";
+import { POSSIBLE_DUPLICATE, type DonationCreate, type PaymentCreate, type SubmissionAccept } from "@hope/shared";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { isApiError } from "@/lib/problem";
 
@@ -13,7 +13,7 @@ export function useDuplicateWarning() {
     answer: (confirmed: boolean) => void;
   } | null>(null);
 
-  async function save<T extends DonationCreate | PaymentCreate, R>(
+  async function save<T extends DonationCreate | PaymentCreate | SubmissionAccept, R>(
     body: T,
     send: (values: T) => Promise<R>,
   ) {
