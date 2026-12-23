@@ -7,7 +7,7 @@
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "There must be an option to send those images via WhatsApp to the donors attached to the project (denoting the status, i.e. Before, After)"; "Two numbers can be added as an option through which the images, receipts and completion reports will be sent" |
 | **Backend** | Done and tested (`app_context.md`, 2026-12-23, "Project photos, videos and reports to donors on WhatsApp") |
-| **Depends on** | FE-017 ("Send from" field), FE-019 (videos on the project page) |
+| **Depends on** | FE-017 ("Send from" field), FE-019 (videos on the project page), FE-021 (build it with the kit's own dropdowns, checkboxes and progress bar) |
 | **Size** | M |
 
 ## 1. Goal

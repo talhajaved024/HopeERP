@@ -3179,3 +3179,16 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 ### Not checked
 - A real phone and its camera, playing a real video, Safari and Firefox, and uploads to the live server's storage.
 - Staff pages still load more JavaScript than the 170 kB target (known, listed in the front-end spec).
+
+## 2026-12-23 — Handoff FE-021: our own controls instead of the browser's
+
+**Written by Claude Code at the owner's request. No application code changed.**
+
+- The owner doesn't want plain browser controls in the portal. The UI library is Radix (`radix-ui`) with our own kit in `front-end/src/components/ui`, but dropdowns, dates, checkboxes, radios, sliders, progress bars and number fields still used the browser's.
+- Counted: 42 dropdowns and 15 date fields, plus the smaller ones listed in the handoff.
+- **This reverses an earlier choice** of the native dropdown (made for the content security policy, form handling and phones). The handoff says how each is still met.
+- Radix has no calendar. The handoff proposes `react-day-picker` (MIT) as the only new library, **waiting for the owner's OK**.
+- **Order:** FE-019, then FE-021, then FE-020, so FE-020 is built with the new controls.
+
+### Files
+- `team/handoffs/FE-021-ui-kit-controls.md` (new), `FE-020-whatsapp-to-project-donors.md` (depends on FE-021), `team/handoffs/README.md`.
