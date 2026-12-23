@@ -1,3 +1,4 @@
+import { apiArea, sessionCookies } from "@/lib/server/session-cookies";
 import { viewPrefix } from "@/lib/view-as";
 import type { NextRequest } from "next/server";
 import { CSRF_HEADER, DONOR_API_PREFIX, IDEMPOTENCY_HEADER, IMPORT_MAX_BYTES, PROBLEM_BASE_URL, type Problem } from "@hope/shared";
@@ -30,10 +31,10 @@ const RELAYED_RESPONSE_HEADERS = ["content-type", "content-disposition", "retry-
 type RouteContext = { params: Promise<{ path: string[] }> };
 
 /**
- * The bell is always the signed-in person's own, and the donor portal has nothing to do with staff
+ * The bell is always the signed-in person's own, and the donor and vendor portals have nothing to do with staff
  * views: neither is ever scoped to a portal being viewed.
  */
-const OWN_SESSION_PATH = /^(?:notifications|donor-portal)(?:\/|$)/;
+const OWN_SESSION_PATH = /^(?:notifications|donor-portal|vendor-portal)(?:\/|$)/;
 const DONOR_API = DONOR_API_PREFIX.slice(1);
 /**
  * Google sends the browser back here after sign-in: a cross-site top-level navigation by design.
@@ -111,7 +112,8 @@ async function forward(request: NextRequest, context: RouteContext): Promise<Res
     return problem(403, "forbidden", "Forbidden", "Missing Origin header.", requestId);
   }
 
-  const cookieHeader = request.headers.get("cookie") ?? "";
+  const area = apiArea(path.join("/"));
+  const cookieHeader = sessionCookies(request.headers.get("cookie") ?? "", area);
   // Also scope document links and native fetch calls originating on a viewed page.
   const referer = request.headers.get("referer");
   const from = referer ? URL.parse(referer) : null;
@@ -122,7 +124,7 @@ async function forward(request: NextRequest, context: RouteContext): Promise<Res
   const isExport = EXPORT_PATH.test(relative) && request.method === "POST";
 
   // Refresh rotates the token: share one in-flight call per token with proxy.ts.
-  const refreshArea = relative === "auth/refresh" ? "staff" : relative === `${DONOR_API}/auth/refresh` ? "donor" : null;
+  const refreshArea = /^(?:(?:donor|vendor)-portal\/)?auth\/refresh$/.test(relative) ? area : null;
   if (refreshArea && request.method === "POST") {
     const result = await refreshSession(
       {

@@ -19,5 +19,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   // session is checked with the API (not just "a cookie exists"), so a dead one shows the form.
   if (params.as === "donor" && (await getDonor().catch(() => null))) redirect(DONOR_HOME_URL);
 
-  return <LoginSwitcher next={next} twoStep={params.reason === "two-step"} googleEnabled={await googleSignInEnabled()} />;
+  return (
+    <>
+      <LoginSwitcher next={next} twoStep={params.reason === "two-step"} googleEnabled={await googleSignInEnabled()} />
+      <a className="mt-2 block py-3 text-center text-sm text-primary-text hover:underline" href="/vendor/login">Vendor? Sign in here</a>
+    </>
+  );
 }

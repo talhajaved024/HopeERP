@@ -127,7 +127,7 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 |---|---|---|
 | `/donations/[id]` | read | donation detail |
 | `/vendors` | `vendors:manage` | Vendor directory, search, status filter, missing details and Add vendor |
-| `/vendors/[id]` | `vendors:manage` | Contact and bank details, CNIC viewer, assigned projects, Edit and Switch off or on |
+| `/vendors/[id]` | `vendors:manage` | Contact and bank details, CNIC viewer, Portal access, assigned projects, Edit and Switch off or on |
 | `/donors/link-requests` | `donors:write` | Portal requests: donors whose phone number matched an existing record, to confirm or reject |
 | `/admin/lookups` | `settings:manage` | Projects with their types and serials, Paid Via, Source |
 | `/admin/roles` | `roles:manage` (super admin only) | whether each role sees all records or its own |
@@ -150,6 +150,20 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 | `/my/donations/[id]` | donor | summary, receipts to download, projects and progress, photo and video viewer |
 
 Donor pages are rendered on the server (`lib/donor-auth.ts`); the browser posts account forms, phone updates, donations with their proof, and announcement read marks (`lib/donor-client.ts`, with the donor's own CSRF cookie). Status wording comes from the database with each record, because donors cannot read `/v1/lookups`. The CSP has `media-src` for videos from storage. Staff share media on the donation page (`features/donations/components/donation-media-card.tsx`).
+
+### Vendor portal as built (23 Dec 2026, FE-018)
+
+| Route | Who | What |
+|---|---|---|
+| `/vendor/login` | public | Vendor ID and password. A live vendor session goes straight to My projects. The Staff / Donor sign-in page links here. |
+| `/vendor/setup` | public | First password or replacement. Submit the ID and code, then choose and confirm a password. Each wrong code costs one of five tries. |
+| `/vendor` | vendor | Assigned project cards with type, area, status and counts of the vendor’s own uploads. |
+| `/vendor/projects/[id]` | assigned vendor | Send photos and videos, see decisions and reasons, add families and withdraw undecided items. A cancelled project has no sending controls. |
+
+- **Sessions.** Each private page checks the vendor account on the server. The proxy and BFF share vendor refresh requests. The vendor client uses its own CSRF cookie and retries an expired protected request once after refresh. Setup and sign-in submissions are never replayed. Staff views do not scope vendor API calls.
+- **In the field.** Choose Before, During or After, take a photo or pick several files, then add optional captions and send. The shared picker in `features/project-uploads/` prepares photos locally to remove location data. MP4, MOV and WebM videos go directly to signed storage unchanged, up to 300 MB. Two files can upload at once. Each has progress, Cancel and a separate retry. Leaving during a transfer triggers the browser’s warning.
+- **Review.** The page checks every five seconds while files are being prepared. It shows thumbnails, a video player and reasons for refusals or processing failures. The API supplies project labels. Stage and review labels live in the vendor feature because vendors cannot read staff lookups. Each new family form gets one idempotency key, kept through retries.
+- **Portal access.** With `vendors:manage`, a vendor record shows the account status, last sign-in, code issuer, expiry and remaining attempts. A manager can issue a seven-day code, copy it or the full setup instructions while the dialog is open, and confirm removal. Switching off a vendor also ends access. Read-only views hide these actions.
 
 ### Staff access and WhatsApp numbers as built (23 Dec 2026, FE-017)
 
@@ -298,6 +312,7 @@ const csp = [
 - `next-intl`, English now; use logical CSS properties (`ms-`, `me-`, `ps-`) so Urdu RTL can be added.
 
 ## 9. Testing
+- **Vendor portal (FE-018).** Unit tests cover all three sessions together, submit-only code checks, upload limits, cancellation, retries, decisions, family keys and access permissions. `e2e/03-screens.spec.ts` uses the seeded vendors to check setup, sign-in, renewal, access removal, sending and withdrawal. It scans the vendor pages at 360 and 1280 px in both themes.
 - **Staff access and receipt senders (FE-017).** Component tests cover appointment changes, settings navigation, all three scopes, contact wording, sender availability, errors and safe retries. `e2e/04-impersonation.spec.ts` exercises scope changes, appointment, sign-in, access and removal. `e2e/receipt-whatsapp.spec.ts` checks the selected sender against the test outbox. Axe scans cover the appointment and WhatsApp dialogs at 1280 and 360 px in both themes.
 - **Donor portal donation (FE-016).** Component tests in `features/donor-portal/components/donor-donation-form.test.tsx` cover donor credentials, renewal, required fields, retries, proof errors, submission privacy and refresh. `e2e/03-screens.spec.ts` follows the donor and staff through acceptance and rejection, checking the keyboard flow and axe at 1280 and 360 px in both themes. `e2e/06-donor-portal.spec.ts` covers unlinked accounts and direct entry.
 - **Donation form (FE-015).** Component tests in `features/donation-form/` and `features/submissions/` cover phone checks, validation, retries, keys, link management, portal submissions, permissions and staff decisions. The proof fallback test advances past 30 seconds. `e2e/01-auth.spec.ts` checks restricted routes. `e2e/03-screens.spec.ts` follows a project manager, a new donor and the same donor returning with a different phone format. It checks duplicate references, keyboard use, privacy, and both themes at 1280 and 360 px.

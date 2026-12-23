@@ -1,3 +1,5 @@
+import { COOKIE_VENDOR_ACCESS } from "@hope/shared";
+import { vendorAccounts } from "./helpers";
 import { vendorImages } from "./vendor-images";
 import { randomUUID } from "node:crypto";
 import { invitationPath } from "./invitation";
@@ -332,6 +334,117 @@ test("the WhatsApp receipt window passes axe on desktop and phone", async ({}, i
     await dialog.getByRole("button", { name: "Cancel" }).click();
   } finally {
     if (size) await page.setViewportSize(size);
+  }
+});
+
+test("vendor portal on a phone, setup, access, uploads and families", async ({}, info) => {
+  test.setTimeout(240_000);
+  const { vendor, vendorSetup } = vendorAccounts();
+  // Keep the signed-in staff page open in the same browser for access management.
+  const phone = await page.context().newPage();
+  phone.setDefaultTimeout(15_000);
+  const button = (name: string) => phone.getByRole("button", { name, exact: true });
+  const signInVendor = async (code: string, password: string) => {
+    await phone.getByLabel("Vendor ID").fill("vn " + Number(code.slice(3)));
+    await phone.getByLabel(/^Password/).fill(password);
+    await button("Sign in").click();
+    await expect(phone.getByRole("heading", { name: "My projects" })).toBeVisible();
+  };
+  async function scan(label: string) {
+    for (const theme of ["light", "dark"] as const) {
+      await phone.emulateMedia({ colorScheme: theme });
+      for (const width of [1280, 360]) {
+        await phone.setViewportSize({ width, height: 800 });
+        await expectAccessible(phone, `vendor ${label} ${theme} ${width}`);
+        expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        if (process.env.ACCESS_SCREENSHOTS)
+          await phone.screenshot({ path: info.outputPath(`vendor-${label}-${theme}-${width}.png`), fullPage: true });
+      }
+    }
+  }
+  try {
+    await phone.setViewportSize({ width: 360, height: 800 });
+    await phone.goto("/vendor");
+    await expect(phone).toHaveURL(/\/vendor\/login$/);
+    await scan("login");
+    await phone.getByRole("link", { name: /Use the code/ }).click();
+    await expect(phone.getByLabel("Setup code")).toBeVisible();
+    await scan("setup");
+    const password = randomUUID();
+    let checks = 0;
+    phone.on("request", req => { if (req.url().endsWith("/auth/setup/check")) checks++; });
+    await phone.getByLabel("Vendor ID").fill(vendorSetup.vendorCode);
+    await phone.getByLabel("Setup code").fill(vendorSetup.setupCode);
+    await phone.getByLabel("Setup code").blur();
+    expect(checks).toBe(0);
+    await button("Continue").click();
+    await expect(phone.getByRole("heading", { name: /Welcome, E2E Code Vendor/ })).toBeVisible();
+    expect(checks).toBe(1);
+    await scan("password");
+    await phone.getByLabel(/^New password/).fill(password);
+    await phone.getByLabel(/^Confirm password/).fill(password);
+    await button("Set password and sign in").click();
+    await expect(phone.getByText("No projects have been given to you yet.")).toBeVisible();
+    await button("Sign out").click();
+    await signInVendor(vendorSetup.vendorCode, password);
+    await phone.goto("/vendor/login");
+    await expect(phone.getByText("No projects have been given to you yet.")).toBeVisible();
+
+    await page.goto("/vendors/" + vendorSetup.vendorId);
+    await page.getByRole("button", { name: "Give a new code" }).click();
+    const dialog = page.getByRole("dialog", { name: /Sign-in code for/ });
+    await expect(dialog.getByRole("button", { name: "Copy message" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByText(/5 tries left/)).toBeVisible();
+    await page.getByRole("button", { name: "Remove access" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Remove access" }).click();
+    await expect(page.getByRole("button", { name: "Remove access" })).toHaveCount(0);
+    await phone.reload();
+    await expect(phone).toHaveURL(/\/vendor\/login$/);
+
+    await signInVendor(vendor.vendorCode, vendor.password);
+    const link = phone.getByRole("link", { name: /Water pump/ });
+    await expect(link).toBeVisible();
+    await scan("list");
+    await phone.context().clearCookies({ name: COOKIE_VENDOR_ACCESS });
+    await link.click();
+    await expect(phone).toHaveURL("/vendor/projects/" + vendor.projectId);
+    await expect(button("Before")).toBeVisible();
+    await expect(button("Take photo")).toHaveCount(0);
+    await button("Before").click();
+    const { file } = await vendorImages(phone);
+    const picker = phone.locator("input[type=file][multiple]");
+    await picker.setInputFiles([file, { ...file, name: "second.png" }]);
+    await phone.getByLabel("Caption").first().fill("Before the work");
+    await button("During").click();
+    await picker.setInputFiles({ name: "field.mp4", mimeType: "video/mp4", buffer: Buffer.from("e2e video") });
+    await scan("files");
+    await button("Send 3 files").click();
+    await expect(phone.getByText("Before the work")).toBeVisible();
+    await expect(phone.getByText("Waiting for approval")).toHaveCount(3, { timeout: 60_000 });
+    await phone.getByRole("button", { name: /Open video/ }).click();
+    await expect(phone.locator("video")).toBeVisible();
+    await phone.keyboard.press("Escape");
+    await button("Add family").click();
+    await scan("form");
+    await phone.getByLabel("Head of family").fill("Test Family");
+    await phone.getByLabel("Number of people").fill("4");
+    // An access cookie can lapse while filling out a form. Retry the same write with fresh CSRF.
+    await phone.context().clearCookies({ name: COOKIE_VENDOR_ACCESS });
+    await button("Send family").click();
+    await expect(phone.getByText("Test Family")).toBeVisible();
+    await scan("project");
+    for (const text of ["Test Family", "Before the work"]) {
+      await phone.getByRole("article").filter({ hasText: text }).getByRole("button", { name: "Remove" }).click();
+      await phone.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+      await expect(phone.getByText(text)).toHaveCount(0);
+    }
+    await button("Sign out").click();
+    await expect(phone).toHaveURL(/\/vendor\/login$/);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Portal access" })).toBeVisible();
+  } finally {
+    await phone.close();
   }
 });
 

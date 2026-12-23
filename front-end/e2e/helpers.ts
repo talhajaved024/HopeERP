@@ -13,6 +13,14 @@ interface SeededUser {
   totpSecret?: string;
 }
 
+export function vendorAccounts() {
+  const file = path.resolve(process.cwd(), "e2e/.auth/users.json");
+  return JSON.parse(readFileSync(file, "utf8")) as {
+    vendor: { vendorId: string; vendorCode: string; password: string; projectId: string };
+    vendorSetup: { vendorId: string; vendorCode: string; setupCode: string };
+  };
+}
+
 interface SeededDonor {
   email: string;
   password: string;

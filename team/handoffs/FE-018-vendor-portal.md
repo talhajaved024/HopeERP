@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-23) |
 | **Written by** | Claude Code, 2026-12-23 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "Vendor should be able to login with own account"; "Vendor also should be able to send images/videos of its assigned projects"; "Vendor will also add beneficiary data of beneficiaries' families" |
@@ -113,35 +113,55 @@ Staff side, permission `vendors:manage`:
 
 ## Codex report
 
-*Filled in by Codex when the work is done. Set the status at the top to "Done, in review" (or "Blocked"), and update the row in `team/handoffs/README.md`.*
-**Date:** YYYY-MM-DD
+**Date** 2026-12-23
+
+**Status** Done, in review
 
 ### Summary
-What was built, in a few lines.
+Vendors can set a password, sign in, open their assigned projects and send photos, videos and family details from a phone. They can see their own decisions and reasons and withdraw items before a decision. Managers can give one-time codes and remove access. Staff, donor and vendor calls use separate cookies, CSRF tokens and refresh endpoints.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
-| AC1 | Yes / No / Partly | test name, browser check, … |
+| AC1 | Yes | Chromium set a password for the seeded code vendor, signed out, signed in with a shortened lowercase ID and followed the signed-in redirect from login. |
+| AC2 | Yes | `auth-forms.test.tsx` checked the same refusal for three 401 responses, no checks during typing or blur, and guidance after a wrong code. `vendor-client.test.ts` checks that authentication attempts never replay. |
+| AC3 | Yes | Playwright cleared the access cookie before opening a project and again before sending a family. Removing access in a staff tab returned the vendor to sign-in on reload. The client tests exercise concurrent renewal and fresh CSRF on retry. |
+| AC4 | Yes | Sent two Before photos and a During video, opened the player and removed one photo in Chromium. Unit tests cover After, decisions, reasons, failed files and cancellation of the project. |
+| AC5 | Yes | `upload-picker.test.tsx` held two transfers, failed one and checked that the others finished. The retry used the same video, stage and caption. Also checked cancellation, progress, oversize video and the page exit warning. |
+| AC6 | Yes | Added and withdrew a family in the browser. `project.test.tsx` submitted twice, checked one request and verified that the key stays the same for a retry and changes for a new form. |
+| AC7 | Yes | Issued and removed a code on a real seeded account. `vendors.test.tsx` checks permission and read-only restrictions, copying, dismissal, removal confirmation and the switch-off warning. |
+| AC8 | Yes | Proxy, BFF, server API and refresh tests supplied all three sets of cookies together. Checked vendor calls from a staff view and simultaneous refresh with identical token values. The staff tab stayed signed in during the browser flow. |
+| AC9 | Yes | `03-screens.spec.ts` checked axe and horizontal overflow in light and dark at 360 and 1280 px on all four routes, including both setup steps, the file queue and the family form. |
 
 ### Files changed
-- `front-end/src/…`
+Paths below are relative to `front-end/src/` unless shown otherwise.
+
+- Session boundaries and tests — `proxy.ts`, `proxy.test.ts`, `app/bff/[...path]/route.ts`, `app/bff/[...path]/route.test.ts`, `lib/api-client.ts`, `lib/api-client.test.ts`, `lib/server/session-cookies.ts`, `lib/server/refresh-session.ts`, `lib/server/refresh-session.test.ts`, `lib/vendor-auth.ts`, `lib/vendor-client.ts`, `lib/vendor-client.test.ts`.
+- Routes — `app/(auth)/login/page.tsx`, `app/vendor/layout.tsx`, `app/vendor/loading.tsx`, `app/vendor/error.tsx`, `app/vendor/page.tsx`, `app/vendor/login/page.tsx`, `app/vendor/setup/page.tsx`, `app/vendor/projects/[id]/page.tsx`.
+- In `features/vendor-portal/` — `account.tsx`, `auth-forms.tsx`, `auth-forms.test.tsx`, `projects.tsx`, `project.tsx`, `project.test.tsx`, `family-form.tsx`.
+- In `features/project-uploads/` — `preview.tsx`, `send-file.ts`, `upload-picker.tsx`, `upload-picker.test.tsx`, `use-upload-queue.ts`. Extracted the storage PUT from `features/donations/media.ts` into `lib/put-with-progress.ts` and added optional cancellation.
+- In `features/vendors/` — `api.ts`, `use-vendors.ts`, `components/portal-access.tsx`, `components/vendor-detail-view.tsx`, `components/vendors.test.tsx`.
+- Test support and browser flow — `test/pending.ts`, `front-end/e2e/helpers.ts`, `front-end/e2e/03-screens.spec.ts`.
+- Documents — `hope-erp/docs/01-frontend.md`, `app_context.md`, `team/handoffs/FE-018-vendor-portal.md`, `team/handoffs/README.md`.
 
 ### Tests
-- Commands run and results (counts): typecheck, lint, `npm test -w front-end`, browser tests (which
-  files, pass/fail, or "not run" and why).
+- `npm run typecheck -w packages/shared`, `npm run typecheck -w front-end` and `npm run lint -w front-end` passed.
+- `npm test -w front-end -- --maxWorkers=6` passed 551 tests across 67 files, up from 522.
+- `npx playwright test --max-failures=1` passed the full suite after the final code and test changes. All 51 tests passed in 7.2 minutes. Used `NEXT_DIST_DIR=.next/e2e` and `ACCESS_SCREENSHOTS=1` and restored `next-env.d.ts`.
+- The separate `npm run test:perf -w front-end` production build succeeded. The one budget test failed on JavaScript size for all 13 measured staff routes, already documented in §1 of the front-end spec. Paint and layout shift passed. These measurements predate the final session and upload refinements. The budget suite does not measure the vendor portal.
+- Initial gzip kB by route — `/dashboard` 437.7, `/donors` 343.9, `/donations` 345.8, `/payments` 343.7, `/projects` 350.7, `/vendors` 339, `/allocations` 319.2, `/receipts` 344.9, `/reports` 317.1, `/admin/users` 345.2, `/admin/lookups` 319.6, `/admin/audit` 339.1, `/admin/import` 317.4. Budget 170 kB.
 
 ### Checked in a browser
-Which screens, light/dark, desktop/phone. Or "not checked" and why.
+Reviewed Chromium screenshots of vendor login, setup, projects, the file queue, family form and submission states, including phone and desktop in light and dark. The staff vendor record and dialogs also passed the browser scans at both widths in both themes. The disposable API used seeded accounts and sample media. Playwright answered the storage requests. Opening the video player was checked, actual video decoding and playback were not. No physical phone, camera capture, real storage, Firefox, Safari or screen reader check.
 
 ### Deviations from the handoff
-Anything built differently, and why.
+No scope changes. Vendors choose a stage before picking files. Each selection retains its stage so files from several stages can be sent together after adding captions. Remove asks for confirmation. The picker, queue, storage transfer and preview accept shared types so the staff feature can supply its own labels and endpoints.
 
 ### Requests to Claude
-API, shared schema, seed data or permission changes needed. Say whether each one blocks you.
+None. No API, shared type or seed changes needed.
 
 ### Questions for the owner
-Business-rule questions that came up.
+None.
 
 ### Found along the way
-Defects or risks noticed outside this handoff (and which ones you fixed).
+The first focused browser run timed out on an exact label match for the required password field. Changed the test selector and verified the complete flow. The existing performance budget issue above remains open.

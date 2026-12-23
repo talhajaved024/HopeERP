@@ -19,7 +19,7 @@ vi.mock(import("@/features/projects/image-upload"), async (importOriginal) => ({
 }));
 
 const endpoint = "https://portal.test/bff/vendors";
-const server = setupServer();
+const server = setupServer(http.get(endpoint + "/:id/portal-access", () => HttpResponse.json({ status: "none", code: null, account: null })));
 const stamp = "2026-12-21T00:00:00.000Z";
 const manager: MeResponse = {
   user: {
@@ -137,8 +137,48 @@ it("shows a read-only vendor and its project in the current view, without write 
     "href",
     "/view-as/" + id + "/vendors/" + vendor.id,
   );
-  expect(screen.queryByRole("button", { name: /Add vendor|Edit|Switch/ })).toBeNull();
+  await screen.findByText("Last sign-in · Never");
+  expect(screen.queryByRole("button", { name: /Give a|Remove access|Add vendor|Edit|Switch/ })).toBeNull();
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("shows a new code once, copies the message and asks before removing portal access", async () => {
+  const access = detail + "/portal-access";
+  const request = vi.fn();
+  let live = false;
+  server.use(
+    http.get(detail, () => HttpResponse.json(vendor)),
+    http.get(access, () => HttpResponse.json({
+      status: live ? "code_issued" : "none", account: null,
+      code: live ? { attemptsLeft: 5, createdByName: null, createdAt: stamp, expiresAt: stamp } : null,
+    })),
+    http.post(access + "/code", () => {
+      live = true;
+      return HttpResponse.json({ name: vendor.name, vendorCode: vendor.vendorCode, code: "ABCD-EFGH", expiresAt: stamp });
+    }),
+    http.delete(access, () => {
+      request();
+      live = false;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  const { user } = show(<VendorDetailView id={vendor.id} />);
+  await user.click(await screen.findByRole("button", { name: "Give a sign-in code" }));
+  await screen.findByText("ABCD-EFGH");
+  await user.click(button("Copy message"));
+  expect(await navigator.clipboard.readText()).toContain("Open https://portal.test/vendor/setup, enter Vendor ID VN-000001 and code ABCD-EFGH.");
+  await user.click(button("Done"));
+  expect(screen.queryByText(/ABCD-EFGH/)).toBeNull();
+  await screen.findByText(/5 tries left/);
+  await user.click(button("Remove access"));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(dialog).toHaveTextContent(vendor.name + " is signed out now");
+  expect(request).not.toHaveBeenCalled();
+  await user.click(within(dialog).getByRole("button", { name: "Remove access" }));
+  await screen.findByRole("button", { name: "Give a sign-in code" });
+  expect(request).toHaveBeenCalledOnce();
+  await user.click(button("Switch off"));
+  expect(await screen.findByRole("alertdialog")).toHaveTextContent("ends their portal access");
 });
 
 it("pages, searches privately and filters without auditing a hover", async () => {

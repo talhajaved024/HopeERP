@@ -1,4 +1,5 @@
 import "server-only";
+import { apiArea, sessionCookies } from "./server/session-cookies";
 import { viewPrefix } from "@/lib/view-as";
 import { cookies, headers } from "next/headers";
 import { ApiError, networkProblem, parseRetryAfter, readErrorResponse } from "@/lib/problem";
@@ -36,7 +37,8 @@ export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Prom
   const requestHeaders = new Headers(init.headers);
   requestHeaders.set("accept", "application/json");
   requestHeaders.set("x-request-id", ensureRequestId(incoming.get("x-request-id")));
-  const cookieHeader = jar.toString();
+  const area = apiArea(path);
+  const cookieHeader = sessionCookies(jar.toString(), area);
   if (cookieHeader) requestHeaders.set("cookie", cookieHeader);
   const userAgent = incoming.get("user-agent");
   if (userAgent) requestHeaders.set("user-agent", userAgent);
@@ -50,7 +52,7 @@ export async function apiFetch<T>(path: string, init: ApiRequestInit = {}): Prom
   }
 
   const method = init.method ?? "GET";
-  const url = `${apiBaseUrl()}${viewPrefix(incoming.get("x-hope-path") ?? "")}${path.startsWith("/") ? path : `/${path}`}`;
+  const url = `${apiBaseUrl()}${area === "staff" ? viewPrefix(incoming.get("x-hope-path") ?? "") : ""}${path.startsWith("/") ? path : `/${path}`}`;
   const send = async (): Promise<Response> => {
     try {
       return await fetch(url, { method, headers: requestHeaders, body, cache: "no-store", redirect: "manual", signal: init.signal });

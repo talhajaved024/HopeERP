@@ -64,6 +64,9 @@ Types: `packages/shared/src/project-uploads.ts`.
    - The completion report still needs an **approved** "after" photo. Say so when one only waits.
 5. **Donor portal:** a donation's media already contains project videos. Check that a project video plays, with its still picture.
 6. **Audit and bell:** new actions and kinds come from lookups; check their icons and links.
+7. **The shared upload picker (from the FE-018 review):** show a small picture of each chosen photo beside its name, for vendors and
+   staff. Phone photos are all called IMG_…, so the name alone doesn't tell which caption belongs to which. Use a local object URL
+   (the CSP allows `blob:`) and release it when the file is sent, cancelled or the page closes. A video may keep a film icon.
 
 ## 5. Acceptance criteria
 
@@ -75,6 +78,7 @@ Types: `packages/shared/src/project-uploads.ts`.
 - [ ] AC6 Videos play on the project page and in the donor portal.
 - [ ] AC7 Without `media:review` there is no nav entry, and the page address shows the usual "no access".
 - [ ] AC8 Both notifications open the right tab and project.
+- [ ] AC9 Each chosen photo shows its picture before sending, in the vendor portal and on the project page.
 - [ ] Typecheck, lint, unit tests, accessibility scan of the new page in both themes and at 360 px. Browser test: a vendor sends, a manager approves,
   a project manager sees it. Update existing browser tests that upload a project photo. `01-frontend.md` updated.
 

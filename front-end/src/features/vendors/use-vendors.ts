@@ -18,6 +18,7 @@ export function useVendorSaved() {
       client.setQueriesData({ queryKey: key }, saved);
     }
     await Promise.all([
+      client.invalidateQueries({ queryKey: vendorKeys.access(saved.id) }),
       client.invalidateQueries({ queryKey: vendorKeys.lists() }),
       client.invalidateQueries({ queryKey: vendorKeys.options }),
       client.invalidateQueries({ queryKey: projectKeys.all }),

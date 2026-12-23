@@ -31,6 +31,7 @@ import { isApiError } from "@/lib/problem";
 import { can } from "@/lib/rbac";
 import { fetchVendor, updateVendor, vendorKeys } from "../api";
 import { imageQueryOptions, useVendorSaved } from "../use-vendors";
+import { PortalAccess } from "./portal-access";
 import { VendorDetailsStatus } from "./vendor-labels";
 
 function DocumentPicture({
@@ -232,6 +233,7 @@ export function VendorDetailView({ id }: { id: string }) {
           </p>
           <VendorDetailsStatus missing={vendor.missing} />
         </Card>
+        <PortalAccess key={vendor.id} vendor={vendor} canWrite={canWrite} />
         <div className="grid gap-4 md:grid-cols-2">
           <BankDetails vendor={vendor} />
           <Card>
@@ -285,7 +287,7 @@ export function VendorDetailView({ id }: { id: string }) {
             title={"Switch off " + vendor.vendorCode + "?"}
             open={confirming && vendor.isActive}
             onOpenChange={setConfirming}
-            description="It is no longer offered for projects. Projects that have it keep it."
+            description="It is no longer offered for projects. Projects that have it keep it. Switching off also ends their portal access and signs them out."
             confirmLabel="Switch off"
             loading={busy}
             onConfirm={() => void toggle()}

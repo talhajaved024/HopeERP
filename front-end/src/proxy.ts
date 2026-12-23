@@ -1,12 +1,13 @@
 import { DONOR_HOME_URL } from "@/lib/donor-routes";
 import { viewPrefix } from "@/lib/view-as";
 import { NextResponse, type NextRequest } from "next/server";
-import { COOKIE_ACCESS, COOKIE_DONOR_ACCESS, COOKIE_DONOR_REFRESH, COOKIE_REFRESH, DONATION_FORM_PATH } from "@hope/shared";
+import { COOKIE_ACCESS, COOKIE_DONOR_ACCESS, COOKIE_DONOR_REFRESH, COOKIE_REFRESH, COOKIE_VENDOR_ACCESS, COOKIE_VENDOR_REFRESH, DONATION_FORM_PATH } from "@hope/shared";
 import { buildCsp, securityHeaders } from "@/lib/csp";
 import { mapTileOrigin } from "@/lib/map-config";
 import { loginUrl, nextOrDefault } from "@/lib/safe-next";
 import { ensureRequestId, portalOrigin } from "@/lib/server/api-base";
-import { refreshSession } from "@/lib/server/refresh-session";
+import { refreshSession, type SessionArea } from "@/lib/server/refresh-session";
+import { sessionCookies } from "@/lib/server/session-cookies";
 import { mergeCookieHeader } from "@/lib/set-cookie";
 
 // "/donor/…" are the donor portal's own public pages (register, confirm email, reset password).
@@ -78,10 +79,10 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
    * Refresh tokens are single-use, so this never runs for speculative requests and is
    * single-flighted per token (see lib/server/refresh-session.ts).
    */
-  const rotate = (area: "staff" | "donor" = "staff") =>
+  const rotate = (area: SessionArea = "staff") =>
     refreshSession(
       {
-        cookieHeader: request.headers.get("cookie") ?? "",
+        cookieHeader: sessionCookies(request.headers.get("cookie") ?? "", area),
         origin: portalOrigin(request.headers, request.nextUrl),
         requestId,
         userAgent: request.headers.get("user-agent"),
@@ -116,7 +117,25 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     if (home) return home;
   }
 
-  if (isDonorArea(pathname)) {
+  if (pathname === "/vendor" || pathname.startsWith("/vendor/")) {
+    const login = pathname === "/vendor/login";
+    const setup = pathname === "/vendor/setup";
+    const toVendorLogin = () => withSecurityHeaders(NextResponse.redirect(new URL("/vendor/login", request.nextUrl)), csp, isDev);
+    if (!request.cookies.has(COOKIE_VENDOR_REFRESH)) {
+      if (!login && !setup) return toVendorLogin();
+    } else if (!setup && isRead && !request.cookies.has(COOKIE_VENDOR_ACCESS)) {
+      if (isSpeculative(request)) return new NextResponse(null, { status: 401, headers: { "Cache-Control": "no-store" } });
+      const result = await rotate("vendor");
+      if (!result.ok && !login) {
+        const response = toVendorLogin();
+        for (const cookie of result.setCookies) response.headers.append("Set-Cookie", cookie);
+        return response;
+      }
+      rotatedCookies = result.setCookies;
+      requestHeaders.set("cookie", mergeCookieHeader(request.headers.get("cookie") ?? "", rotatedCookies));
+    }
+    requestHeaders.set("cookie", sessionCookies(requestHeaders.get("cookie") ?? "", "vendor"));
+  } else if (isDonorArea(pathname)) {
     // The donor portal: its own cookies, its own sign-in page. Same rotation rules as staff.
     const toDonorLogin = () => withSecurityHeaders(NextResponse.redirect(new URL(DONOR_LOGIN, request.nextUrl)), csp, isDev);
     if (!request.cookies.has(COOKIE_DONOR_REFRESH)) return toDonorLogin();

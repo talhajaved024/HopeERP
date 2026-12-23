@@ -1,7 +1,11 @@
 import "server-only";
+import { sessionCookies, type SessionArea } from "./session-cookies";
 import { createHash } from "node:crypto";
 import {
   COOKIE_CSRF,
+  COOKIE_VENDOR_REFRESH,
+  COOKIE_VENDOR_CSRF,
+  VENDOR_API_PREFIX,
   COOKIE_DONOR_CSRF,
   COOKIE_DONOR_REFRESH,
   COOKIE_REFRESH,
@@ -10,6 +14,8 @@ import {
 } from "@hope/shared";
 import { readCookie } from "@/lib/csrf";
 import { apiBaseUrl } from "@/lib/server/api-base";
+
+export type { SessionArea } from "./session-cookies";
 
 /**
  * On failure `setCookies` carries the API's cookie deletions (a revoked or expired session): they
@@ -28,10 +34,8 @@ export interface RefreshInput {
   forwardedFor?: string | null;
 }
 
-/** Staff and donors have separate sessions: different cookies, different refresh endpoint. */
-export type SessionArea = "staff" | "donor";
-
 const AREAS = {
+  vendor: { refreshCookie: COOKIE_VENDOR_REFRESH, csrfCookie: COOKIE_VENDOR_CSRF, path: `${VENDOR_API_PREFIX}/auth/refresh` },
   staff: { refreshCookie: COOKIE_REFRESH, csrfCookie: COOKIE_CSRF, path: "/auth/refresh" },
   donor: { refreshCookie: COOKIE_DONOR_REFRESH, csrfCookie: COOKIE_DONOR_CSRF, path: `${DONOR_API_PREFIX}/auth/refresh` },
 } as const;
@@ -67,7 +71,7 @@ function sweep(entries: Map<string, Entry>, now: number): void {
 
 async function callRefresh(input: RefreshInput, area: SessionArea): Promise<RefreshResult> {
   const headers = new Headers({
-    cookie: input.cookieHeader,
+    cookie: sessionCookies(input.cookieHeader, area),
     origin: input.origin,
     accept: "application/json",
     "x-request-id": input.requestId,

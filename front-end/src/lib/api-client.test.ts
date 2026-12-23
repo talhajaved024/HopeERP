@@ -3,7 +3,7 @@ import { apiFetch } from "@/lib/api-client";
 import { ApiError } from "@/lib/problem";
 
 vi.mock("next/headers", () => ({
-  cookies: async () => ({ toString: () => "__Host-hope_at=abc" }),
+  cookies: async () => ({ toString: () => "__Host-hope_at=abc; __Host-hope_dat=def; __Host-hope_vat=ghi" }),
   headers: async () => new Headers({ "x-hope-path": "/donors" }),
 }));
 vi.mock("@/lib/server/api-base", () => ({
@@ -30,6 +30,16 @@ afterEach(() => {
 });
 
 describe("apiFetch (server side)", () => {
+  it.each([
+    ["/vendor-portal/me", "__Host-hope_vat=ghi"],
+    ["/donor-portal/me", "__Host-hope_dat=def"],
+    ["/vendors", "__Host-hope_at=abc"],
+  ])("only sends the expected portal cookies to %s", async (path, expected) => {
+    fetchMock.mockResolvedValueOnce(ok());
+    await apiFetch(path);
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("cookie")).toBe(expected);
+  });
+
   it("waits out a short rate limit once instead of failing the page", async () => {
     fetchMock.mockResolvedValueOnce(limited("1")).mockResolvedValueOnce(ok());
     const result = apiFetch<{ ok: boolean }>("/donors");

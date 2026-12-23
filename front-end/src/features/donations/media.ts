@@ -10,6 +10,7 @@ import {
 } from "@hope/shared";
 import { bffDelete, bffGet, bffPatch, bffPost } from "@/lib/bff-client";
 import { prepareImage, validateImageFile } from "@/features/projects/image-upload";
+import { putWithProgress } from "@/lib/put-with-progress";
 import { waitForJob } from "@/features/receipts/api";
 
 /** Photos and videos staff share with a donation's donor (shown in the donor portal). */
@@ -35,24 +36,6 @@ export function validateMediaFile(file: File): string | null {
   if (!isVideoFile(file)) return `${file.name}: use a JPEG, PNG or WebP photo, or an MP4 or WebM video`;
   if (file.size > VIDEO_MAX_BYTES) return `${file.name}: videos can be at most 100 MB`;
   return null;
-}
-
-/** PUT with progress (fetch cannot report upload progress, and a 100 MB video takes a while). */
-function putWithProgress(url: string, body: Blob, contentType: string, onProgress: (percent: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open("PUT", url);
-    // Storage is another origin: no cookies.
-    request.withCredentials = false;
-    request.setRequestHeader("content-type", contentType);
-    request.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
-    };
-    request.onload = () =>
-      request.status >= 200 && request.status < 300 ? resolve() : reject(new Error(`the upload was refused (${request.status})`));
-    request.onerror = () => reject(new Error("the upload was interrupted"));
-    request.send(body);
-  });
 }
 
 /**

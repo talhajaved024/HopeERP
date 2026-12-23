@@ -3142,3 +3142,40 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 
 ### Not checked
 - A real phone, Safari and Firefox, and a message through the real Whatix.
+
+## 2026-12-23 — Vendor portal and portal access (FE-018)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-018-vendor-portal.md`.**
+
+### Behaviour
+- The sign-in page links to the vendor portal. Vendors set or replace a password with their Vendor ID and a one-time code. The code is checked only on submit. Staff, donor and vendor sessions can coexist in the same browser.
+- Vendors see their assigned projects and their own submissions. They choose Before, During or After before selecting photos and videos. Each file keeps its stage and optional caption. Up to two transfer at once with progress, cancellation and retry. The page checks every five seconds while files are being prepared.
+- Vendors can send family details, see reasons for decisions and withdraw undecided entries. Repeated taps use the same family request key. Cancelled projects have no sending controls.
+- On a vendor record, managers can give a sign-in code, copy the instructions and remove access. Switching off a vendor warns that it also ends portal access.
+
+### Files
+- Routes and sign-in in `front-end/src/app/vendor/` and `front-end/src/app/(auth)/login/page.tsx`. Session handling in `src/proxy.ts`, `src/app/bff/[...path]/route.ts`, `src/lib/api-client.ts`, `src/lib/server/{session-cookies,refresh-session}.ts` and `src/lib/vendor-{auth,client}.ts` under `front-end/`.
+- In `front-end/src/features/`, added `vendor-portal/`, shared `project-uploads/` and `vendors/components/portal-access.tsx`. Updated the vendor detail view, queries and invalidation. Moved the progress PUT from `donations/media.ts` to `front-end/src/lib/put-with-progress.ts` for reuse.
+- Updated `hope-erp/docs/01-frontend.md`, the FE-018 handoff and the handoff index.
+
+### Tests
+- Shared and front-end typechecks and lint passed. All 551 unit tests passed in 67 files. New coverage includes three simultaneous sessions, code checks, upload concurrency and retry, family idempotency, decisions and access controls.
+- The complete browser suite passed all 51 tests in 7.2 minutes after the last code and test changes. The new flow in `front-end/e2e/03-screens.spec.ts` covers setup, sign-out and sign-in, manager actions, revocation, renewal on navigation and submission, photos, video, families and withdrawal. All vendor routes passed axe and width checks at 360 and 1280 px in light and dark.
+
+### Not verified, and things to know
+- Used Chromium with the disposable API and simulated storage. No real phone camera, video playback, production storage, Safari, Firefox or screen reader test. Upload review by staff is a separate handoff.
+- The production build succeeded. The separate performance test still exceeds the 170 kB initial JavaScript budget on all 13 measured staff routes. Paint and layout shift passed. Per-route results are in the handoff. No backend, shared contract or seed changes requested.
+
+## 2026-12-23 — FE-018 reviewed and accepted
+
+**Reviewed by Claude Code.** No application code changed in the review.
+
+- All 9 acceptance criteria are met. Checked by reading all changed code and tests, running the checks, and looking at a sample of screenshots of the vendor pages (mostly phone width, light and dark).
+- **My own runs:** browser suite 51 of 51, front-end 551 unit tests, typecheck and lint pass.
+- **Sessions:** the portal now sends the API only the cookies of the area being called (staff, donor or vendor). Checked against the API: donor and vendor cookies are read only under their own paths, so nothing else depended on them.
+- **Added to FE-019:** a small picture of each chosen photo before sending, because the file name alone doesn't tell photos apart.
+- **Still to be released together with FE-019 and FE-020.**
+
+### Not checked
+- A real phone and its camera, playing a real video, Safari and Firefox, and uploads to the live server's storage.
+- Staff pages still load more JavaScript than the 170 kB target (known, listed in the front-end spec).

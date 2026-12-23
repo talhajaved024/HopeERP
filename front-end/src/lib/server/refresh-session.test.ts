@@ -1,4 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  COOKIE_VENDOR_CSRF, COOKIE_VENDOR_REFRESH, COOKIE_DONOR_REFRESH, COOKIE_DONOR_CSRF, COOKIE_REFRESH, COOKIE_CSRF, CSRF_HEADER,
+} from "@hope/shared";
 import { refreshSession } from "@/lib/server/refresh-session";
 
 const input = (token: string) => ({
@@ -16,6 +19,26 @@ function apiAnswer(status: number, setCookies: string[]): Response {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("refreshSession", () => {
+  it("isolates refresh, CSRF and token reuse for all three portals even with identical token values", async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(apiAnswer(204, []));
+    vi.stubGlobal("fetch", send);
+    const cookies = [
+      `${COOKIE_REFRESH}=same; ${COOKIE_CSRF}=staff`,
+      `${COOKIE_DONOR_REFRESH}=same; ${COOKIE_DONOR_CSRF}=donor`,
+      `${COOKIE_VENDOR_REFRESH}=same; ${COOKIE_VENDOR_CSRF}=vendor`,
+    ];
+    const request = { ...input(""), cookieHeader: cookies.join("; ") };
+    await Promise.all((["staff", "donor", "vendor", "vendor"] as const).map(area => refreshSession(request, area)));
+    expect(send).toHaveBeenCalledTimes(3);
+    for (const [i, [url, init]] of send.mock.calls.entries()) {
+      const headers = new Headers(init?.headers);
+      expect(String(url)).toContain(["/v1/auth/refresh", "/v1/donor-portal/auth/refresh", "/v1/vendor-portal/auth/refresh"][i]);
+      expect(headers.get("cookie")).toBe(cookies[i]);
+      expect(headers.get(CSRF_HEADER)).toBe(["staff", "donor", "vendor"][i]);
+    }
+    expect(await refreshSession(input("only-staff"), "vendor")).toMatchObject({ ok: false, status: 401 });
+  });
+
   it("shares one API call between requests carrying the same refresh token", async () => {
     const fetchMock = vi.fn().mockResolvedValue(apiAnswer(204, ["__Host-hope_rt=new; Path=/"]));
     vi.stubGlobal("fetch", fetchMock);

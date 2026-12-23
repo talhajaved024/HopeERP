@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { COOKIE_ACCESS, COOKIE_DONOR_ACCESS, COOKIE_VENDOR_ACCESS, COOKIE_VENDOR_REFRESH, COOKIE_VENDOR_CSRF, CSRF_HEADER } from "@hope/shared";
 import { GET, POST } from "./route";
 
 /**
@@ -44,6 +45,38 @@ const within = <T>(promise: Promise<T>, what: string): Promise<T> =>
   Promise.race([promise, new Promise<T>((_resolve, reject) => setTimeout(() => reject(new Error(`${what} did not happen`)), 1000))]);
 
 afterEach(() => vi.unstubAllGlobals());
+
+const mixedCookies = [COOKIE_ACCESS, COOKIE_DONOR_ACCESS, COOKIE_VENDOR_ACCESS].map(name => name + "=live").join("; ");
+const view = "view-as/10000000-0000-4000-8000-000000000001";
+it.each([
+  ["vendor-portal/projects", COOKIE_VENDOR_ACCESS, "vendor-portal/projects"],
+  ["donor-portal/me", COOKIE_DONOR_ACCESS, "donor-portal/me"],
+  ["vendors", COOKIE_ACCESS, view + "/vendors"],
+])("forwards only matching credentials for %s, even from a staff view", async (path, cookie, target) => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(Response.json({}));
+  vi.stubGlobal("fetch", send);
+  const request = new NextRequest(ORIGIN + "/bff/" + path, {
+    headers: { host: "localhost:3200", cookie: mixedCookies, referer: ORIGIN + "/" + view + "/dashboard" },
+  });
+  await GET(request, context(...path.split("/")));
+  const [url, init] = send.mock.calls[0]!;
+  expect(String(url)).toContain("/v1/" + target);
+  expect(new Headers(init?.headers).get("cookie")).toBe(cookie + "=live");
+});
+
+it("routes vendor refresh to its own endpoint with only vendor cookies and CSRF", async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", send);
+  const pair = COOKIE_VENDOR_REFRESH + "=vendor-test; " + COOKIE_VENDOR_CSRF + "=vendor-token";
+  const request = new NextRequest(ORIGIN + "/bff/vendor-portal/auth/refresh", {
+    method: "POST", headers: { host: "localhost:3200", origin: ORIGIN, cookie: mixedCookies + "; " + pair, referer: ORIGIN + "/" + view },
+  });
+  expect((await POST(request, context("vendor-portal", "auth", "refresh"))).status).toBe(204);
+  const [url, init] = send.mock.calls[0]!;
+  expect(String(url)).toContain("/v1/vendor-portal/auth/refresh");
+  expect(new Headers(init?.headers).get("cookie")).toBe(COOKIE_VENDOR_ACCESS + "=live; " + pair);
+  expect(new Headers(init?.headers).get(CSRF_HEADER)).toBe("vendor-token");
+});
 
 describe("the BFF relays exports as a stream", () => {
   it("hands the first rows to the browser before the API has produced the last ones", async () => {
