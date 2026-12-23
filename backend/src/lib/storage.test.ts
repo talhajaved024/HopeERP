@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadEnv } from "../config/env";
 import { createS3Storage } from "./storage";
 
@@ -18,6 +18,31 @@ describe("browser upload URLs", () => {
       expect(url.searchParams.get("X-Amz-SignedHeaders"), `S3_SSE=${sse}`).toBe("content-length;content-type;host");
       expect(url.searchParams.has("x-amz-server-side-encryption")).toBe(false);
     }
+  });
+});
+
+describe("links to look at files", () => {
+  afterEach(() => vi.useRealTimers());
+  const at = async (time: string, seconds: number) => {
+    vi.useFakeTimers({ now: new Date(time), toFake: ["Date"] });
+    return createS3Storage({ ...config, sse: undefined }).signedGetUrl("projects/p/video.mp4", seconds);
+  };
+
+  it("stay the same for five minutes, so a page that reads its list again doesn't load every picture again", async () => {
+    const first = await at("2026-12-23T10:00:01Z", 3600);
+    expect(await at("2026-12-23T10:04:59Z", 3600)).toBe(first);
+    expect(await at("2026-12-23T10:05:00Z", 3600)).not.toBe(first);
+  });
+
+  it("never work longer than asked, and always at least 55 minutes of the hour", async () => {
+    const url = new URL(await at("2026-12-23T10:04:59Z", 3600));
+    expect(url.searchParams.get("X-Amz-Date")).toBe("20261223T100000Z");
+    expect(url.searchParams.get("X-Amz-Expires")).toBe("3600");
+  });
+
+  it("that are short-lived (receipts, identity cards) are signed at the moment they are asked for", async () => {
+    const url = new URL(await at("2026-12-23T10:04:59Z", 300));
+    expect(url.searchParams.get("X-Amz-Date")).toBe("20261223T100459Z");
   });
 });
 

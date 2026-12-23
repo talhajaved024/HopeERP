@@ -66,6 +66,14 @@ export interface ObjectStorage {
   listKeysOlderThan?(prefix: string, olderThan: Date, max: number): Promise<string[]>;
 }
 
+/**
+ * Links that work for an hour or more are the same for five minutes: a page that reads its list again
+ * (every 5 seconds while a video is prepared) must not load every picture again or restart a video.
+ * They are signed as of the start of those five minutes, so they stop up to five minutes early, never late.
+ */
+const STABLE_FROM_SECONDS = 60 * 60;
+const STABLE_WINDOW_MS = 5 * 60_000;
+
 /** Pages of 1,000 keys read per sweep at most, so one run stays bounded however full the prefix. */
 const MAX_LIST_PAGES = 20;
 
@@ -209,7 +217,12 @@ export class S3Storage implements ObjectStorage {
         ? { ResponseContentDisposition: `attachment; filename="${options.downloadName.replace(/[^\w.-]/g, "_")}"` }
         : {}),
     });
-    return getSignedUrl(this.client, command, { expiresIn: expiresSeconds });
+    return getSignedUrl(this.client, command, {
+      expiresIn: expiresSeconds,
+      ...(expiresSeconds >= STABLE_FROM_SECONDS
+        ? { signingDate: new Date(Math.floor(Date.now() / STABLE_WINDOW_MS) * STABLE_WINDOW_MS) }
+        : {}),
+    });
   }
 
   /** Development convenience (the store starts empty), and scripts/prepare-storage.ts for a self-hosted production store. */
