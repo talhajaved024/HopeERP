@@ -37,9 +37,9 @@ import { donorSearchParams } from "@/features/donors/search-params";
 import { PortalRequestsLink } from "./portal-requests-link";
 import { OwnRecordsHint } from "@/components/own-records-hint";
 
-/** A missing contact: none on file, or the donor was added by someone else (contacts are theirs). */
+/** Distinguish empty contacts from contacts outside the caller's scope. */
 function NoContact({ mine }: { mine: boolean }) {
-  return mine ? <>—</> : <span title="Shown only to the person who added this donor">Hidden</span>;
+  return mine ? <>—</> : <span title="Your access does not include this donor’s contact details.">Hidden</span>;
 }
 
 function buildColumns(
@@ -117,7 +117,7 @@ function buildColumns(
       id: "actions",
       header: () => <span className="sr-only">Actions</span>,
       meta: { align: "end", className: "w-12" },
-      // Only whoever added the donor (or a role that sees all records) may change it.
+      // The API includes shared records in the caller's scope.
       cell: ({ row }) =>
         row.original.mine ? (
           <DropdownMenu>

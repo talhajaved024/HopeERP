@@ -42,13 +42,18 @@ test("finance sends an issued PDF from the ready toast and sees a limit on resen
   const message = dialog.getByRole("textbox", { name: "Message" });
   await expect(dialog.getByText("+92 300 7654321")).toBeVisible();
   await expect(dialog.getByText(receiptNo + ".pdf")).toBeVisible();
+  const sender = dialog.getByRole("combobox", { name: "Send from" });
+  await expect(sender).toHaveValue("Hope_club_ads");
+  await expect(sender.getByRole("option", { name: /E2E offline number.*not connected/ })).toBeDisabled();
+  await sender.selectOption("HOPE_OPERATIONS");
   const caption = "Thank you for your support. Here is your receipt.";
   await message.fill(caption);
   const outgoing = page.waitForRequest(
     (req) => req.method() === "POST" && req.url().endsWith("/bff/receipts/" + receiptId + "/whatsapp"),
   );
   await dialog.getByRole("button", { name: "Send on WhatsApp" }).click();
-  const { sendId } = (await outgoing).postDataJSON();
+  const { sendId, from } = (await outgoing).postDataJSON();
+  expect(from).toBe("HOPE_OPERATIONS");
   await expect(dialog).toBeHidden();
   const row = page.getByRole("row").filter({ hasText: receiptNo });
   await expect(row.getByText(/Sent on WhatsApp ·/)).toBeVisible();
@@ -59,12 +64,13 @@ test("finance sends an issued PDF from the ready toast and sees a limit on resen
       .filter(Boolean)
       .map((line) => JSON.parse(line));
   expect(outbox()).toEqual([
-    { to: "923007654321", caption, fileName: receiptNo + ".pdf", idempotencyKey: "hope-receipt-" + sendId },
+    expect.objectContaining({ from, to: "923007654321", caption, fileName: receiptNo + ".pdf", idempotencyKey: "hope-receipt-" + sendId }),
   ]);
 
   await row.getByRole("button", { name: "Actions for " + receiptNo }).click();
   await page.getByRole("menuitem", { name: "Send on WhatsApp again" }).click();
   await expect(dialog.getByText(/Sending again sends another message/)).toBeVisible();
+  await expect(sender).toHaveValue("Hope_club_ads");
   await message.fill("e2e:limit");
   await dialog.getByRole("button", { name: "Send on WhatsApp" }).click();
   await expect(dialog.getByText("Try again in 2 minutes.")).toBeVisible();

@@ -56,7 +56,7 @@ const preview: ReceiptWhatsappPreview = {
     { id: "Hope_club_ads", name: "Hope club ads", isDefault: true, ready: true, peopleRemaining: 88, resetAt: at },
     { id: "HOPE_OPERATIONS", name: "HOPE OPERATIONS", isDefault: false, ready: true, peopleRemaining: 150, resetAt: null },
   ],
-  service: { ready: true, peopleRemaining: 88, resetAt: at },
+  service: null,
 };
 const base = "https://portal.test/bff/receipts";
 const endpoint = base + "/" + row.id + "/whatsapp";
@@ -88,7 +88,9 @@ function show(data?: Partial<ReceiptWhatsappPreview>) {
 }
 const button = (name = "Send on WhatsApp") => screen.getByRole("button", { name });
 const message = () => screen.findByRole("textbox", { name: "Message" });
-it("shows the masked recipient, attachment, service and previous send, and edits a multiline caption", async () => {
+const sender = () => screen.getByRole("combobox", { name: "Send from" });
+const [main, second] = preview.numbers!;
+it("shows the masked recipient, attachment, sender and previous send, and edits a multiline caption", async () => {
   const { user } = show({ lastSentAt: at });
   expect(screen.getByRole("status", { name: /Loading WhatsApp/ })).toBeVisible();
   const field = await message();
@@ -97,7 +99,8 @@ it("shows the masked recipient, attachment, service and previous send, and edits
   expect(screen.getByText(preview.to!)).toBeVisible();
   expect(screen.getByText(/Only part of the number/)).toBeVisible();
   expect(screen.getByText(preview.fileName)).toBeVisible();
-  expect(screen.getByText(/WhatsApp connected · 88/)).toBeVisible();
+  expect(sender()).toHaveDisplayValue("Hope club ads · 88 left today");
+  expect(screen.queryByText(/didn't add this donor/)).toBeNull();
   expect(screen.getByText(/Sending again sends another message/)).toBeVisible();
   expect(field).toHaveValue(preview.caption);
   expect(field).toHaveAttribute("maxlength", "1024");
@@ -115,8 +118,8 @@ it("offers a retry when loading the preview fails", async () => {
   await message();
   expect(button()).toBeEnabled();
 });
-it("does not mask or rewrite a full number, and permits an unknown service state", async () => {
-  show({ masked: false, to: "+92 300 1234567", service: null });
+it("does not mask or rewrite a full number", async () => {
+  show({ masked: false, to: "+92 300 1234567" });
   await message();
   expect(screen.getByText("+92 300 1234567")).toBeVisible();
   expect(screen.queryByText(/Only part|WhatsApp connected|offline/)).toBeNull();
@@ -128,20 +131,63 @@ it.each([
   ["pdf-pending", /still being generated/],
   ["not-configured", /isn't set up yet/],
 ] as const)("blocks %s", async (blocker, notice) => {
-  show({ blocker, to: blocker === "no-phone" ? null : preview.to });
+  show({ blocker, numbers: null, to: blocker === "no-phone" ? null : preview.to });
   await message();
+  expect(screen.queryByText(/can't read the club/)).toBeNull();
   expect(screen.getByText(notice)).toBeVisible();
   expect(button()).toBeDisabled();
   if (blocker === "no-phone")
     expect(screen.getByRole("link", { name: "Open donor" })).toHaveAttribute("href", "/donors/donor");
 });
-it.each([
-  [false, 88, /offline/],
-  [true, 0, /refused until/],
-] as const)("warns when service ready=%s and remaining=%s", async (ready, peopleRemaining, notice) => {
-  show({ service: { ready, peopleRemaining, resetAt: at } });
+it("uses the first connected number when the default is offline, warning without blocking at zero", async () => {
+  show({ numbers: [{ ...main!, ready: false }, { ...second!, peopleRemaining: 0, resetAt: at }] });
   await message();
-  expect(screen.getByText(notice)).toBeVisible();
+  expect(screen.getByRole("option", { name: /Hope club ads · not connected/ })).toBeDisabled();
+  expect(sender()).toHaveDisplayValue("HOPE OPERATIONS · 0 left today");
+  expect(screen.getByText(/last 24 hours/)).toHaveTextContent(/limit resets at/);
+  expect(button()).toBeEnabled();
+});
+it("prefers a ready default even if another number comes first", async () => {
+  show({ numbers: [second!, main!] });
+  await message();
+  expect(sender()).toHaveValue(main!.id);
+});
+it("blocks sending when no number is connected", async () => {
+  show({ numbers: [{ ...main!, ready: false }] });
+  await message();
+  expect(sender()).toBeDisabled();
+  expect(button()).toBeDisabled();
+  expect(button("Try again")).toBeEnabled();
+});
+it("does not guess a sender when numbers are unavailable and retries without losing the caption", async () => {
+  server.use(http.get(endpoint, () => HttpResponse.json({ ...preview, numbers: null }), { once: true }));
+  const { user } = show();
+  fireEvent.change(await message(), { target: { value: "Draft" } });
+  expect(screen.getByText("We can't read the club's WhatsApp numbers right now.")).toBeVisible();
+  expect(button()).toBeDisabled();
+  await user.click(button("Try again"));
+  await waitFor(() => expect(sender()).toHaveValue(main!.id));
+  expect(await message()).toHaveValue("Draft");
+  expect(button()).toBeEnabled();
+});
+it("shows a rejected sender on the field, reloads numbers and requires a valid selection", async () => {
+  let calls = 0;
+  server.use(
+    http.get(endpoint, () => HttpResponse.json({ ...preview, numbers: ++calls === 1 ? preview.numbers : [second] })),
+    http.post(endpoint, () => HttpResponse.json({
+      title: "Invalid sender", type: "validation-failed", status: 422, errors: [{ path: "from", message: "Choose another number" }],
+    }, { status: 422 })),
+  );
+  const { user } = show();
+  await message();
+  await user.click(button());
+  expect(await screen.findByText("Choose another number")).toBeVisible();
+  expect(sender()).toHaveAttribute("aria-invalid", "true");
+  await waitFor(() => expect(sender()).toHaveValue(""));
+  expect(button()).toBeDisabled();
+  await user.selectOptions(sender(), second!.id);
+  expect(screen.queryByText("Choose another number")).toBeNull();
+  expect(button()).toBeEnabled();
 });
 it.each([
   ["whatsapp-timeout", 504, false],
@@ -164,13 +210,72 @@ it.each([
   await user.click(button());
   expect(await screen.findByText("Detail for " + slug)).toBeVisible();
   expect(await message()).toHaveValue("  edited  ");
-  if (slug === "whatsapp-unconfirmed") expect(screen.getByText(/may have arrived/)).toBeVisible();
-  await user.click(button(slug === "whatsapp-unconfirmed" ? "Send again anyway" : "Try again"));
+  if (["whatsapp-timeout", "whatsapp-in-progress", "whatsapp-unconfirmed"].includes(slug)) {
+    expect(sender()).toBeDisabled();
+  }
+  if (slug === "whatsapp-unconfirmed") {
+    expect(screen.getByText(/may have arrived/)).toBeVisible();
+    await user.click(button("Send again anyway"));
+    expect(sender()).toBeEnabled();
+    expect(sent).toHaveLength(1);
+    await user.selectOptions(sender(), second!.id);
+    await user.click(button());
+  } else {
+    await user.click(button("Try again"));
+  }
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(sent).toHaveLength(2);
-  expect(sent[0]).toEqual({ caption: "edited", sendId: expect.stringMatching(/^[\da-f-]{36}$/) });
+  expect(sent[0]).toEqual({ from: main!.id, caption: "edited", sendId: expect.stringMatching(/^[\da-f-]{36}$/) });
+  expect(sent[1]?.from).toBe(slug === "whatsapp-unconfirmed" ? second!.id : main!.id);
   expect(sent[1]?.sendId !== sent[0]?.sendId).toBe(renew);
   expect(toast.success).toHaveBeenCalledWith(row.receiptNo + " sent on WhatsApp to " + preview.to);
+});
+it.each([
+  ["whatsapp-failed", 502],
+  ["whatsapp-limit", 429],
+  ["whatsapp-not-connected", 503],
+  ["whatsapp-rejected", 422],
+] as const)("starts a new send when changing numbers after %s", async (slug, status) => {
+  const sent: ReceiptWhatsappSend[] = [];
+  const limited = status === 429 || status === 503;
+  server.use(http.post(endpoint, async ({ request }) => {
+    sent.push(await request.json() as ReceiptWhatsappSend);
+    return sent.length === 1 ? issue(slug, status, limited ? 120 : 0) : success();
+  }));
+  const { user, close } = show();
+  await message();
+  await user.click(button());
+  await screen.findByText("Detail for " + slug);
+  expect(sender()).toBeEnabled();
+  await user.selectOptions(sender(), second!.id);
+  expect(button()).toBeEnabled();
+  if (limited) {
+    await user.selectOptions(sender(), main!.id);
+    expect(button()).toBeDisabled();
+    expect(screen.getByText("Try again in 2 minutes.")).toBeVisible();
+    await user.selectOptions(sender(), second!.id);
+  }
+  await user.click(button());
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(sent.map((body) => body.from)).toEqual([main!.id, second!.id]);
+  expect(sent[1]?.sendId).not.toBe(sent[0]?.sendId);
+});
+it("pins the selected second sender through a timeout and uses the same request on retry", async () => {
+  const sent: ReceiptWhatsappSend[] = [];
+  server.use(http.post(endpoint, async ({ request }) => {
+    sent.push(await request.json() as ReceiptWhatsappSend);
+    return sent.length === 1 ? issue("whatsapp-timeout", 504) : success();
+  }));
+  const { user, close } = show();
+  await message();
+  await user.selectOptions(sender(), second!.id);
+  await user.click(button());
+  await screen.findByText("Detail for whatsapp-timeout");
+  expect(sender()).toBeDisabled();
+  await user.click(button("Try again"));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(sent[0]?.from).toBe(second!.id);
+  expect(sent[1]).toEqual(sent[0]);
 });
 it("sends only the PDF with an empty message and uses a fresh ID on reopening after success", async () => {
   const sent: ReceiptWhatsappSend[] = [];

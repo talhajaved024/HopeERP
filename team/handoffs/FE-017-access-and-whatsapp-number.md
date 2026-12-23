@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-23) |
 | **Written by** | Claude Code, 2026-12-23 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "A new User Account type (Assistant Manager) for Manager Operations"; "Manager operations will now be able to see all added Donors Info and Donations. Only Project Managers will now see their own among themselves"; "Two Numbers can be added as an option through which the Images, Receipts and Completion reports will be sent" |
@@ -89,35 +89,51 @@ Build the "Send from" field as its own component (for example `src/components/wh
 
 ## Codex report
 
-*Filled in by Codex when the work is done. Set the status at the top to "Done, in review" (or "Blocked"), and update the row in `team/handoffs/README.md`.*
-**Date:** YYYY-MM-DD
+**Date** 2026-12-23
+
+**Status** Done, in review
 
 ### Summary
-What was built, in a few lines.
+Manager Operations can appoint and remove assistants in Users. Import and Lookups follow the settings permission. Roles supports all three scopes, and the portal explains what staff can see. The receipt dialog uses the new shared Send from field and preserves the sender and send ID for safe retries.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
-| AC1 | Yes / No / Partly | test name, browser check, … |
+| AC1 | Yes | Manager Operations appointed the seeded Viewer, checked both badges and removed the appointment. Unit tests checked the PATCH bodies, 422 message, self and ineligible accounts, and the deactivation warning. |
+| AC2 | Yes | The assistant signed in, saw Vendors, Lookups, Import, Audit log and Announcements, opened Lookups and Import and was redirected from Users. The unit tests distinguish settings access from account management. |
+| AC3 | Yes | Checked the invitation, edit and filter choices. They use the API’s assignable roles. An appointment code in a filter URL is ignored. |
+| AC4 | Yes | Unit tests checked all three confirmations and saved values. The browser changed Manager Operations to role, own and back to all and checked read-only impersonation access. |
+| AC5 | Yes | Tests checked the shared wording for money, dashboard, contacts and submissions. The project manager saw the shared scope on the dashboard. Hidden contact and masked phone messages refer to access. |
+| AC6 | Yes | The receipt test chose the second number and verified it in the request and stand-in outbox. Unit tests covered disconnected numbers, default selection, zero allowance, a missing list, rejected choice and refresh. |
+| AC7 | Yes | MSW recorded the same sender and ID through a timeout and an in-progress response. Each definite failure allowed changing sender with a fresh ID. Unconfirmed delivery required explicit acknowledgement. |
 
 ### Files changed
-- `front-end/src/…`
+- Users in `front-end/src/features/users/` — `api.ts`, `components/users-view.tsx`, `components/users-view.test.tsx`, `components/edit-user-sheet.tsx`, `components/edit-user-sheet.test.tsx` and `components/new-user-sheet.test.tsx`.
+- Settings in `front-end/src/` — `components/shell/nav.ts`, `app/(portal)/admin/import/page.tsx`, `app/(portal)/admin/lookups/page.tsx`, `features/lookups/components/lookups-view.tsx` and `features/lookups/components/lookups-view.test.tsx`.
+- Record scope in `front-end/src/` — `features/roles/components/roles-view.tsx`, `features/roles/components/roles-view.test.tsx`, `components/own-records-hint.tsx`, `components/own-records-hint.test.tsx`, `features/donors/components/donors-view.tsx`, `features/donors/components/donor-detail-view.tsx` and `test/lookups.ts`.
+- WhatsApp in `front-end/src/` — `components/whatsapp-number-field.tsx`, `features/receipts/components/receipt-whatsapp-dialog.tsx` and `features/receipts/components/receipt-whatsapp-dialog.test.tsx`.
+- Success notification contrast in `front-end/src/components/ui/toaster.tsx`.
+- Browser tests in `front-end/e2e/` — `03-screens.spec.ts`, `04-impersonation.spec.ts`, `05-notifications.spec.ts` and `receipt-whatsapp.spec.ts`.
+- Documents — `hope-erp/docs/01-frontend.md`, `app_context.md`, `team/handoffs/README.md` and `team/handoffs/FE-017-access-and-whatsapp-number.md`.
 
 ### Tests
-- Commands run and results (counts): typecheck, lint, `npm test -w front-end`, browser tests (which
-  files, pass/fail, or "not run" and why).
+- `npm run typecheck -w packages/shared`, `npm run typecheck -w front-end` and `npm run lint -w front-end` passed.
+- `npm test -w front-end -- --maxWorkers=6` passed all 522 tests across 63 files, up from 505 tests.
+- `npx playwright test --max-failures=1` passed all 50 browser tests in 6.9 minutes. An expanded follow-up scan found the contrast issue below. After the last changes, `npx playwright test e2e/04-impersonation.spec.ts e2e/receipt-whatsapp.spec.ts --output=test-results/access-final --max-failures=1` passed all four tests in 56.3 seconds. Only the focused browser tests were repeated after the fixes. Both typechecks, lint and the full unit suite were repeated.
+- Browser runs used `NEXT_DIST_DIR=.next/e2e` and `ACCESS_SCREENSHOTS=1`. Restored `next-env.d.ts` after each run.
 
 ### Checked in a browser
-Which screens, light/dark, desktop/phone. Or "not checked" and why.
+Reviewed Chromium screenshots and axe results at 1280 and 360 px in light and dark for Roles, both appointment confirmations and Send receipt on WhatsApp. Checked the assistant’s menu and page access on desktop. The disposable stack used synthetic accounts and the Whatix stand-in. No real message was sent. Physical phones and screen readers were not tested.
 
 ### Deviations from the handoff
-Anything built differently, and why.
+No scope changes. After unconfirmed delivery, “Send again anyway” unlocks the sender and prepares a fresh ID. Staff then press “Send on WhatsApp” to send. Limits and disconnection waits stay with the affected number when switching.
 
 ### Requests to Claude
-API, shared schema, seed data or permission changes needed. Say whether each one blocks you.
+None.
 
 ### Questions for the owner
-Business-rule questions that came up.
+None.
 
 ### Found along the way
-Defects or risks noticed outside this handoff (and which ones you fixed).
+- At 360 px the new scope label was clipped. Each role now has a full-width selector under its description on small screens. Added a browser layout check.
+- The extra removal scan caught a success notification with 4.25:1 contrast in the light theme. Updated the shared success text colour using the existing theme tokens. The browser test scans the visible appointment notification separately and waits for it to close before scanning removal.

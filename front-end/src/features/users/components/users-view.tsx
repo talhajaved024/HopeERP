@@ -48,6 +48,7 @@ import { Select } from "@/components/ui/select";
 import { PagerSkeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
 import { toastProblem } from "@/lib/form-errors";
+import { isApiError } from "@/lib/problem";
 import { formatDateTime } from "@/lib/format";
 import { useDebouncedCallback } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
@@ -77,7 +78,7 @@ const clientReady = () => true;
 const serverReady = () => false;
 
 type ActionType =
-  "edit" | "reset-password" | "reset-mfa" | "revoke" | "sessions" | "deactivate" | "reactivate";
+  "edit" | "reset-password" | "reset-mfa" | "revoke" | "sessions" | "deactivate" | "reactivate" | "appoint" | "remove-assistant";
 interface Action {
   type: ActionType;
   user: AdminUser;
@@ -187,10 +188,18 @@ function buildColumns(
       id: "role",
       header: "Role",
       cell: ({ row }) => (
-        <Badge tone="neutral">
-          <UserCog aria-hidden="true" />
-          {row.original.roleLabel}
-        </Badge>
+        <div className="flex flex-wrap gap-1">
+          <Badge tone="neutral">
+            <UserCog aria-hidden="true" />
+            {row.original.roleLabel}
+          </Badge>
+          {row.original.assistantSince && (
+            <Badge tone="primary">
+              <ShieldCheck aria-hidden="true" />
+              Assistant Manager
+            </Badge>
+          )}
+        </div>
       ),
     },
     {
@@ -228,7 +237,7 @@ function buildColumns(
                 <MoreHorizontal aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-64">
+            <DropdownMenuContent className="w-72">
               {!user.invitation && user.impersonable && (
                 <DropdownMenuItem onSelect={() => void startImpersonation(user.id)}>
                   Impersonate
@@ -238,6 +247,12 @@ function buildColumns(
                 <Pencil aria-hidden="true" />
                 Edit
               </DropdownMenuItem>
+              {!isSelf && (user.assistantSince || user.canBeAssistant) && (
+                <DropdownMenuItem onSelect={() => run({ type: user.assistantSince ? "remove-assistant" : "appoint", user })}>
+                  <UserCog aria-hidden="true" />
+                  {user.assistantSince ? "Remove as Assistant Manager" : "Appoint as Assistant Manager"}
+                </DropdownMenuItem>
+              )}
               {user.invitation ? (
                 user.isActive && (
                   <DropdownMenuItem disabled={sending} onSelect={() => resend(user)}>
@@ -310,6 +325,24 @@ interface ConfirmCopy {
 function confirmCopy(action: Action, isSelf: boolean): ConfirmCopy | null {
   const name = action.user.fullName;
   switch (action.type) {
+    case "appoint":
+      return {
+        title: `Make ${name} an Assistant Manager?`,
+        description: `They will see all donors and donations and can do what Manager Operations does, except manage staff accounts. They keep their own role, ${action.user.roleLabel}, and are signed out now so the change applies.`,
+        label: "Appoint",
+        destructive: false,
+        success: "Assistant Manager appointed",
+        failure: "Couldn't appoint the Assistant Manager",
+      };
+    case "remove-assistant":
+      return {
+        title: `Remove ${name} as Assistant Manager?`,
+        description: `They go back to their own role, ${action.user.roleLabel}, and are signed out now.`,
+        label: "Remove",
+        destructive: true,
+        success: "Assistant Manager appointment ended",
+        failure: "Couldn't end the appointment",
+      };
     case "reset-mfa":
       return {
         title: `Reset two-step verification for ${name}?`,
@@ -333,9 +366,10 @@ function confirmCopy(action: Action, isSelf: boolean): ConfirmCopy | null {
     case "deactivate":
       return {
         title: `Deactivate ${name}?`,
-        description: action.user.invitation
+        description: (action.user.invitation
           ? "Their invitation link will stop working."
-          : "They will be signed out everywhere and will not be able to sign in until the account is reactivated. Their past activity stays in the audit log.",
+          : "They will be signed out everywhere and will not be able to sign in until the account is reactivated. Their past activity stays in the audit log.")
+          + (action.user.assistantSince ? " Their appointment as Assistant Manager ends." : ""),
         label: "Deactivate user",
         destructive: true,
         success: "User deactivated",
@@ -389,7 +423,11 @@ export function UsersView() {
   // Snapshot of "now" for the Locked badge; taken once so rendering stays pure.
   const [now] = useState(() => Date.now());
   const [action, setAction] = useState<Action | null>(null);
-  const close = () => setAction(null);
+  const [appointmentError, setAppointmentError] = useState("");
+  const close = () => {
+    setAction(null);
+    setAppointmentError("");
+  };
   const createOpen = !readOnly && params.new;
   const setCreateOpen = (open: boolean) => void setParams({ new: open ? true : null });
 
@@ -415,13 +453,21 @@ export function UsersView() {
   const runConfirmed = async () => {
     if (!action || !confirming) return;
     const { type, user } = action;
+    const appointment = type === "appoint" || type === "remove-assistant";
+    setAppointmentError("");
     try {
       if (type === "reset-mfa") await resetMfa.mutateAsync(user.id);
       else if (type === "revoke") await revoke.mutateAsync(user.id);
+      else if (appointment) await update.mutateAsync({ id: user.id, body: { assistantManager: type === "appoint" } });
       else await update.mutateAsync({ id: user.id, body: { isActive: type === "reactivate" } });
       toast.success(confirming.success, { description: user.fullName });
       close();
     } catch (error) {
+      if (appointment && isApiError(error) && error.status === 422) {
+        const field = error.problem.errors?.find(({ path }) => path === "assistantManager" || path === "body.assistantManager");
+        setAppointmentError(field?.message ?? error.message);
+        return;
+      }
       toastProblem(error, confirming.failure);
       close();
     }
@@ -567,7 +613,10 @@ export function UsersView() {
         open={confirming !== null}
         onOpenChange={(open) => !open && close()}
         title={confirming?.title ?? ""}
-        description={confirming?.description ?? ""}
+        description={<>
+          {confirming?.description}
+          {appointmentError && <span role="alert" className="mt-2 block font-medium text-fg">{appointmentError}</span>}
+        </>}
         confirmLabel={confirming?.label ?? "Confirm"}
         destructive={confirming?.destructive ?? false}
         loading={confirmBusy}

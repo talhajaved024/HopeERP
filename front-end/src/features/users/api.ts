@@ -1,4 +1,5 @@
 import {
+  ASSISTANT_MANAGER_ROLE,
   AVATAR_MAX_BYTES,
   IMAGE_MIME_TYPES,
   type AdminUser,
@@ -22,7 +23,7 @@ export interface UserFilters {
 }
 
 export function isUserRole(value: string): value is UserRole {
-  return isLookupCode(value);
+  return value !== ASSISTANT_MANAGER_ROLE && isLookupCode(value);
 }
 
 /** What the picture picker offers; the API checks the bytes again. */

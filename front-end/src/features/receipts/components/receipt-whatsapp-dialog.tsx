@@ -14,6 +14,7 @@ import {
   type ReceiptWhatsappSend,
 } from "@hope/shared";
 import { WhatsappIcon } from "@/components/icons/whatsapp-icon";
+import { defaultWhatsappNumber, WhatsappNumberField } from "@/components/whatsapp-number-field";
 import { QueryError } from "@/components/query-error";
 import Link from "@/components/shell/portal-link";
 import { Button } from "@/components/ui/button";
@@ -96,23 +97,14 @@ const blockers: Record<ReceiptWhatsappBlocker, string> = {
   "pdf-pending": "The receipt PDF is still being generated.",
 };
 
-function ServiceStatus({ service }: Pick<ReceiptWhatsappPreview, "service">) {
-  if (!service) return null;
-  if (!service.ready)
-    return (
-      <FormAlert tone="warning">
-        The club&apos;s WhatsApp number is offline. Sending will fail until it reconnects.
-      </FormAlert>
-    );
-  return (
-    <>
-      <p className="text-xs text-muted">WhatsApp connected · {service.peopleRemaining} people left today</p>
-      {service.peopleRemaining === 0 && (
-        <FormAlert tone="warning">Sending will be refused until {formatDateTime(service.resetAt)}.</FormAlert>
-      )}
-    </>
-  );
-}
+// Only these responses establish that the service did not send the message.
+const canChangeSender = new Set([
+  "whatsapp-failed",
+  "whatsapp-limit",
+  "whatsapp-not-connected",
+  "whatsapp-rejected",
+  "validation-failed",
+]);
 
 function waitLabel(seconds: number) {
   const minutes = seconds >= 60;
@@ -138,14 +130,18 @@ function SendForm({ receipt, preview, sendId, onClose, refresh, checking, previe
     handleSubmit,
     setValue,
     setError,
+    clearErrors,
     formState: { errors },
   } = useForm<ReceiptWhatsappSendInput, unknown, ReceiptWhatsappSend>({
     resolver: zodResolver(receiptWhatsappSendSchema),
-    defaultValues: { sendId, caption: preview.caption },
+    defaultValues: { sendId, caption: preview.caption, from: defaultWhatsappNumber(preview.numbers)?.id },
   });
   const caption = useWatch({ control, name: "caption" }) ?? "";
-  const [retryAt, setRetryAt] = useState(0);
+  const from = useWatch({ control, name: "from" }) ?? defaultWhatsappNumber(preview.numbers)?.id;
+  const ready = preview.numbers?.some((number) => number.id === from && number.ready);
+  const [deadlines, setDeadlines] = useState<Record<string, number>>({});
   const [now, setNow] = useState(0);
+  const retryAt = Math.max(deadlines[""] ?? 0, deadlines[from ?? ""] ?? 0);
   const wait = Math.ceil((retryAt - now) / 1000);
   const waiting = wait > 0;
   useEffect(() => {
@@ -158,10 +154,12 @@ function SendForm({ receipt, preview, sendId, onClose, refresh, checking, previe
   const problem = isApiError(send.error) ? send.error : null;
   const slug = problem?.slug;
   const uncertain = slug === "whatsapp-unconfirmed";
+  const locked = send.isPending || send.isSuccess || (send.isError && !canChangeSender.has(slug ?? ""));
   const blocked =
     slug === "whatsapp-no-phone" ? "no-phone" : slug === "whatsapp-not-configured" ? "not-configured" : preview.blocker;
   const disabled =
     !!blocked ||
+    !ready ||
     !preview.to ||
     !!previewError ||
     checking ||
@@ -171,25 +169,40 @@ function SendForm({ receipt, preview, sendId, onClose, refresh, checking, previe
     problem?.status === 404 ||
     problem?.status === 403;
 
+  function changeNumber(id: string) {
+    if (locked) return;
+    if (send.isError) {
+      setValue("sendId", crypto.randomUUID());
+      send.reset();
+    }
+    setNow(Date.now());
+    setValue("from", id);
+    clearErrors("from");
+  }
+
   const submit = handleSubmit((values) => {
-    if (disabled) return;
-    // Only a confirmed failure or an explicit resend after uncertain delivery starts a new send.
-    if (uncertain || slug === "whatsapp-failed") {
+    if (disabled || !from || uncertain) return;
+    if (slug === "whatsapp-failed") {
       values.sendId = crypto.randomUUID();
       setValue("sendId", values.sendId);
     }
-    send.mutate(values, {
+    // Pin the sender even when the first usable preview arrived after the dialog opened.
+    setValue("from", from);
+    send.mutate({ ...values, from }, {
       onSuccess: onClose,
       onError: (error) => {
         if (!isApiError(error)) return;
         if (error.slug === "conflict") refresh();
         if (error.slug === "validation-failed") {
-          if (!applyProblemToForm(error, setError, ["caption"])) setError("caption", { message: error.message });
+          if (!applyProblemToForm(error, setError, ["caption", "from"])) setError("caption", { message: error.message });
+          if (error.problem.errors?.some(({ path }) => path === "from" || path === "body.from")) refresh();
         }
         if (error.retryAfter) {
           const start = Date.now();
           setNow(start);
-          setRetryAt(start + error.retryAfter * 1000);
+          const key = error.slug === "whatsapp-limit" || error.slug === "whatsapp-not-connected" ? from : "";
+          const deadline = start + error.retryAfter * 1000;
+          setDeadlines((prev) => ({ ...prev, [key]: deadline }));
         }
       },
     });
@@ -205,7 +218,7 @@ function SendForm({ receipt, preview, sendId, onClose, refresh, checking, previe
           </p>
           {preview.masked && preview.to && (
             <p className="mt-1 text-xs text-muted">
-              Only part of the number is shown because you didn&apos;t add this donor.
+              Only part of the number is shown because your access excludes this donor’s contact details.
             </p>
           )}
         </div>
@@ -214,6 +227,17 @@ function SendForm({ receipt, preview, sendId, onClose, refresh, checking, previe
           <span className="min-w-0 flex-1 wrap-anywhere font-medium">{preview.fileName}</span>
           <span className="text-xs text-muted">PDF</span>
         </div>
+        {!blocked && !previewError && (
+          <WhatsappNumberField
+            numbers={preview.numbers}
+            value={from ?? ""}
+            onChange={changeNumber}
+            onRetry={refresh}
+            checking={checking}
+            disabled={locked}
+            error={errors.from?.message}
+          />
+        )}
         <div>
           <Field label="Message" error={errors.caption?.message}>
             {(field) => (
@@ -243,7 +267,6 @@ function SendForm({ receipt, preview, sendId, onClose, refresh, checking, previe
             </span>
           </div>
         </div>
-        <ServiceStatus service={preview.service} />
         {preview.lastSentAt && (
           <FormAlert tone="info">
             Sent on WhatsApp on {formatDateTime(preview.lastSentAt)}. Sending again sends another message.
@@ -271,24 +294,31 @@ function SendForm({ receipt, preview, sendId, onClose, refresh, checking, previe
                 </p>
               )}
               {problem?.message ?? "We couldn't confirm the send. Try again."}
-              {waiting && <p className="mt-1 font-medium">{waitLabel(wait)}</p>}
             </FormAlert>
           )}
+        {waiting && <p role="status" className="font-medium">{waitLabel(wait)}</p>}
       </DialogBody>
       <DialogFooter>
         <Button variant="secondary" onClick={onClose}>
           {send.isPending ? "Close" : "Cancel"}
         </Button>
-        <Button type="submit" disabled={disabled} loading={send.isPending}>
-          <WhatsappIcon />
-          {send.isPending
-            ? "Sending…"
-            : uncertain
-              ? "Send again anyway"
-              : send.isError && !blocked
-                ? "Try again"
-                : "Send on WhatsApp"}
-        </Button>
+        {uncertain ? (
+          <Button
+            type="button"
+            disabled={waiting}
+            onClick={() => {
+              setValue("sendId", crypto.randomUUID());
+              send.reset();
+            }}
+          >
+            Send again anyway
+          </Button>
+        ) : (
+          <Button type="submit" disabled={disabled} loading={send.isPending}>
+            <WhatsappIcon />
+            {send.isPending ? "Sending…" : send.isError && !blocked && ready ? "Try again" : "Send on WhatsApp"}
+          </Button>
+        )}
       </DialogFooter>
     </form>
   );

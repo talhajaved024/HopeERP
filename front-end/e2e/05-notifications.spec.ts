@@ -15,8 +15,6 @@ test.afterAll(async () => {
 
 const bell = (page: Page) => page.getByRole("button", { name: /^Notifications/ });
 
-// The super admin: Manager Operations sees only its own records (migration 0043), so it is not told
-// about a donor someone else added.
 test("a super admin hears about new donors live, without reloading", async ({ page: finance }) => {
   const page = superAdmin;
   await signIn(finance, "finance");

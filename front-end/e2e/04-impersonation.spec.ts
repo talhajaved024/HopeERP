@@ -1,5 +1,5 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { impersonate, openUserMenu, signIn, type Role } from "./helpers";
+import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
+import { expectAccessible, impersonate, openUserMenu, signIn, type Role } from "./helpers";
 
 async function signedInOwner(browser: Browser, baseURL: string | undefined, role: Role) {
   const context = await browser.newContext({ baseURL });
@@ -15,14 +15,43 @@ async function signedInOwner(browser: Browser, baseURL: string | undefined, role
 const shellReady = (view: Page, path: string) =>
   view.waitForResponse((r) => r.url().includes("/bff/notifications?") && new URL(view.url()).pathname.endsWith(path));
 
-// Keep a single super-admin session for the view and both scope changes.
+async function checkAccessScreen(page: Page, label: string, info: TestInfo) {
+  const size = page.viewportSize();
+  try {
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [1280, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expectAccessible(page, `${label} ${theme} ${width}`);
+        if (label === "roles" && width === 360) {
+          const shared = page.getByRole("combobox", { name: "Records Project manager sees" });
+          const role = page.getByText("Project manager", { exact: true });
+          const [control, heading] = await Promise.all([shared.boundingBox(), role.boundingBox()]);
+          expect(control!.y).toBeGreaterThan(heading!.y + heading!.height);
+          expect(control!.x + control!.width).toBeLessThanOrEqual(width);
+        }
+        if (process.env.ACCESS_SCREENSHOTS) {
+          await page.screenshot({ path: info.outputPath(`${label}-${theme}-${width}.png`), fullPage: true });
+        }
+      }
+    }
+  } finally {
+    if (size) await page.setViewportSize(size);
+    await page.emulateMedia({ colorScheme: null });
+  }
+}
+
+// Reuse the two administrators' sessions across the access checks.
 let superAdmin: Page;
+let manager: Page;
 test.beforeAll(async ({ browser }) => {
   superAdmin = await (await browser.newContext()).newPage();
   await signIn(superAdmin, "admin");
+  manager = await (await browser.newContext()).newPage();
+  await signIn(manager, "regular_admin");
 });
 test.afterAll(async () => {
-  await superAdmin.context().close();
+  await Promise.all([superAdmin.context().close(), manager?.context().close()]);
 });
 
 test("a super user acts in another user's full portal in an independent tab", async ({ browser, baseURL }) => {
@@ -72,18 +101,20 @@ test("a super user acts in another user's full portal in an independent tab", as
 });
 
 /** A super admin sets, on Admin → Roles, which records Manager Operations sees. */
-async function setManagerScope(scope: "All records" | "Own records") {
+async function setManagerScope(scope: "all" | "role" | "own") {
   await superAdmin.goto("/admin/roles");
   const select = superAdmin.getByRole("combobox", { name: "Records Manager Operations sees" });
-  if ((await select.inputValue()) === (scope === "All records" ? "all" : "own")) return;
-  await select.selectOption({ label: scope });
+  if ((await select.inputValue()) === scope) return;
+  await select.selectOption(scope);
   const confirmation = superAdmin.getByRole("alertdialog");
-  await confirmation.getByRole("button", { name: scope === "All records" ? "Show all records" : "Show own records only" }).click();
+  const labels = { all: "Show all records", role: "Share within the role", own: "Show own records only" };
+  await confirmation.getByRole("button", { name: labels[scope] }).click();
   await expect(confirmation).toHaveCount(0);
+  await expect(select).toHaveValue(scope);
 }
 
-test("Manager Operations views a non-administrator's full portal, read only, once its role sees all records", async ({ page }) => {
-  await signIn(page, "regular_admin");
+test("Manager Operations can view a portal read only by default and loses access under both narrower scopes", async ({}, info) => {
+  const page = manager;
   await page.goto("/admin/users");
   await expect(page.getByRole("button", { name: "Actions for E2E finance", exact: true })).toBeVisible();
   // The super admin does not exist for anyone else: no row, and no such role to filter by.
@@ -93,17 +124,64 @@ test("Manager Operations views a non-administrator's full portal, read only, onc
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Anomalies" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Roles" })).toHaveCount(0);
 
-  // Seeing only its own records (the default), Manager Operations cannot open anyone's portal.
-  await openUserMenu(page, "E2E finance");
-  await expect(page.getByRole("menuitem", { name: "Impersonate", exact: true })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-
+  await viewFinanceReadOnly(page);
+  await superAdmin.goto("/admin/roles");
+  await expect(superAdmin.getByRole("combobox", { name: "Records Project manager sees" })).toHaveValue("role");
+  await expect(superAdmin.getByRole("combobox", { name: "Records Manager Operations sees" })).toHaveValue("all");
+  await checkAccessScreen(superAdmin, "roles", info);
   try {
-    await setManagerScope("All records");
-    await page.reload();
-    await viewFinanceReadOnly(page);
+    for (const scope of ["role", "own"] as const) {
+      await setManagerScope(scope);
+      await page.reload();
+      await openUserMenu(page, "E2E finance");
+      await expect(page.getByRole("menuitem", { name: "Impersonate", exact: true })).toHaveCount(0);
+      await page.keyboard.press("Escape");
+    }
   } finally {
-    await setManagerScope("Own records");
+    await setManagerScope("all");
+  }
+});
+
+test("Manager Operations appoints an assistant who can manage settings but not staff, then ends the appointment", async ({ page }, info) => {
+  test.setTimeout(150_000);
+  await manager.goto("/admin/users");
+  const row = manager.getByRole("row").filter({ hasText: "E2E viewer" });
+  const badge = row.getByText("Assistant Manager", { exact: true });
+  await openUserMenu(manager, "E2E viewer");
+  await manager.getByRole("menuitem", { name: "Appoint as Assistant Manager" }).click();
+  const dialog = manager.getByRole("alertdialog");
+  await expect(dialog).toHaveAccessibleName("Make E2E viewer an Assistant Manager?");
+  await expect(dialog).toContainText("They keep their own role, Viewer");
+  await checkAccessScreen(manager, "appoint", info);
+  await dialog.getByRole("button", { name: "Appoint" }).click();
+  await expect(badge).toBeVisible();
+  await expect(row.getByText("Viewer", { exact: true })).toBeVisible();
+  await expect(manager.getByRole("option", { name: "Assistant Manager" })).toHaveCount(0);
+  try {
+    await expect(manager.getByText("Assistant Manager appointed")).toBeVisible();
+    await expectAccessible(manager, "Assistant Manager badge and success notification");
+    await signIn(page, "viewer");
+    const nav = page.getByRole("navigation", { name: "Main" });
+    for (const name of ["Vendors", "Lookups", "Import", "Audit log", "Announcements"]) {
+      await expect(nav.getByRole("link", { name, exact: true })).toBeVisible();
+    }
+    await expect(nav.getByRole("link", { name: "Users" })).toHaveCount(0);
+    for (const name of ["Lookups", "Import"]) {
+      await nav.getByRole("link", { name, exact: true }).click();
+      await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+    }
+    await page.goto("/admin/users");
+    await expect(page).toHaveURL(/\/dashboard$/);
+  } finally {
+    await expect(manager.getByText("Assistant Manager appointed")).toBeHidden();
+    await openUserMenu(manager, "E2E viewer");
+    await manager.getByRole("menuitem", { name: "Remove as Assistant Manager" }).click();
+    await expect(dialog).toHaveAccessibleName("Remove E2E viewer as Assistant Manager?");
+    await checkAccessScreen(manager, "remove", info);
+    await dialog.getByRole("button", { name: "Remove" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(badge).toHaveCount(0);
+    await expect(row.getByText("Viewer", { exact: true })).toBeVisible();
   }
 });
 

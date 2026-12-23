@@ -361,10 +361,10 @@ function ItemsTable({ tab, readOnly }: { tab: TabInfo; readOnly: boolean }) {
 /** Admin → Lookups: the lists behind the dropdowns of the project, payment and donation forms. */
 export function LookupsView() {
   const { permissions } = useSession();
-  const readOnly = !useCan("users:manage");
+  const readOnly = !useCan("settings:manage");
   const [selected, setSelected] = useQueryState("tab", { defaultValue: TABS[0]?.list ?? "project_names", history: "replace" });
   const tab = TABS.find((t) => t.list === selected) ?? TABS[0];
-  if (!tab || !permissions.includes("users:manage")) return null;
+  if (!tab || !permissions.includes("settings:manage")) return null;
 
   return (
     <>

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
-import type { DataScope, RoleSummary } from "@hope/shared";
+import { roleScopeUpdateSchema, type DataScope, type RoleSummary } from "@hope/shared";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
 import { useLookups } from "@/components/shell/lookups-context";
@@ -36,8 +36,17 @@ interface PendingChange {
 
 const accounts = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "account" : "accounts"}`;
 
+const confirmLabels: Record<DataScope, string> = {
+  all: "Show all records",
+  role: "Share within the role",
+  own: "Show own records only",
+};
+
 /** What switching means, in words, for the confirmation. */
 function consequence({ role, dataScope }: PendingChange): string {
+  if (dataScope === "role") {
+    return `${accounts(role.activeUsers)} with this role will see the donors and donations added by anyone with this role, with their payments, receipts and allocations. Other people's records disappear from their screens.`;
+  }
   return dataScope === "all"
     ? `${accounts(role.activeUsers)} with this role will see every donor's contact details and every donation, payment, receipt and allocation, whoever recorded them.${role.permissions.includes("users:manage") ? " They can also open a read-only view of other users' portals." : ""}`
     : `${accounts(role.activeUsers)} with this role will see only the donors they added and the donations they recorded, with their payments, receipts and allocations. Other people's records disappear from their screens at once.`;
@@ -76,18 +85,18 @@ export function RolesView() {
     <>
       <PageHeader
         title="Roles"
-        description="Choose, for each role, whether its accounts see every record or only the records they added."
+        description="Choose all records, shared within the role or own records for each role."
       />
       <Card>
         <CardHeader>
           <div>
             <CardTitle>What each role sees</CardTitle>
             <CardDescription>
-              With <strong className="font-medium text-fg">own records</strong>, a person sees the
-              donors they added and the donations they recorded, with the payments, receipts,
-              allocations and photos on them. Donor names and codes and every project stay visible
-              to everyone, so anyone can record a donation for any donor. A super admin always sees
-              all records.
+              <strong className="font-medium text-fg">All records</strong> includes every donor’s contact details and every donation.
+              {" "}<strong className="font-medium text-fg">Shared within the role</strong> includes records added by anyone with the same role.
+              {" "}<strong className="font-medium text-fg">Own records</strong> limits each person to records they added.
+              Payments, receipts, allocations and photos follow the donation. Donor names, codes and projects stay visible to everyone.
+              A super admin always sees all records.
             </CardDescription>
           </div>
         </CardHeader>
@@ -104,26 +113,26 @@ export function RolesView() {
           />
         ) : (
           <TableContainer>
-            <Table>
+            <Table className="max-sm:block">
               <TableCaption>Roles and the records they see</TableCaption>
-              <TableHeader>
+              <TableHeader className="max-sm:sr-only">
                 <tr>
                   <TableHead>Role</TableHead>
                   <TableHead className="hidden sm:table-cell">Accounts</TableHead>
                   <TableHead>Sees</TableHead>
                 </tr>
               </TableHeader>
-              <TableBody>
+              <TableBody className="max-sm:block">
                 {roles.map((role) => (
-                  <TableRow key={role.code}>
-                    <TableCell>
+                  <TableRow key={role.code} className="max-sm:block">
+                    <TableCell className="max-sm:block max-sm:pb-0">
                       <p className="font-medium">{role.label}</p>
                       <p className="max-w-prose text-xs text-muted">{role.description}</p>
                     </TableCell>
                     <TableCell className="hidden text-sm tabular-nums sm:table-cell">
                       {accounts(role.activeUsers)}
                     </TableCell>
-                    <TableCell className="w-56">
+                    <TableCell className="max-sm:block sm:w-56">
                       {role.isSuper || readOnly ? (
                         <Badge tone={role.dataScope === "all" ? "primary" : "neutral"}>
                           {statusLabel(role.dataScope, "data_scope")}
@@ -133,12 +142,10 @@ export function RolesView() {
                           aria-label={`Records ${role.label} sees`}
                           value={role.dataScope}
                           disabled={save.isPending}
-                          onChange={(event) =>
-                            setPending({
-                              role,
-                              dataScope: event.target.value === "all" ? "all" : "own",
-                            })
-                          }
+                          onChange={(event) => {
+                            const result = roleScopeUpdateSchema.safeParse({ dataScope: event.target.value });
+                            if (result.success) setPending({ role, ...result.data });
+                          }}
                         >
                           {scopes.map((scope) => (
                             <option key={scope.code} value={scope.code}>
@@ -155,8 +162,8 @@ export function RolesView() {
           </TableContainer>
         )}
         <p className="border-t border-border px-5 py-3 text-xs text-muted">
-          Each change is recorded in the audit log. A role that sees only its own records cannot
-          open a view of another user&apos;s portal.
+          Each change is recorded in the audit log. Opening another user&apos;s portal requires
+          access to all records and permission to manage staff accounts.
         </p>
       </Card>
 
@@ -169,7 +176,7 @@ export function RolesView() {
             : ""
         }
         description={pending ? consequence(pending) : ""}
-        confirmLabel={pending?.dataScope === "all" ? "Show all records" : "Show own records only"}
+        confirmLabel={pending ? confirmLabels[pending.dataScope] : "Confirm"}
         loading={save.isPending}
         onConfirm={() => (pending ? save.mutate(pending) : undefined)}
       />

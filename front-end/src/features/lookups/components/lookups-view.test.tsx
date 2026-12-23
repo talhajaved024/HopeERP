@@ -66,7 +66,7 @@ const session = (viewAs?: MeResponse["viewAs"]): MeResponse => ({
     avatarUrl: null,
     mfa: true,
   },
-  permissions: ["users:manage"],
+  permissions: ["settings:manage"],
   dataScope: "own",
   ...(viewAs ? { viewAs } : {}),
 });
@@ -201,9 +201,9 @@ describe("Admin → Lookups", () => {
     );
   });
 
-  it("does not read the series without users:manage", () => {
+  it("does not read the series without settings:manage", () => {
     renderWithQuery(
-      <SessionProvider session={{ ...session(), permissions: [] }}>
+      <SessionProvider session={{ ...session(), permissions: ["users:manage"] }}>
         <LookupsView />
       </SessionProvider>,
     );

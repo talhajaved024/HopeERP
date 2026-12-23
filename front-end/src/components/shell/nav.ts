@@ -54,8 +54,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/receipts", label: "Receipts", icon: ReceiptText, permission: "receipts:issue", shortcut: "c" },
   { href: "/reports", label: "Reports", icon: FileText, permission: "reports:generate", shortcut: "t" },
   { href: "/admin/users", label: "Users", icon: UserCog, permission: "users:manage", shortcut: "u", group: "Admin" },
-  { href: "/admin/import", label: "Import", icon: FileUp, permission: "users:manage", shortcut: "i", group: "Admin" },
-  { href: "/admin/lookups", label: "Lookups", icon: ListChecks, permission: "users:manage", shortcut: "k", group: "Admin" },
+  { href: "/admin/import", label: "Import", icon: FileUp, permission: "settings:manage", shortcut: "i", group: "Admin" },
+  { href: "/admin/lookups", label: "Lookups", icon: ListChecks, permission: "settings:manage", shortcut: "k", group: "Admin" },
   { href: "/admin/announcements", label: "Announcements", icon: Megaphone, permission: "announcements:manage", shortcut: "m", group: "Admin" },
   { href: "/admin/audit", label: "Audit log", icon: ScrollText, permission: "audit:read", shortcut: "l", group: "Admin" },
   // Super admins only: security:manage is granted to no other role.

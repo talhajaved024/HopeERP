@@ -61,7 +61,7 @@ function ContactRow({
 function ContactMissing({ mine }: { mine: boolean }) {
   return (
     <span className="text-muted">
-      {mine ? "Not provided" : "Shown only to the person who added this donor"}
+      {mine ? "Not provided" : "Your access does not include this donor’s contact details."}
     </span>
   );
 }

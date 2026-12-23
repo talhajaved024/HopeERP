@@ -60,7 +60,7 @@ function usersView(readOnly = false) {
       mfa: true,
     },
     permissions: ["users:manage"],
-    dataScope: "own",
+    dataScope: "all",
     ...(readOnly ? { viewAs: { id: "v", canWrite: false, expiresAt: at } } : {}),
   };
   return (
@@ -181,6 +181,67 @@ const self = {
   roleLabel: "Manager Operations",
   impersonable: false,
 } satisfies AdminUser;
+
+it("appoints and removes an assistant without changing the person's role or offering it in the filter", async () => {
+  const row = { ...account, canBeAssistant: true };
+  const saved = vi.fn();
+  server.use(
+    http.get(endpoint, () => HttpResponse.json({ data: [row], nextCursor: null })),
+    http.patch(endpoint + "/u2", async ({ request }) => {
+      const body = await request.json() as { assistantManager: boolean };
+      saved(body);
+      row.assistantSince = body.assistantManager ? at : null;
+      return HttpResponse.json(row);
+    }),
+  );
+  const user = userEvent.setup({ delay: null });
+  renderWithQuery(usersView());
+  const menu = () => screen.findByRole("button", { name: "Actions for Sara Ahmed" });
+  expect(normalizeUserFilters({ role: "assistant_manager" }).role).toBe("");
+  await user.click(await menu());
+  await user.click(screen.getByRole("menuitem", { name: "Appoint as Assistant Manager" }));
+  const appoint = await screen.findByRole("alertdialog", { name: "Make Sara Ahmed an Assistant Manager?" });
+  expect(appoint).toHaveTextContent("except manage staff accounts. They keep their own role, Finance, and are signed out now");
+  expect(saved).not.toHaveBeenCalled();
+  await user.click(within(appoint).getByRole("button", { name: "Appoint" }));
+  expect(await screen.findByText("Assistant Manager")).toBeVisible();
+  expect(saved).toHaveBeenCalledExactlyOnceWith({ assistantManager: true });
+  expect(screen.queryByRole("option", { name: "Assistant Manager" })).toBeNull();
+  expect(screen.getByRole("row", { name: /Sara Ahmed/ })).toHaveTextContent("Finance");
+  await user.click(await menu());
+  await user.click(screen.getByRole("menuitem", { name: "Remove as Assistant Manager" }));
+  const remove = await screen.findByRole("alertdialog", { name: "Remove Sara Ahmed as Assistant Manager?" });
+  expect(remove).toHaveTextContent("They go back to their own role, Finance, and are signed out now.");
+  await user.click(within(remove).getByRole("button", { name: "Remove" }));
+  await waitFor(() => expect(screen.queryByText("Assistant Manager")).toBeNull());
+  expect(saved).toHaveBeenLastCalledWith({ assistantManager: false });
+});
+
+it("shows a stale appointment error in the confirmation and clears it on cancel", async () => {
+  const row = { ...account, canBeAssistant: true };
+  server.use(
+    http.get(endpoint, () => HttpResponse.json({ data: [row], nextCursor: null })),
+    http.patch(endpoint + "/u2", () => HttpResponse.json({
+      title: "Validation failed", type: "validation-failed", status: 422,
+      errors: [{ path: "assistantManager", message: "Activate this account first" }],
+    }, { status: 422 })),
+  );
+  const user = userEvent.setup({ delay: null });
+  renderWithQuery(usersView());
+  await user.click(await screen.findByRole("button", { name: "Actions for Sara Ahmed" }));
+  await user.click(screen.getByRole("menuitem", { name: /Appoint/ }));
+  await user.click(await screen.findByRole("button", { name: "Appoint" }));
+  expect(await within(screen.getByRole("alertdialog")).findByRole("alert")).toHaveTextContent("Activate this account first");
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+it.each([account, { ...self, canBeAssistant: true }])("hides appointment actions for $fullName when ineligible or self", async (row) => {
+  server.use(http.get(endpoint, () => HttpResponse.json({ data: [row], nextCursor: null })));
+  renderWithQuery(usersView());
+  await userEvent.setup({ delay: null }).click(await screen.findByRole("button", { name: "Actions for " + row.fullName }));
+  expect(screen.queryByRole("menuitem", { name: /Assistant Manager/ })).toBeNull();
+});
 
 it.each([
   { target: self, edit: false },

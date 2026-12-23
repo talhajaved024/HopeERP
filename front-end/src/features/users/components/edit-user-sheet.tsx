@@ -68,7 +68,7 @@ function confirmCopy(
       title: `Deactivate ${user.fullName}?`,
       description: `They will be signed out everywhere and will not be able to sign in until the account is reactivated.${
         roleChange ? ` Their role also changes to ${roleLabel(patch.role ?? user.role)}.` : ""
-      } Their past activity stays in the audit log.`,
+      }${user.assistantSince ? " Their appointment as Assistant Manager ends." : ""} Their past activity stays in the audit log.`,
       label: "Deactivate user",
       destructive: true,
     };

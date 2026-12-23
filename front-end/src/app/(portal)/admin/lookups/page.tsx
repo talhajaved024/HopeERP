@@ -7,8 +7,8 @@ import { can } from "@/lib/rbac";
 export const metadata: Metadata = { title: "Lookups" };
 
 export default async function AdminLookupsPage() {
-  // The page never renders without `users:manage` (the API enforces it again on every call).
+  // The page never renders without `settings:manage` (the API enforces it again on every call).
   const { permissions, viewAs } = await requireSession();
-  if (!can(permissions, "users:manage")) redirect(viewAs ? `/view-as/${viewAs.id}/dashboard` : "/dashboard");
+  if (!can(permissions, "settings:manage")) redirect(viewAs ? `/view-as/${viewAs.id}/dashboard` : "/dashboard");
   return <LookupsView />;
 }

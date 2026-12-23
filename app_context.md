@@ -3109,3 +3109,36 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - Messages that waited for the daily limit go out when the limit allows, which can be at an unusual hour.
 - **Google Drive backup** is not built: it waits for the owner's choice of account.
 - The browser tests were not run; they run with the screens.
+
+## 2026-12-23 — Assistant Managers, shared records and a WhatsApp sender for receipts (FE-017)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-017-access-and-whatsapp-number.md`.**
+
+### Behaviour
+- Manager Operations can appoint or remove an Assistant Manager from Users. The badge appears beside the person’s own role. Deactivation warns that the appointment ends. Assistants can use Import and Lookups without access to staff accounts.
+- Roles offers all records, records shared within the role and own records. Project managers see explanations of shared donations, donor contacts, submissions and dashboard figures.
+- Staff choose the receipt sender from the club’s connected WhatsApp numbers. They can check remaining allowances and retry safely. The receipt list still shows only when the message was sent.
+
+### Files
+- In `front-end/src/`, updated Users, Roles, Lookups, Donors, Receipts, the settings page guards, navigation, `components/own-records-hint.tsx`, the shared toaster and lookup fixtures. Added `components/whatsapp-number-field.tsx` and `components/own-records-hint.test.tsx`.
+- Updated component tests, `front-end/e2e/{03-screens,04-impersonation,05-notifications,receipt-whatsapp}.spec.ts`, `hope-erp/docs/01-frontend.md`, the FE-017 report and handoff index.
+
+### Tests
+- Both typechecks and front-end lint passed. All 522 unit tests passed across 63 files, including coverage for the seven acceptance criteria.
+- All 50 browser tests passed. An additional scan found a success notification at 4.25:1 contrast. Fixed the shared success text colour and a clipped scope selector on phones. The final focused run passed all four impersonation, access and receipt tests. Reviewed Roles, appointment, removal and receipt dialog screenshots in both themes at 1280 and 360 px.
+
+### Not verified, and things to know
+- Tests used Chromium and the disposable stack’s Whatix stand-in. No live WhatsApp delivery, physical phone or screen reader was tested. Only the focused browser tests were repeated after the final fixes.
+- After unconfirmed delivery, “Send again anyway” unlocks the sender with a new send ID. Staff can then choose a number and press Send on WhatsApp.
+
+## 2026-12-23 — FE-017 reviewed and accepted
+
+**Reviewed by Claude Code.** No application code changed in the review.
+
+- All 7 acceptance criteria are met. Checked by reading all changed code and tests, running the checks, and looking at a sample of screenshots (Roles, appointment, removal and the receipt window) on desktop and phone in both themes.
+- **The whole browser suite on the final code:** 50 of 50 (Codex had repeated only the affected files after its last fixes). Front-end 522 unit tests, typecheck and lint pass.
+- The number a receipt is sent from stays locked whenever the outcome is unknown, so a retry can't reach the donor twice.
+- **Still to be released together with FE-018 to FE-020.** Until FE-019 there is no page to approve uploads on.
+
+### Not checked
+- A real phone, Safari and Firefox, and a message through the real Whatix.

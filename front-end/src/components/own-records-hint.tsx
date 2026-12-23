@@ -9,13 +9,18 @@ const TEXT = {
   dashboard: "Money figures are from the donations you recorded; projects are for the whole club.",
 } as const;
 
-/**
- * One sentence after a page's description when the signed-in user's role sees only its own
- * records (migration 0043), so a shorter list is never mistaken for missing data. Nothing for a
- * role that sees all records.
- */
+/** Explain why a list or total may cover only part of the club's records. */
 export function OwnRecordsHint({ on }: { on: keyof typeof TEXT }) {
-  const { dataScope } = useSession();
-  if (dataScope !== "own") return null;
-  return <> {TEXT[on]}</>;
+  const { dataScope, user } = useSession();
+  if (dataScope === "all") return null;
+  if (dataScope === "own") return <> {TEXT[on]}</>;
+
+  const who = `you or another ${user.roleLabel.toLowerCase()}`;
+  const shared = {
+    submissions: `You see submissions assigned to ${who}.`,
+    money: `You see donations recorded by ${who}, with their payments, receipts and allocations.`,
+    donors: `Every donor is listed. Email and phone are shown for donors added by ${who}.`,
+    dashboard: `Money figures cover donations recorded by ${who}. Projects are for the whole club.`,
+  };
+  return <> {shared[on]}</>;
 }

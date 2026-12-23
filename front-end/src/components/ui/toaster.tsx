@@ -20,6 +20,7 @@ export function Toaster() {
       toastOptions={{
         classNames: {
           toast: "!rounded-card !border-border !font-sans !shadow-soft",
+          success: "[--success-text:color-mix(in_oklab,var(--success)_50%,var(--text))]",
           title: "!font-semibold",
         },
       }}

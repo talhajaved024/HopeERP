@@ -57,6 +57,7 @@ describe("NewUserSheet", () => {
   it("explains each role and flags the roles that need an authenticator", async () => {
     const { user } = setup();
     expect(screen.getAllByRole("radio")).toHaveLength(4);
+    expect(screen.queryByRole("radio", { name: /Assistant Manager/ })).toBeNull();
     expect(screen.getByRole("radio", { name: /Viewer/ })).toBeChecked();
     expect(screen.queryByText(/must set up an authenticator app/)).not.toBeInTheDocument();
 

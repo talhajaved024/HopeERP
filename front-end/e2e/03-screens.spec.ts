@@ -69,6 +69,7 @@ test("donation form, staff review, acceptance and a returning donor", async ({ b
   }
   try {
     await signIn(pm, "project_manager");
+    await expect(pm.getByText(/recorded by you or another project manager/)).toBeVisible();
     await pm.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Donor submissions" }).press("Enter");
     await pm.getByRole("button", { name: "Create my link" }).press("Enter");
     const share = pm.getByRole("link", { name: "Share on WhatsApp" });
@@ -310,7 +311,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("the WhatsApp receipt window passes axe on desktop and phone", async () => {
+test("the WhatsApp receipt window passes axe on desktop and phone", async ({}, info) => {
   // The newest receipt may already have been sent by receipt-whatsapp. This scan only opens it.
   const size = page.viewportSize();
   try {
@@ -322,8 +323,11 @@ test("the WhatsApp receipt window passes axe on desktop and phone", async () => 
     await expect(dialog.getByRole("textbox", { name: "Message" })).toBeVisible();
     for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme });
-      await page.setViewportSize({ width: theme === "light" ? 1280 : 360, height: 800 });
-      await expectAccessible(page, "Send receipt on WhatsApp " + theme);
+      for (const width of [1280, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expectAccessible(page, `Send receipt on WhatsApp ${theme} ${width}`);
+        if (process.env.ACCESS_SCREENSHOTS) await page.screenshot({ path: info.outputPath(`sender-${theme}-${width}.png`) });
+      }
     }
     await dialog.getByRole("button", { name: "Cancel" }).click();
   } finally {

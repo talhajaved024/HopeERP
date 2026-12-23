@@ -34,6 +34,7 @@ const role = (overrides: Partial<RoleSummary>): RoleSummary => ({
 const ROLES: RoleSummary[] = [
   role({ code: "super_admin", label: "Super admin", isSuper: true, dataScope: "all", activeUsers: 1 }),
   role({}),
+  role({ code: "project_manager", label: "Project manager", dataScope: "role", permissions: ["donors:read"] }),
   role({ code: "finance", label: "Finance", permissions: ["donors:read"], activeUsers: 1 }),
 ];
 
@@ -86,6 +87,24 @@ describe("Admin → Roles", () => {
     await waitFor(() => expect(api.updateRoleScope).toHaveBeenCalledWith("admin", { dataScope: "all" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(refresh).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["role", "Manager Operations", "admin", "Share within the role", "2 accounts with this role will see the donors and donations added by anyone with this role"],
+    ["own", "Project manager", "project_manager", "Show own records only", "only the donors they added"],
+  ] as const)("saves %s only after confirming its effect", async (dataScope, label, code, button, copy) => {
+    api.updateRoleScope.mockResolvedValue(role({ dataScope, label, code }));
+    show();
+    const user = userEvent.setup({ delay: null });
+    const select = await screen.findByRole("combobox", { name: `Records ${label} sees` });
+    expect(within(select).getByRole("option", { name: "Shared within the role" })).toHaveValue("role");
+    expect(select).toHaveValue(dataScope === "own" ? "role" : "own");
+    await user.selectOptions(select, dataScope);
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent(copy);
+    expect(api.updateRoleScope).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: button }));
+    await waitFor(() => expect(api.updateRoleScope).toHaveBeenCalledExactlyOnceWith(code, { dataScope }));
   });
 
   it("changes nothing when the confirmation is cancelled", async () => {

@@ -117,9 +117,9 @@ The Roles column is from the original plan. Screens and buttons follow the permi
 | `/allocations` | admin, finance | donations with unallocated balance (left) → drag onto projects (right); split dialog with amount slider; optimistic update + rollback |
 | `/receipts` | finance | issue, live preview (HTML from `/receipts/:id/preview`), download, email, Send on WhatsApp, void (reason required), job progress toast |
 | `/reports` | admin, PM | completion-report builder for completed projects with preview + generate; exports of any filtered list |
-| `/admin/users` | `users:manage` | invite by email, resend invitations, edit roles, activate/deactivate, email password resets, reset MFA, sessions |
+| `/admin/users` | `users:manage` | invite by email, resend invitations, edit roles, appoint or remove Assistant Managers, activate/deactivate, email password resets, reset MFA, sessions |
 | `/admin/audit` | admin | filterable virtualized audit log, JSON diff viewer |
-| `/admin/import` | admin | upload CSV → dry-run report → commit |
+| `/admin/import` | `settings:manage` | upload CSV → dry-run report → commit |
 
 Added since this table was written (the portal lives in `front-end/`; this spec calls it `apps/portal`):
 
@@ -129,7 +129,7 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 | `/vendors` | `vendors:manage` | Vendor directory, search, status filter, missing details and Add vendor |
 | `/vendors/[id]` | `vendors:manage` | Contact and bank details, CNIC viewer, assigned projects, Edit and Switch off or on |
 | `/donors/link-requests` | `donors:write` | Portal requests: donors whose phone number matched an existing record, to confirm or reject |
-| `/admin/lookups` | `users:manage` | Projects with their types and serials, Paid Via, Source |
+| `/admin/lookups` | `settings:manage` | Projects with their types and serials, Paid Via, Source |
 | `/admin/roles` | `roles:manage` (super admin only) | whether each role sees all records or its own |
 | `/admin/anomalies` | `security:manage` (super admin only) | security anomalies, their events, blocked addresses with manual block and unblock |
 | `/admin/announcements` | `announcements:manage` (super admin, admin) | messages to donors: write, correct, set a last day, withdraw; state, writer and "read by" per announcement (`features/announcements`) |
@@ -150,6 +150,14 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 | `/my/donations/[id]` | donor | summary, receipts to download, projects and progress, photo and video viewer |
 
 Donor pages are rendered on the server (`lib/donor-auth.ts`); the browser posts account forms, phone updates, donations with their proof, and announcement read marks (`lib/donor-client.ts`, with the donor's own CSRF cookie). Status wording comes from the database with each record, because donors cannot read `/v1/lookups`. The CSP has `media-src` for videos from storage. Staff share media on the donation page (`features/donations/components/donation-media-card.tsx`).
+
+### Staff access and WhatsApp numbers as built (23 Dec 2026, FE-017)
+
+- **Users.** An Assistant Manager badge sits beside the underlying role. The row menu uses `canBeAssistant` and `assistantSince` to offer appointment or removal. Each confirmation explains the change and immediate sign-out. Deactivating an assistant ends the appointment, with a warning in Edit and in the row menu. Appointments are excluded from invitation, role selection and filtering.
+- **Settings.** Lookups, project serials and Import use `settings:manage`. Assistant Managers can reach these screens, Vendors, Audit log and Announcements. Users and opening another staff member’s portal require `users:manage`. Opening another portal also requires all records.
+- **Roles.** The super admin can confirm All records, Shared within the role or Own records for each other role. Small screens show the selector under the role description. Manager Operations and Assistant Manager start with all records. Project managers share records with colleagues in the same role. The dashboard, money screens, Donors and Donor submissions explain the session’s scope. Donor names and codes remain shared. Contact visibility and edit access follow `Donor.mine` and permissions.
+- **Receipt delivery.** The reusable `components/whatsapp-number-field.tsx` shows the preview’s numbers and remaining daily allowances above Message. It starts on the connected default or the first connected number. Disconnected choices are disabled. At zero, staff can still message recent recipients. If the list is unavailable, staff can retry loading it without losing the caption. A refused sender shows an error at Send from and refreshes the list. The receipt grid keeps the sent time only.
+- **Retries.** A timeout or send in progress keeps the number locked and reuses the send ID. After an unconfirmed delivery, **Send again anyway** prepares a new ID and unlocks the number before staff send again. Switching numbers after a definite failure starts a new send. The original number’s daily limit or disconnection wait still applies if staff switch back.
 
 ### Recording a donation in the donor portal as built (22 Dec 2026, FE-016)
 
@@ -205,7 +213,7 @@ Also as built:
 - **Password reset emails (FE-006).** With `users:manage`, the Users row menu and the Password section in Edit offer “Send password reset email” for active accounts with accepted invitations. The link goes to the address on file and lasts five minutes. Sending your own link keeps you signed in until you choose a new password, which ends sessions on every device. Sending a colleague a link signs them out everywhere immediately. The confirmation and success message distinguish these cases. Sending leaves Edit open with unsaved changes intact.
 - **Returning donors (FE-002).** On `/` and ordinary `/login`, a donor-only session resumes at `/my`, renewing access when needed. Staff sessions take precedence. The explicit donor sign-in page stays at `/login?as=donor`.
 - **Profile pictures** in the top bar, account menu and Users.
-- **Admin → Roles** (`/admin/roles`, `features/roles`, super admins only through `roles:manage`, shortcut `g e`): what each role sees, all records or own records, changed after a confirmation that spells out the effect. Money screens and the dashboard add one sentence to their description when the signed-in role sees only its own records (`components/own-records-hint.tsx`, from `MeResponse.dataScope`). Donors added by someone else show "Hidden" for email and phone and have no Edit or Remove (`Donor.mine`).
+- **Admin → Roles** (`/admin/roles`, `features/roles`, shortcut `g e`) uses `roles:manage`. The scope hints in `components/own-records-hint.tsx` use `MeResponse.dataScope` and the signed-in role’s label.
 - **Vendors (FE-009).** The Vendors link follows Projects in the sidebar (`g v`). New vendor opens `/vendors?new=true`. Search by name or ID stays out of the address bar. Status and 20-row cursor paging use the usual filters. Managers can add a vendor with a name and phone, then complete the picture, CNIC images and bank details later. The directory and record show what is missing. Read-only views hide all write actions.
 - **Private vendor information.** The browser requests the audited record only on the open page. Vendor links disable prefetch. Active screens renew signed image links before their five-minute expiry. The sheet prepares JPEG, PNG or WebP files on Save and reuses completed uploads after a validation failure. Replacing or removing a picture discards its pending key.
 - **Vendor on a project.** The optional searchable picker uses `/vendors/options` and shows the name and ID together. Choosing “No vendor” clears the assignment. Existing projects retain switched-off vendors. If options fail to load, saving omits `vendorId`. Staff see the name and ID or None on the project page. Only `vendors:manage` gets a link. The donor portal has no vendor information.
@@ -290,6 +298,7 @@ const csp = [
 - `next-intl`, English now; use logical CSS properties (`ms-`, `me-`, `ps-`) so Urdu RTL can be added.
 
 ## 9. Testing
+- **Staff access and receipt senders (FE-017).** Component tests cover appointment changes, settings navigation, all three scopes, contact wording, sender availability, errors and safe retries. `e2e/04-impersonation.spec.ts` exercises scope changes, appointment, sign-in, access and removal. `e2e/receipt-whatsapp.spec.ts` checks the selected sender against the test outbox. Axe scans cover the appointment and WhatsApp dialogs at 1280 and 360 px in both themes.
 - **Donor portal donation (FE-016).** Component tests in `features/donor-portal/components/donor-donation-form.test.tsx` cover donor credentials, renewal, required fields, retries, proof errors, submission privacy and refresh. `e2e/03-screens.spec.ts` follows the donor and staff through acceptance and rejection, checking the keyboard flow and axe at 1280 and 360 px in both themes. `e2e/06-donor-portal.spec.ts` covers unlinked accounts and direct entry.
 - **Donation form (FE-015).** Component tests in `features/donation-form/` and `features/submissions/` cover phone checks, validation, retries, keys, link management, portal submissions, permissions and staff decisions. The proof fallback test advances past 30 seconds. `e2e/01-auth.spec.ts` checks restricted routes. `e2e/03-screens.spec.ts` follows a project manager, a new donor and the same donor returning with a different phone format. It checks duplicate references, keyboard use, privacy, and both themes at 1280 and 360 px.
 - **Payment proofs (FE-014).** `features/payment-proofs/payment-proofs.test.tsx` covers uploads, validation, retries, duplicate confirmation, navigation, errors, limits and permissions. The Finance workflow in `e2e/02-workflow.spec.ts` records a PDF, opens it by keyboard from the amount and adds an image on donation detail. `e2e/03-screens.spec.ts` scans the card, upload, both file types and removal confirmation at 1280 and 360 px in light and dark.

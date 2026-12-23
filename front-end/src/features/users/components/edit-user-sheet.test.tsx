@@ -98,12 +98,14 @@ describe("EditUserSheet — another user", () => {
   });
 
   it("asks for confirmation before deactivating, and cancelling sends nothing", async () => {
-    const { user } = setup(OTHER, false);
+    const { user } = setup({ ...OTHER, assistantSince: USER.createdAt }, false);
+    expect(screen.queryByRole("option", { name: "Assistant Manager" })).toBeNull();
 
     await user.click(screen.getByRole("switch", { name: /Account status/ }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(await screen.findByRole("heading", { name: "Deactivate Vera Viewer?" })).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Their appointment as Assistant Manager ends.");
     await user.click(screen.getAllByRole("button", { name: "Cancel" }).at(-1) as HTMLElement);
 
     await waitFor(() => expect(screen.queryByRole("heading", { name: "Deactivate Vera Viewer?" })).not.toBeInTheDocument());
