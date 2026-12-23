@@ -3245,3 +3245,11 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Tested:** the server commands in a throwaway container. A key GitHub does not know changes nothing. The successful switch was only simulated.
 - **History:** a search of every commit by file name and for common key and token patterns found no private files or keys.
 - **Not verified:** the checks on GitHub's smaller machines. The next push shows it.
+
+## 2026-12-23 — The GitHub repository is private
+
+**Done by the owner, checked by Claude Code.**
+
+- The code, its files and its download can no longer be opened without signing in (all answer 404). The owner's PC still reads the repository.
+- The server's update check ran without an error after the switch, so it reads the private repository with its own read-only key. The live site is unchanged (`983c9a5`).
+- **Not verified:** a full deployment, and GitHub's checks on the smaller machines. The next push shows both.

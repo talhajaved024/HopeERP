@@ -16,7 +16,7 @@ first.
 
 | Setting | HOPE Club ERP |
 |---|---|
-| Repository | `https://github.com/talhajaved024/HopeERP` (private recommended: [appendix A](#appendix-a-private-repository-read-only-deploy-key)) |
+| Repository | `https://github.com/talhajaved024/HopeERP` (private since 23 Dec 2026; the server reads it with its own key, [appendix A](#appendix-a-private-repository-read-only-deploy-key)) |
 | Deployed branch | `production`, moved by CI only |
 | Host folder and Compose project | `/opt/hope-erp`, `hope-erp` |
 | Settings file | `/opt/hope-erp/.env` (root only, mode 600; never in Git or chat) |
@@ -413,7 +413,6 @@ Outline:
 - **Off-server copies.** Backups share the VPS disk, so losing the disk loses everything. Next step: a nightly copy of
   `files/` and `backups/` to Cloudflare R2 or another machine.
 - **GitHub branch rules** for `main` and `production`: block force-push and deletion.
-- **The repository is public.** Private is recommended: see appendix A.
 - **A rehearsed restore.** Run [Rebuild on a new server](#rebuild-on-a-new-server-from-backups) once on a spare server.
 
 ## Appendix A. Private repository: read-only deploy key
