@@ -2,10 +2,10 @@
 
 import { useCan } from "@/components/shell/session-context";
 
-import { useId, useRef, useState, type DragEvent } from "react";
+import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, ImagePlus, Images, Trash2, Upload } from "lucide-react";
-import type { ImageStage, ProjectImage } from "@hope/shared";
+import { ChevronLeft, ChevronRight, Images, Trash2, Play } from "lucide-react";
+import type { ProjectImage, ProjectVideo } from "@hope/shared";
 import { useLookups } from "@/components/shell/lookups-context";
 import { QueryError } from "@/components/query-error";
 import { Button } from "@/components/ui/button";
@@ -13,18 +13,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Select } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
 import { toastProblem } from "@/lib/form-errors";
-import { cn } from "@/lib/utils";
-import { deleteProjectImage, fetchProjectImages, projectKeys, updateProjectImage } from "@/features/projects/api";
-import { IMAGE_ACCEPT, uploadProjectImage, validateImageFile } from "@/features/projects/image-upload";
+import { bffDelete, bffGet, bffPatch } from "@/lib/bff-client";
+import { MediaFrame, duration } from "@/features/project-uploads/preview";
+import { ProjectUploads } from "./project-uploads";
+import { VideoCaption } from "./video-caption";
+import { deleteProjectImage, fetchProjectImages, projectKeys, projectPaths, updateProjectImage } from "@/features/projects/api";
 
 /** Signed image URLs live five minutes; refresh the listing before they lapse. */
 const REFRESH_MS = 4 * 60_000;
 
-type ImageList = { data: ProjectImage[] };
+type Asset = ProjectImage | ProjectVideo;
 
 function useProjectImages(projectId: string) {
   return useQuery({
@@ -85,262 +86,143 @@ function CompareSlider({ before, after }: { before: ProjectImage; after: Project
   );
 }
 
-/** Project photos: upload, order within a stage, compare before/after (docs/01-frontend.md §4). */
+const isVideo = (item: Asset): item is ProjectVideo => "posterUrl" in item;
+
 export function GalleryCard({ projectId, canWrite }: { projectId: string; canWrite: boolean }) {
   const canRemove = useCan("records:remove") && canWrite;
-  const queryClient = useQueryClient();
-  const key = projectKeys.images(projectId);
-  const query = useProjectImages(projectId);
-  const inputRef = useRef<HTMLInputElement>(null);
-  // Stages, their names and order come from the database (app.status_labels, kind image_stage).
-  const stages = useLookups().statuses("image_stage");
-  const stageCodes = stages.map((s) => s.code as ImageStage);
-  const stageLabel = (code: string) => stages.find((s) => s.code === code)?.label ?? code;
-  const [stage, setStage] = useState<ImageStage>("after");
-  const [uploading, setUploading] = useState(0);
-  const [dropping, setDropping] = useState(false);
-  const [viewing, setViewing] = useState<ProjectImage | null>(null);
-  const [deleting, setDeleting] = useState<ProjectImage | null>(null);
+  const client = useQueryClient();
+  const photos = useProjectImages(projectId);
+  const videos = useQuery({
+    queryKey: projectKeys.videos(projectId),
+    queryFn: ({ signal }) => bffGet<{ data: ProjectVideo[] }>(projectPaths.videos(projectId), signal),
+    refetchInterval: 50 * 60_000,
+  });
+  const { statuses, statusLabel } = useLookups();
+  const images = photos.data?.data ?? [];
+  const films = videos.data?.data ?? [];
+  const firstBefore = images.find(item => item.stage === "before");
+  const firstAfter = images.find(item => item.stage === "after");
+  const [opened, setOpened] = useState<string>();
+  const [deleting, setDeleting] = useState<Asset>();
+  const viewing = [...images, ...films].find(item => item.id === opened);
+  function refresh() {
+    for (const queryKey of [projectKeys.images(projectId), projectKeys.videos(projectId), projectKeys.report(projectId)])
+      void client.invalidateQueries({ queryKey });
+  }
+  const videoPath = (id: string) => projectPaths.videos(projectId) + "/" + id;
+  const reorder = (item: Asset, sortOrder: number) => isVideo(item)
+    ? bffPatch<ProjectVideo>(videoPath(item.id), { sortOrder })
+    : updateProjectImage(projectId, item.id, { sortOrder });
 
-  const images = query.data?.data ?? [];
-  const byStage = (s: ImageStage) => images.filter((image) => image.stage === s);
-  const firstBefore = byStage("before")[0];
-  const firstAfter = byStage("after")[0];
-  const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: key });
-    void queryClient.invalidateQueries({ queryKey: projectKeys.report(projectId) });
-  };
-
-  const upload = (files: File[]) => {
-    for (const file of files) {
-      const problem = validateImageFile(file);
-      if (problem) {
-        toast.error(problem);
-        continue;
-      }
-      setUploading((n) => n + 1);
-      toast.promise(
-        uploadProjectImage(projectId, stage, file).finally(() => {
-          setUploading((n) => n - 1);
-          refresh();
-        }),
-        {
-          loading: `Uploading ${file.name}…`,
-          success: `${file.name} added to ${stageLabel(stage)}`,
-          error: (error: unknown) => (error instanceof Error ? error.message : `${file.name} could not be uploaded`),
-        },
-      );
-    }
-  };
-
-  const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    setDropping(false);
-    upload([...event.dataTransfer.files]);
-  };
-
-  // Reorder = swap positions with the neighbour. Optimistic, rolled back if the API refuses.
   const move = useMutation({
-    mutationFn: async ({ image, neighbour }: { image: ProjectImage; neighbour: ProjectImage }) => {
-      await updateProjectImage(projectId, image.id, { sortOrder: neighbour.sortOrder });
-      await updateProjectImage(projectId, neighbour.id, { sortOrder: image.sortOrder });
+    mutationFn: async ({ item, neighbour }: { item: Asset; neighbour: Asset }) => {
+      await reorder(item, neighbour.sortOrder);
+      await reorder(neighbour, item.sortOrder);
     },
-    onMutate: async ({ image, neighbour }) => {
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData<ImageList>(key);
-      queryClient.setQueryData<ImageList>(key, (current) =>
-        current
-          ? {
-              data: current.data
-                .map((item) =>
-                  item.id === image.id
-                    ? { ...item, sortOrder: neighbour.sortOrder }
-                    : item.id === neighbour.id
-                      ? { ...item, sortOrder: image.sortOrder }
-                      : item,
-                )
-                .sort((a, b) => stageCodes.indexOf(a.stage) - stageCodes.indexOf(b.stage) || a.sortOrder - b.sortOrder),
-            }
-          : current,
-      );
-      return { previous };
-    },
-    onError: (error, _variables, context) => {
-      queryClient.setQueryData(key, context?.previous);
-      toastProblem(error, "Couldn't reorder the photos");
-    },
+    onError: error => toastProblem(error, "Couldn’t reorder the files"),
     onSettled: refresh,
   });
-
   const remove = useMutation({
-    mutationFn: (image: ProjectImage) => deleteProjectImage(projectId, image.id),
-    onSuccess: () => {
-      toast.success("Photo removed");
-      setDeleting(null);
+    mutationFn: (item: Asset) => isVideo(item) ? bffDelete(videoPath(item.id)) : deleteProjectImage(projectId, item.id),
+    onSuccess: (_, item) => {
+      toast.success(isVideo(item) ? "Video removed" : "Photo removed");
+      setDeleting(undefined);
     },
-    onError: (error) => toastProblem(error, "Couldn't remove the photo"),
+    onError: error => toastProblem(error),
     onSettled: refresh,
   });
 
+  function tiles(group: Asset[], label: string) {
+    return group.map((item, index) => {
+      const kind = isVideo(item) ? "video" : "photo";
+      return (
+        <li key={item.id} className="overflow-hidden rounded-input border border-border bg-surface">
+          <button type="button" onClick={() => setOpened(item.id)} className="relative block w-full"
+            aria-label={`View ${item.caption || label + " " + kind + " " + (index + 1)}${isVideo(item) ? " · " + duration(item.durationSeconds) : ""}`}>
+            {isVideo(item) ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element -- short-lived poster URL */}
+                <img alt="" className="aspect-[4/3] w-full object-cover" loading="lazy" src={item.posterUrl} />
+                <span className="absolute bottom-1 end-1 flex items-center gap-1 rounded bg-black/80 px-1 py-0.5 text-xs text-white tabular-nums">
+                  <Play aria-hidden className="size-3" />{duration(item.durationSeconds)}
+                </span>
+              </>
+            ) : <Photo image={item} variant="thumb" className="aspect-[4/3] w-full object-cover" />}
+          </button>
+          {canWrite && (
+            <div className="flex flex-wrap items-center justify-between p-1">
+              <Button variant="ghost" size="icon-sm" aria-label="Move earlier" disabled={!index || move.isPending}
+                onClick={() => move.mutate({ item, neighbour: group[index - 1]! })}><ChevronLeft aria-hidden /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label="Move later" disabled={index === group.length - 1 || move.isPending}
+                onClick={() => move.mutate({ item, neighbour: group[index + 1]! })}><ChevronRight aria-hidden /></Button>
+              {canRemove && <Button variant="ghost" size="icon-sm" aria-label={"Remove " + kind}
+                onClick={() => setDeleting(item)}><Trash2 aria-hidden /></Button>}
+            </div>
+          )}
+        </li>
+      );
+    });
+  }
+  const kind = deleting && isVideo(deleting) ? "video" : "photo";
   return (
     <Card>
       <CardHeader>
         <div>
-          <CardTitle>Photos</CardTitle>
-          <CardDescription>Before, during and after the work. Location data is removed before upload.</CardDescription>
+          <CardTitle>Photos and videos</CardTitle>
+          <CardDescription>Before, during and after the work. Only approved photos and videos appear in the gallery.</CardDescription>
         </div>
       </CardHeader>
-
-      <CardContent className="flex flex-col gap-4">
-        {canWrite ? (
-          <div
-            onDragOver={(event) => {
-              if (!event.dataTransfer.types.includes("Files")) return;
-              event.preventDefault();
-              setDropping(true);
-            }}
-            onDragLeave={() => setDropping(false)}
-            onDrop={onDrop}
-            className={cn(
-              "flex flex-wrap items-center gap-3 rounded-input border border-dashed border-border bg-muted/50 p-3 transition-colors",
-              dropping && "border-primary bg-primary/10",
-            )}
-          >
-            <Upload className="size-5 shrink-0 text-muted" aria-hidden="true" />
-            <p className="min-w-40 flex-1 text-sm text-muted">Drop photos here, or choose files. JPEG, PNG or WebP.</p>
-            <div className="w-32">
-              <Select value={stage} onChange={(event) => setStage(event.target.value as ImageStage)} aria-label="Stage for new photos">
-                {stages.map((s) => (
-                  <option key={s.code} value={s.code}>
-                    {s.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <Button variant="secondary" loading={uploading > 0} onClick={() => inputRef.current?.click()}>
-              <ImagePlus aria-hidden="true" />
-              Choose files
-            </Button>
-            <input
-              ref={inputRef}
-              type="file"
-              accept={IMAGE_ACCEPT}
-              multiple
-              className="sr-only"
-              tabIndex={-1}
-              aria-label="Choose photos to upload"
-              onChange={(event) => {
-                upload([...(event.target.files ?? [])]);
-                event.target.value = "";
-              }}
-            />
-          </div>
-        ) : null}
-
-        {query.isPending ? (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="aspect-[4/3] w-full" />
-            ))}
-          </div>
-        ) : query.isError ? (
-          <QueryError error={query.error} onRetry={() => void query.refetch()} />
-        ) : images.length === 0 ? (
-          <EmptyState icon={Images} title="No photos yet" description="Photos document the work and are needed for the completion report." />
-        ) : (
-          <>
-            {firstBefore && firstAfter ? (
-              <section aria-label="Before and after comparison">
-                <h3 className="mb-2 text-sm font-semibold">Before and after</h3>
-                <CompareSlider before={firstBefore} after={firstAfter} />
-              </section>
-            ) : null}
-
-            {stages.map(({ code, label }) => {
-              const group = byStage(code as ImageStage);
-              if (group.length === 0) return null;
-              return (
-                <section key={code} aria-label={`${label} photos`}>
-                  <h3 className="mb-2 text-sm font-semibold">
-                    {label} <span className="font-normal text-muted">· {group.length}</span>
-                  </h3>
-                  <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-                    {group.map((image, index) => (
-                      <li key={image.id} className="overflow-hidden rounded-input border border-border bg-surface">
-                        <button
-                          type="button"
-                          onClick={() => setViewing(image)}
-                          className="block w-full"
-                          aria-label={`View ${image.caption ?? `${label} photo ${index + 1}`}`}
-                        >
-                          <Photo image={image} variant="thumb" className="aspect-[4/3] w-full object-cover" />
-                        </button>
-                        {canWrite ? (
-                          <div className="flex items-center justify-between gap-1 px-1 py-1">
-                            <span className="flex">
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="Move earlier"
-                                disabled={index === 0 || move.isPending}
-                                onClick={() => group[index - 1] && move.mutate({ image, neighbour: group[index - 1]! })}
-                              >
-                                <ChevronLeft className="rtl:-scale-x-100" aria-hidden="true" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label="Move later"
-                                disabled={index === group.length - 1 || move.isPending}
-                                onClick={() => group[index + 1] && move.mutate({ image, neighbour: group[index + 1]! })}
-                              >
-                                <ChevronRight className="rtl:-scale-x-100" aria-hidden="true" />
-                              </Button>
-                            </span>
-                            {canRemove && (
-                              <Button variant="ghost" size="icon-sm" aria-label="Remove photo" onClick={() => setDeleting(image)}>
-                                <Trash2 aria-hidden="true" />
-                              </Button>
-                            )}
-                          </div>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
-          </>
+      <CardContent className="flex min-w-0 flex-col gap-4">
+        <ProjectUploads id={projectId} canWrite={canWrite} needsAfter={photos.isSuccess && !firstAfter} />
+        {photos.isError && <QueryError error={photos.error} onRetry={photos.refetch} />}
+        {videos.isError && <QueryError error={videos.error} onRetry={videos.refetch} />}
+        {(photos.isPending || videos.isPending) && <SkeletonGroup label="gallery"><Skeleton className="h-28" /></SkeletonGroup>}
+        {photos.isSuccess && videos.isSuccess && !images.length && !films.length && (
+          <EmptyState icon={Images} title="No approved photos or videos yet" description="Completion reports need an approved After photo." />
         )}
+        {firstBefore && firstAfter && (
+          <section aria-label="Before and after comparison">
+            <h3 className="mb-2 text-sm font-semibold">Before and after</h3>
+            <CompareSlider before={firstBefore} after={firstAfter} />
+          </section>
+        )}
+        {statuses("image_stage").map(({ code, label }) => {
+          const pictures = images.filter(item => item.stage === code);
+          const clips = films.filter(item => item.stage === code);
+          const count = pictures.length + clips.length;
+          return count ? (
+            <section key={code} aria-label={label + " photos and videos"}>
+              <h3 className="mb-2 text-sm font-semibold">{label} · {count}</h3>
+              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                {tiles(pictures, label)}
+                {tiles(clips, label)}
+              </ul>
+            </section>
+          ) : null;
+        })}
       </CardContent>
-
-      <Dialog open={viewing !== null} onOpenChange={(open) => !open && setViewing(null)}>
-        <DialogContent size="lg">
-          {viewing ? (
-            <>
-              <DialogHeader>
-                <DialogTitle>{stageLabel(viewing.stage)} photo</DialogTitle>
-                <DialogDescription>{viewing.caption ?? "No caption"}</DialogDescription>
-              </DialogHeader>
-              <DialogBody className="pb-6">
-                <Photo image={viewing} variant="medium" className="max-h-[68dvh] w-full rounded-input object-contain" />
-              </DialogBody>
-            </>
-          ) : null}
-        </DialogContent>
-      </Dialog>
-
+      {viewing && (
+        <Dialog open onOpenChange={() => setOpened(undefined)}>
+          <DialogContent size="lg">
+            <DialogHeader>
+              <DialogTitle>{statusLabel(viewing.stage, "image_stage")} {isVideo(viewing) ? "video" : "photo"}</DialogTitle>
+              <DialogDescription className="whitespace-pre-wrap [overflow-wrap:anywhere]">{viewing.caption || "No caption"}</DialogDescription>
+            </DialogHeader>
+            <DialogBody className="pb-6">
+              {isVideo(viewing) ? (
+                <>
+                  <MediaFrame item={{ url: viewing.url, thumbUrl: viewing.posterUrl, kind: "video" }} title={viewing.caption || "Video"} />
+                  {canWrite && <VideoCaption video={viewing} />}
+                </>
+              ) : <Photo image={viewing} variant="medium" className="max-h-[68dvh] w-full rounded-input object-contain" />}
+            </DialogBody>
+          </DialogContent>
+        </Dialog>
+      )}
       {canRemove && (
-        <ConfirmDialog
-          open={deleting !== null}
-          onOpenChange={(open) => !open && setDeleting(null)}
-          title="Remove this photo?"
-          description="The photo is deleted from the project. This cannot be undone."
-          confirmLabel="Remove"
-          destructive
-          loading={remove.isPending}
-          onConfirm={() => deleting && remove.mutate(deleting)}
-        />
+        <ConfirmDialog open={!!deleting} onOpenChange={() => setDeleting(undefined)} title={`Remove this ${kind}?`}
+          description={`The ${kind} is deleted from the project. This cannot be undone.`} confirmLabel="Remove"
+          destructive loading={remove.isPending} onConfirm={() => deleting && remove.mutate(deleting)} />
       )}
     </Card>
   );

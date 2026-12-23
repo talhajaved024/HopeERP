@@ -11,6 +11,10 @@ vi.mock(import("@/features/projects/image-upload"), async original => ({
   ...await original(), prepareImage: vi.fn(async () => new Blob(["photo"], { type: "image/jpeg" })),
 }));
 vi.mock("@/lib/put-with-progress", () => ({ putWithProgress: vi.fn() }));
+const create = vi.fn((file: File) => "blob:" + file.name);
+const revoke = vi.fn();
+Object.defineProperty(URL, "createObjectURL", { configurable: true, value: create });
+Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revoke });
 afterEach(() => vi.clearAllMocks());
 
 const labels = { before: "Before", during: "During", after: "After" };
@@ -20,10 +24,27 @@ function setup() {
   let n = 0;
   const presign = vi.fn(async (body: ProjectUploadPresign) => ({ uploadUrl: "/put", key: "quarantine/" + body.stage + ++n }));
   const confirm = vi.fn().mockResolvedValue({});
-  render(<UploadPicker labels={labels} target={{ presign, confirm }} />);
+  const { unmount } = render(<UploadPicker labels={labels} target={{ presign, confirm }} />);
   const picker = () => screen.getByLabelText("Choose from phone");
-  return { presign, confirm, picker, user: userEvent.setup() };
+  return { presign, confirm, picker, unmount, user: userEvent.setup() };
 }
+
+it("releases each local photo after cancellation, success or leaving the page", async () => {
+  const { user, picker, unmount } = setup();
+  vi.mocked(putWithProgress).mockResolvedValue(undefined);
+  await user.click(button("Before"));
+  await user.upload(picker(), [image("one.png"), image("two.png")]);
+  expect(screen.getByRole("img", { name: "Preview of one.png" })).toHaveAttribute("src", "blob:one.png");
+  await user.type(screen.getAllByLabelText(/Caption/)[0]!, "First");
+  expect(create).toHaveBeenCalledTimes(2);
+  await user.click(screen.getAllByRole("button", { name: "Cancel" })[0]!);
+  expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:one.png");
+  await user.click(button("Send 1 file"));
+  await waitFor(() => expect(revoke).toHaveBeenCalledWith("blob:two.png"));
+  await user.upload(picker(), image("three.png"));
+  unmount();
+  expect(revoke).toHaveBeenCalledWith("blob:three.png");
+});
 
 it("sends at most two, preserves stage and caption per file, retries only the failed video without selecting it again", async () => {
   const { user, presign, confirm, picker } = setup();

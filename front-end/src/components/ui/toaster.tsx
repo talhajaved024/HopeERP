@@ -22,6 +22,7 @@ export function Toaster() {
           toast: "!rounded-card !border-border !font-sans !shadow-soft",
           success: "[--success-text:color-mix(in_oklab,var(--success)_50%,var(--text))]",
           title: "!font-semibold",
+          closeButton: "min-h-7 min-w-7",
         },
       }}
     />

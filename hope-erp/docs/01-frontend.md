@@ -32,7 +32,7 @@ apps/portal/src/
 └─ proxy.ts                # Next.js 16 request proxy (formerly middleware.ts)
 ```
 
-As built, `front-end/src/app` also has `(auth)/donor/*` (register, verify, setup, forgot and reset password), `(donor)/my` with `donations/new`, `give/[token]`, `(portal)/vendors`, `donations/[id]`, `donations/submissions`, `donors/link-requests`, `admin/{lookups,announcements,anomalies,roles}` and `view-as`. The `@panel` slide-over was not built.
+As built, `front-end/src/app` also has `(auth)/donor/*` (register, verify, setup, forgot and reset password), `(donor)/my` with `donations/new`, `give/[token]`, `(portal)/vendors`, `media-review`, `donations/[id]`, `donations/submissions`, `donors/link-requests`, `admin/{lookups,announcements,anomalies,roles}` and `view-as`. The `@panel` slide-over was not built.
 
 Zod schemas and API types are imported from `@hope/shared` — never redeclared in the portal.
 
@@ -113,7 +113,7 @@ The Roles column is from the original plan. Screens and buttons follow the permi
 | `/donations` | admin, finance | list with status filters; **New donation** multi-step sheet: donor (combobox + inline create) → amount/currency/date/purpose → optional payment → review. Generates one `Idempotency-Key` per open form |
 | `/payments` | finance | record payment against donation with live "remaining" meter; reverse with reason; duplicate-ref warning |
 | `/projects` | admin, PM | table / kanban (drag between statuses → PATCH) / map (MapLibre, lazy) views |
-| `/projects/[id]` (and slide-over panel) | read, PM edits | details, progress slider, beneficiaries editor, image gallery (drag-drop upload, reorder, before/after compare), funding bar |
+| `/projects/[id]` (and slide-over panel) | read, PM edits | details, progress slider, beneficiaries editor, Photos and videos (upload for review, reorder within each kind, compare Before and After photos), funding bar |
 | `/allocations` | admin, finance | donations with unallocated balance (left) → drag onto projects (right); split dialog with amount slider; optimistic update + rollback |
 | `/receipts` | finance | issue, live preview (HTML from `/receipts/:id/preview`), download, email, Send on WhatsApp, void (reason required), job progress toast |
 | `/reports` | admin, PM | completion-report builder for completed projects with preview + generate; exports of any filtered list |
@@ -126,6 +126,7 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 | Route | Who (UI) | What |
 |---|---|---|
 | `/donations/[id]` | read | donation detail |
+| `/media-review` | `media:review` | Review photos, videos and families by project and status |
 | `/vendors` | `vendors:manage` | Vendor directory, search, status filter, missing details and Add vendor |
 | `/vendors/[id]` | `vendors:manage` | Contact and bank details, CNIC viewer, Portal access, assigned projects, Edit and Switch off or on |
 | `/donors/link-requests` | `donors:write` | Portal requests: donors whose phone number matched an existing record, to confirm or reject |
@@ -150,6 +151,14 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 | `/my/donations/[id]` | donor | summary, receipts to download, projects and progress, photo and video viewer |
 
 Donor pages are rendered on the server (`lib/donor-auth.ts`); the browser posts account forms, phone updates, donations with their proof, and announcement read marks (`lib/donor-client.ts`, with the donor's own CSRF cookie). Status wording comes from the database with each record, because donors cannot read `/v1/lookups`. The CSP has `media-src` for videos from storage. Staff share media on the donation page (`features/donations/components/donation-media-card.tsx`).
+
+### Review and project media as built (23 Dec 2026, FE-019)
+
+- **Review** follows Projects (`g w`). The page and navigation require `media:review`. A read-only view can inspect submissions and cannot make decisions. The bell opens the relevant project on Photos and videos or Families. The address keeps the project, tab, status and cursor. Waiting for review is the default.
+- **Photos and videos** shows 20 files per page, grouped by project. Use arrows and Enter to open a file, then left or right to browse. The reviewer can change the stage and caption before approval. A approves and R asks for a rejection reason. Selection numbers show the order that will reach the project. Select whole project checks for waiting files beyond the current page. Above 50 files, choose smaller batches. Each batch is one decision with one reason if rejected. A conflict clears the selection, shows the API message and refreshes the list with the same filters.
+- **Families** shows the household, contact, notes, project and vendor. Approval adds the submission to the project’s beneficiaries and count. Rejection requires a reason. Both decisions are final.
+- **On a project**, staff with `projects:write` use the same file picker, queue and preview as vendors. Each chosen photo has a local thumbnail beside its name. Sending, cancelling or leaving releases the object URL. Staff see their own processing, waiting, failed and rejected items, with reasons and removal of undecided files. Processing files refresh every five seconds. Reviewers get a linked waiting count. Their own uploads appear in the gallery as soon as processing finishes.
+- **Approved media** appears by stage, photos first. Videos have a still picture, play button and length. Staff can edit captions and order videos within a stage with `projects:write`. Removal also needs `records:remove`. Donors can play approved project videos from the donation. A completion report needs an approved After photo. The waiting hint uses only submissions visible to the current user.
 
 ### Vendor portal as built (23 Dec 2026, FE-018)
 
@@ -228,7 +237,7 @@ Also as built:
 - **Returning donors (FE-002).** On `/` and ordinary `/login`, a donor-only session resumes at `/my`, renewing access when needed. Staff sessions take precedence. The explicit donor sign-in page stays at `/login?as=donor`.
 - **Profile pictures** in the top bar, account menu and Users.
 - **Admin → Roles** (`/admin/roles`, `features/roles`, shortcut `g e`) uses `roles:manage`. The scope hints in `components/own-records-hint.tsx` use `MeResponse.dataScope` and the signed-in role’s label.
-- **Vendors (FE-009).** The Vendors link follows Projects in the sidebar (`g v`). New vendor opens `/vendors?new=true`. Search by name or ID stays out of the address bar. Status and 20-row cursor paging use the usual filters. Managers can add a vendor with a name and phone, then complete the picture, CNIC images and bank details later. The directory and record show what is missing. Read-only views hide all write actions.
+- **Vendors (FE-009).** The Vendors link follows Review (or Projects when Review is hidden) in the sidebar (`g v`). New vendor opens `/vendors?new=true`. Search by name or ID stays out of the address bar. Status and 20-row cursor paging use the usual filters. Managers can add a vendor with a name and phone, then complete the picture, CNIC images and bank details later. The directory and record show what is missing. Read-only views hide all write actions.
 - **Private vendor information.** The browser requests the audited record only on the open page. Vendor links disable prefetch. Active screens renew signed image links before their five-minute expiry. The sheet prepares JPEG, PNG or WebP files on Save and reuses completed uploads after a validation failure. Replacing or removing a picture discards its pending key.
 - **Vendor on a project.** The optional searchable picker uses `/vendors/options` and shows the name and ID together. Choosing “No vendor” clears the assignment. Existing projects retain switched-off vendors. If options fail to load, saving omits `vendorId`. Staff see the name and ID or None on the project page. Only `vendors:manage` gets a link. The donor portal has no vendor information.
 - **Admin → Lookups (FE-008).** The tabs are Projects, Paid Via and Source. Old `?tab=project_types` links open Projects. Expand a project name to add, rename, reorder or switch its types on and off. Edit type moves a type to another name. Choose project links a type in “Not linked yet”. Switching off a project hides its types from new projects while preserving their individual settings. Read-only users can expand groups. On small screens the row menu holds the actions.
@@ -312,6 +321,7 @@ const csp = [
 - `next-intl`, English now; use logical CSS properties (`ms-`, `me-`, `ps-`) so Urdu RTL can be added.
 
 ## 9. Testing
+- **Review and project media (FE-019).** Unit tests cover decision order, conflicts, permission boundaries, rejection reasons, gallery actions and thumbnail cleanup. `e2e/03-screens.spec.ts` and `e2e/media-review.ts` follow a vendor upload through staff review, project display and donor playback. The grid, viewer, family table and rejection dialog run through axe in both themes at 360 and 1280 px.
 - **Vendor portal (FE-018).** Unit tests cover all three sessions together, submit-only code checks, upload limits, cancellation, retries, decisions, family keys and access permissions. `e2e/03-screens.spec.ts` uses the seeded vendors to check setup, sign-in, renewal, access removal, sending and withdrawal. It scans the vendor pages at 360 and 1280 px in both themes.
 - **Staff access and receipt senders (FE-017).** Component tests cover appointment changes, settings navigation, all three scopes, contact wording, sender availability, errors and safe retries. `e2e/04-impersonation.spec.ts` exercises scope changes, appointment, sign-in, access and removal. `e2e/receipt-whatsapp.spec.ts` checks the selected sender against the test outbox. Axe scans cover the appointment and WhatsApp dialogs at 1280 and 360 px in both themes.
 - **Donor portal donation (FE-016).** Component tests in `features/donor-portal/components/donor-donation-form.test.tsx` cover donor credentials, renewal, required fields, retries, proof errors, submission privacy and refresh. `e2e/03-screens.spec.ts` follows the donor and staff through acceptance and rejection, checking the keyboard flow and axe at 1280 and 360 px in both themes. `e2e/06-donor-portal.spec.ts` covers unlinked accounts and direct entry.

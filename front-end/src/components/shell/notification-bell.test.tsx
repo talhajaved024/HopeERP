@@ -73,6 +73,19 @@ describe("NotificationBell", () => {
     expect(getMock.mock.calls[0]?.[2]).toMatchObject({ own: true });
   });
 
+  it.each([
+    ["media_submitted", "Photos or videos to review", "/media-review?project=p"],
+    ["families_submitted", "Families to review", "/media-review?tab=families&project=p"],
+  ])("uses the server label, icon and filtered link for %s", async (kind, label, href) => {
+    getMock.mockResolvedValue(list([item({ kind, label, href, tone: "warning" })], 1));
+    renderWithQuery(<NotificationBell />);
+    await userEvent.click(await screen.findByRole("button", { name: /Notifications/ }));
+    const row = screen.getByRole("button", { name: new RegExp(label) });
+    expect(row.querySelector("svg")).toBeTruthy();
+    await userEvent.click(row);
+    expect(push).toHaveBeenCalledWith(href);
+  });
+
   it("caps the badge at 99+", async () => {
     getMock.mockResolvedValue(list([item({})], 100));
     renderWithQuery(<NotificationBell />);

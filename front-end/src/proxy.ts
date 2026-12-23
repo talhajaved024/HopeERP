@@ -206,7 +206,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const options = { request: { headers: requestHeaders } };
   const destination = request.nextUrl.clone();
   destination.pathname = pathname.slice(scope.length) || "/dashboard";
-  if (scope && !/^\/(dashboard|donors|donations|payments|projects|vendors|receipts|reports|allocations|admin)(\/|$)/.test(destination.pathname))
+  if (scope && !/^\/(dashboard|donors|donations|payments|projects|media-review|vendors|receipts|reports|allocations|admin)(\/|$)/.test(destination.pathname))
     return new NextResponse(null, { status: 404 });
   const response = scope ? NextResponse.rewrite(destination, options) : NextResponse.next(options);
   withSecurityHeaders(response, csp, isDev);

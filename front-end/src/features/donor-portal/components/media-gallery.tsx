@@ -41,7 +41,7 @@ export function MediaGallery({ items }: { items: DonorMediaItem[] }) {
               aria-label={`Open ${item.kind === "video" ? "video" : "photo"}: ${describe(item)}`}
               className="group relative block aspect-[4/3] w-full overflow-hidden rounded-input border border-border bg-muted"
             >
-              {item.kind === "image" && item.thumbUrl ? (
+              {item.thumbUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={item.thumbUrl}
@@ -52,9 +52,10 @@ export function MediaGallery({ items }: { items: DonorMediaItem[] }) {
                   draggable={false}
                   className="absolute inset-0 size-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
-              ) : (
-                <span className="auth-backdrop absolute inset-0 grid place-items-center">
-                  <span className="inline-flex size-12 items-center justify-center rounded-full bg-white/15 text-white">
+              ) : null}
+              {item.kind === "video" && (
+                <span className="absolute inset-0 grid place-items-center bg-black/30">
+                  <span className="inline-flex size-12 items-center justify-center rounded-full bg-black/60 text-white">
                     <Play className="size-6 translate-x-0.5" aria-hidden="true" />
                   </span>
                 </span>
@@ -92,6 +93,7 @@ export function MediaGallery({ items }: { items: DonorMediaItem[] }) {
                     <video
                       key={current.id}
                       src={current.url}
+                      poster={current.thumbUrl ?? undefined}
                       controls
                       playsInline
                       preload="metadata"

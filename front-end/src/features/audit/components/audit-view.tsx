@@ -12,7 +12,7 @@ import { GRID_PAGE_SIZE } from "@/lib/page-cursor";
 import { useCursorPager } from "@/lib/use-cursor-pager";
 import { PageHeader } from "@/components/page-header";
 import { QueryError } from "@/components/query-error";
-import { Badge } from "@/components/ui/badge";
+import { ToneBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CodeText } from "@/components/ui/code-text";
@@ -50,7 +50,7 @@ function useActionLabel(): (action: string) => string {
 
 function ActionBadge({ action }: { action: string }) {
   const { label, tone } = useLookups().status(action.toLowerCase(), "audit_action");
-  return <Badge tone={tone}>{label}</Badge>;
+  return <ToneBadge tone={tone} label={label} />;
 }
 
 function EntryDialog({ entry, onClose }: { entry: AuditEntry | null; onClose: () => void }) {

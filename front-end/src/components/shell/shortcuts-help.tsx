@@ -2,7 +2,7 @@
 
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { visiblePages } from "@/components/shell/nav";
-import { useSession } from "@/components/shell/session-context";
+import { useCan, useSession } from "@/components/shell/session-context";
 import { useShellUi } from "@/components/shell/ui-store";
 
 function Keys({ children }: { children: string }) {
@@ -34,6 +34,12 @@ export function ShortcutsHelp() {
     ...pages.map((item): [string, string] => [`Go to ${item.label}`, `g ${item.shortcut}`]),
     ["Close a dialog or panel", "Esc"],
   ];
+
+  const mayDecide = useCan("media:review");
+  if (pages.some(item => item.href === "/media-review")) {
+    rows.push(["Review · move between files", "← →"], ["Review · open a file", "Enter"]);
+    if (mayDecide) rows.push(["Review · approve open file", "A"], ["Review · reject open file", "R"]);
+  }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

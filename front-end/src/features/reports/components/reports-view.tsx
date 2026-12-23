@@ -31,6 +31,7 @@ import {
   reportDownloadUrl,
   reportPreviewUrl,
 } from "@/features/projects/api";
+import { useUploadStatus } from "@/features/projects/components/project-uploads";
 import { useProjectList } from "@/features/projects/hooks/use-projects";
 import { waitForJob } from "@/features/receipts/api";
 
@@ -57,6 +58,7 @@ function ReportBuilder({ project }: { project: Project }) {
   const previewSummary = useDebouncedValue(summary, PREVIEW_DEBOUNCE_MS);
   const [generating, setGenerating] = useState(false);
 
+  const { waitingAfter } = useUploadStatus(project.id);
   const hasAfterPhoto = imagesQuery.data?.data.some((image) => image.stage === "after") ?? false;
   const report = reportQuery.data ?? null;
 
@@ -95,8 +97,8 @@ function ReportBuilder({ project }: { project: Project }) {
     <CardContent className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="flex flex-col gap-4">
         {hasAfterPhoto ? null : (
-          <FormAlert tone="warning" title='An "after" photo is needed'>
-            Upload at least one photo taken after the work on the{" "}
+          <FormAlert tone="warning" title="An approved After photo is needed">
+            {waitingAfter ? "An After photo is waiting for approval. Check its status on the " : "Add an After photo and wait for approval on the "}
             <Link
               href={`/projects/${project.id}`}
               className="font-medium underline underline-offset-4"
@@ -163,7 +165,7 @@ function ReportBuilder({ project }: { project: Project }) {
           />
         ) : (
           <div className="flex h-48 items-center justify-center rounded-input border border-dashed border-border text-sm text-muted">
-            The preview appears once the project has an “after” photo.
+            The preview appears once the project has an approved After photo.
           </div>
         )}
       </div>

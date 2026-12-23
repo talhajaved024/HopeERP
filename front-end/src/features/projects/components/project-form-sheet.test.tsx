@@ -230,6 +230,8 @@ it("shows the deployment area without a type in the grid, board, project details
   get("/projects", { ...empty, data: [project] });
   get("/projects/" + project.id, { ...project, allocatedReceived: "0.00", familiesServed: 0 });
   get("/projects/" + project.id + "/images", empty);
+  get("/projects/" + project.id + "/videos", empty);
+  get("/projects/" + project.id + "/uploads", empty);
   get("/projects/" + project.id + "/beneficiaries", empty);
   get("/allocations", empty);
   const { container } = renderWithQuery(
@@ -401,6 +403,8 @@ it.each([true, false])(
       familiesServed: 0,
     });
     get("/projects/" + project.id + "/images", empty);
+    get("/projects/" + project.id + "/videos", empty);
+    get("/projects/" + project.id + "/uploads", empty);
     get("/projects/" + project.id + "/beneficiaries", empty);
     get("/allocations", empty);
     renderWithQuery(

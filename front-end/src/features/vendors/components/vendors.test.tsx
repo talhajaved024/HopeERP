@@ -83,7 +83,7 @@ afterEach(() => {
 afterAll(() => server.close());
 
 it("gates navigation, the quick action, both pages and every vendor request by permission", async () => {
-  const item = NAV_ITEMS.findIndex((i) => i.href === "/projects") + 1;
+  const item = NAV_ITEMS.findIndex((i) => i.href === "/media-review") + 1;
   expect(NAV_ITEMS[item]).toMatchObject({
     href: "/vendors",
     permission: "vendors:manage",

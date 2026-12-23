@@ -33,6 +33,6 @@ status of its own row to **In progress**, **Blocked** or **Done, in review**.
 | [FE-016](FE-016-donor-portal-donation.md) | Donor portal: a donor records their own donation | Accepted | 2026-12-22 | 2026-12-22 | 2026-12-22 |
 | [FE-017](FE-017-access-and-whatsapp-number.md) | Assistant Manager, shared records, and "Send from" on WhatsApp | Accepted | 2026-12-23 | 2026-12-23 | 2026-12-23 |
 | [FE-018](FE-018-vendor-portal.md) | Vendor portal, and giving a vendor access | Accepted | 2026-12-23 | 2026-12-23 | 2026-12-23 |
-| [FE-019](FE-019-media-review.md) | Review of photos, videos and families; videos on the project page | Ready | 2026-12-23 | | |
+| [FE-019](FE-019-media-review.md) | Review of photos, videos and families; videos on the project page | Accepted | 2026-12-23 | 2026-12-23 | 2026-12-23 |
 | [FE-020](FE-020-whatsapp-to-project-donors.md) | A project's photos, videos and completion report to its donors on WhatsApp | Ready | 2026-12-23 | | |
 | [FE-021](FE-021-ui-kit-controls.md) | Our own dropdowns, calendars, checkboxes and other controls everywhere (after FE-019, before FE-020) | Ready | 2026-12-23 | | |

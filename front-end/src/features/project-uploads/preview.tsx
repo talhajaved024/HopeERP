@@ -2,6 +2,23 @@ import { ImageIcon, Play } from "lucide-react";
 import type { UploadInReview } from "@hope/shared";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
+type Media = Pick<UploadInReview, "url" | "thumbUrl" | "kind">;
+
+export function duration(seconds: number) {
+  return Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+}
+
+export function MediaFrame({ item, title }: { item: Media; title: string }) {
+  if (!item.url) return null;
+  return item.kind === "video" ? (
+    <video key={item.url} controls playsInline preload="metadata" poster={item.thumbUrl ?? undefined}
+      src={item.url} aria-label={title} className="max-h-[55dvh] w-full rounded-input bg-black" />
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element -- private signed photo
+    <img src={item.url} alt={title} className="max-h-[55dvh] w-full object-contain" />
+  );
+}
+
 export function UploadPreview({ item }: { item: UploadInReview }) {
   const video = item.kind === "video";
   const title = item.caption || (video ? "Video" : "Photo");
@@ -21,12 +38,7 @@ export function UploadPreview({ item }: { item: UploadInReview }) {
       <DialogContent size="lg" aria-describedby={undefined}>
         <DialogHeader><DialogTitle className="[overflow-wrap:anywhere]">{title}</DialogTitle></DialogHeader>
         <DialogBody>
-          {video ? (
-            <video controls playsInline preload="metadata" poster={item.thumbUrl} src={item.url} aria-label={title} className="max-h-[65dvh] w-full" />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element -- private signed photo
-            <img src={item.url} alt={title} className="max-h-[65dvh] w-full object-contain" />
-          )}
+          <MediaFrame item={item} title={title} />
         </DialogBody>
       </DialogContent>
     </Dialog>

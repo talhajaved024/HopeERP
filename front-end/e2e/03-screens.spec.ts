@@ -1,5 +1,6 @@
 import { COOKIE_VENDOR_ACCESS } from "@hope/shared";
 import { vendorAccounts } from "./helpers";
+import { reviewInBrowser } from "./media-review";
 import { vendorImages } from "./vendor-images";
 import { randomUUID } from "node:crypto";
 import { invitationPath } from "./invitation";
@@ -337,7 +338,7 @@ test("the WhatsApp receipt window passes axe on desktop and phone", async ({}, i
   }
 });
 
-test("vendor portal on a phone, setup, access, uploads and families", async ({}, info) => {
+test("vendor portal on a phone, setup, access, uploads and families, staff review and project videos", async ({ browser }, info) => {
   test.setTimeout(240_000);
   const { vendor, vendorSetup } = vendorAccounts();
   // Keep the signed-in staff page open in the same browser for access management.
@@ -414,14 +415,17 @@ test("vendor portal on a phone, setup, access, uploads and families", async ({},
     await button("Before").click();
     const { file } = await vendorImages(phone);
     const picker = phone.locator("input[type=file][multiple]");
-    await picker.setInputFiles([file, { ...file, name: "second.png" }]);
+    await picker.setInputFiles([file, ...["second.png", "entrance.png", "site.png"].map(name => ({ ...file, name }))]);
+    await expect(phone.getByRole("img", { name: /^Preview of/ })).toHaveCount(4);
+    await phone.getByLabel("Caption").nth(2).fill("Entrance");
+    await phone.getByLabel("Caption").nth(3).fill("Site");
     await phone.getByLabel("Caption").first().fill("Before the work");
     await button("During").click();
     await picker.setInputFiles({ name: "field.mp4", mimeType: "video/mp4", buffer: Buffer.from("e2e video") });
     await scan("files");
-    await button("Send 3 files").click();
+    await button("Send 5 files").click();
     await expect(phone.getByText("Before the work")).toBeVisible();
-    await expect(phone.getByText("Waiting for approval")).toHaveCount(3, { timeout: 60_000 });
+    await expect(phone.getByText("Waiting for approval")).toHaveCount(5, { timeout: 60_000 });
     await phone.getByRole("button", { name: /Open video/ }).click();
     await expect(phone.locator("video")).toBeVisible();
     await phone.keyboard.press("Escape");
@@ -439,9 +443,10 @@ test("vendor portal on a phone, setup, access, uploads and families", async ({},
       await phone.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
       await expect(phone.getByText(text)).toHaveCount(0);
     }
+    await reviewInBrowser(browser, page, phone, vendor.projectId, info);
     await button("Sign out").click();
     await expect(phone).toHaveURL(/\/vendor\/login$/);
-    await page.reload();
+    await page.goto("/vendors/" + vendorSetup.vendorId);
     await expect(page.getByRole("heading", { name: "Portal access" })).toBeVisible();
   } finally {
     await phone.close();

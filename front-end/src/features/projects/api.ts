@@ -55,6 +55,8 @@ export const projectKeys = {
   detail: (id: string) => ["projects", "detail", id] as const,
   beneficiaries: (id: string) => ["projects", "beneficiaries", id] as const,
   allocations: (id: string) => ["projects", "allocations", id] as const,
+  videos: (id: string) => ["projects", "videos", id] as const,
+  uploads: (id: string) => ["projects", "uploads", id] as const,
   images: (id: string) => ["projects", "images", id] as const,
   report: (id: string) => ["projects", "report", id] as const,
 };
@@ -68,6 +70,8 @@ export const projectPaths = {
   beneficiary: (id: string, beneficiaryId: string) =>
     `/projects/${encodeURIComponent(id)}/beneficiaries/${encodeURIComponent(beneficiaryId)}`,
   allocations: (id: string) => `/allocations${toQueryString({ projectId: id, limit: 100 })}`,
+  videos: (id: string) => `/projects/${encodeURIComponent(id)}/videos`,
+  uploads: (id: string) => `/projects/${encodeURIComponent(id)}/uploads`,
   images: (id: string) => `/projects/${encodeURIComponent(id)}/images`,
   image: (id: string, imageId: string) =>
     `/projects/${encodeURIComponent(id)}/images/${encodeURIComponent(imageId)}`,

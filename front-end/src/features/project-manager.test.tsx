@@ -183,6 +183,8 @@ function projectData(status: string) {
     createdAt: at,
     updatedAt: at,
   });
+  get("/projects/pr/videos", { data: [] });
+  get("/projects/pr/uploads", { data: [] });
   get("/projects/pr/images", {
     data: [{ id: "image", stage: "before", urls: { thumb: "/test.png" }, caption: "Site" }],
   });
@@ -193,10 +195,11 @@ it.each([false, true])(
   "project upload and beneficiary edits remain available with records:remove = %s",
   async (remove) => {
     projectData("planned");
-    show(<ProjectDetailView id="pr" />, remove ? ["records:remove"] : []);
+    const user = show(<ProjectDetailView id="pr" />, remove ? ["records:remove"] : []);
     expect(await screen.findByRole("button", { name: "Edit beneficiary Ali" })).toBeVisible();
     expect(await screen.findByRole("button", { name: "View Site" })).toBeVisible();
-    expect(screen.getByLabelText("Choose photos to upload")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Before" }));
+    expect(screen.getByRole("button", { name: "Choose files" })).toBeEnabled();
     expect(!!screen.queryByRole("button", { name: "Remove photo" })).toBe(remove);
     expect(!!screen.queryByRole("button", { name: "Remove beneficiary Ali" })).toBe(remove);
     expect(await screen.findByRole("button", { name: "Change amount" })).toBeVisible();

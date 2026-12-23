@@ -1,14 +1,4 @@
-import {
-  IMAGE_MAX_BYTES,
-  IMAGE_MAX_EDGE,
-  IMAGE_MIME_TYPES,
-  type ImagePresigned,
-  type ImageStage,
-  type JobStatus,
-} from "@hope/shared";
-import { bffPost } from "@/lib/bff-client";
-import { projectPaths } from "@/features/projects/api";
-import { waitForJob } from "@/features/receipts/api";
+import { IMAGE_MAX_BYTES, IMAGE_MAX_EDGE, IMAGE_MIME_TYPES } from "@hope/shared";
 
 const ACCEPTED: readonly string[] = IMAGE_MIME_TYPES;
 /** What the file picker offers. The server decides what is really accepted. */
@@ -51,32 +41,4 @@ export async function prepareImage(file: File): Promise<Blob> {
   } finally {
     bitmap.close();
   }
-}
-
-/**
- * presign → PUT straight to object storage (the file never passes through the portal or the
- * API) → confirm → wait for the image job, which validates and publishes it.
- */
-export async function uploadProjectImage(projectId: string, stage: ImageStage, file: File): Promise<void> {
-  const blob = await prepareImage(file);
-  const presigned = await bffPost<ImagePresigned>(`${projectPaths.images(projectId)}/presign`, {
-    mimeType: blob.type,
-    bytes: blob.size,
-    stage,
-  });
-
-  const put = await fetch(presigned.uploadUrl, {
-    method: "PUT",
-    body: blob,
-    headers: { "content-type": blob.type },
-    // Storage is another origin: no cookies, no referrer.
-    credentials: "omit",
-    referrerPolicy: "no-referrer",
-  });
-  if (!put.ok) throw new Error(`${file.name}: the upload was refused (${put.status})`);
-
-  const { jobId } = await bffPost<{ jobId: string }>(`${projectPaths.images(projectId)}/confirm`, { key: presigned.key });
-  const job: JobStatus = await waitForJob(jobId);
-  const result = job.result as { accepted?: boolean; reason?: string } | undefined;
-  if (!result?.accepted) throw new Error(`${file.name}: ${result?.reason ?? "the image was rejected"}`);
 }

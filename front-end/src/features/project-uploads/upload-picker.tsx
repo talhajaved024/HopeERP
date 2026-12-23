@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Camera, Images, Send } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
+import { Camera, Film, Images, Send } from "lucide-react";
 import {
   MEDIA_CAPTION_MAX, PROJECT_VIDEO_MAX_BYTES, PROJECT_VIDEO_MAX_SECONDS, PROJECT_VIDEO_MIME_TYPES, type ImageStage,
 } from "@hope/shared";
@@ -28,9 +28,23 @@ function StagePicker({ labels, stage, choose }: { labels: StageLabels; stage?: I
   );
 }
 
-function FileButton({ camera, choose }: { camera?: boolean; choose: (files: File[]) => void }) {
+function ChosenFile({ file }: { file: File }) {
+  const preview = useCallback((node: HTMLImageElement | null) => {
+    if (!node) return;
+    const url = URL.createObjectURL(file);
+    node.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  if (!file.type.startsWith("image/")) return <Film aria-hidden className="size-6 shrink-0 text-muted" />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- a local file, revoked as soon as this row leaves the queue
+    <img alt={`Preview of ${file.name}`} className="size-16 shrink-0 rounded-input object-cover" ref={preview} />
+  );
+}
+
+function FileButton({ camera, choose, desktop }: { camera?: boolean; desktop?: boolean; choose: (files: File[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
-  const label = camera ? "Take photo" : "Choose from phone";
+  const label = camera ? "Take photo" : desktop ? "Choose files" : "Choose from phone";
   return (
     <>
       <input hidden type="file" ref={input} aria-label={label} capture={camera ? "environment" : undefined}
@@ -46,7 +60,7 @@ function FileButton({ camera, choose }: { camera?: boolean; choose: (files: File
   );
 }
 
-export function UploadPicker({ labels, target }: { labels: StageLabels; target: UploadTarget }) {
+export function UploadPicker({ labels, target, desktop }: { labels: StageLabels; target: UploadTarget; desktop?: boolean }) {
   const [stage, setStage] = useState<ImageStage>();
   const { items, choose, send, discard, change } = useUploadQueue(target);
   const count = items.filter(item => item.state === "ready").length;
@@ -55,16 +69,24 @@ export function UploadPicker({ labels, target }: { labels: StageLabels; target: 
       <StagePicker labels={labels} stage={stage} choose={setStage} />
       {stage && (
         <>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-2" onDragOver={event => event.preventDefault()}
+            onDrop={event => {
+              event.preventDefault();
+              choose(stage, Array.from(event.dataTransfer.files));
+            }}>
+            {desktop && <p className="rounded-input border border-dashed border-border p-3 text-sm text-muted sm:col-span-2">Drop photos or videos here, or choose files.</p>}
             <FileButton camera choose={files => choose(stage, files)} />
-            <FileButton choose={files => choose(stage, files)} />
+            <FileButton desktop={desktop} choose={files => choose(stage, files)} />
           </div>
           <p className="text-xs leading-5 text-muted">JPEG, PNG or WebP photos. MP4, MOV or WebM videos up to {PROJECT_VIDEO_MAX_BYTES / 1024 ** 2} MB and {PROJECT_VIDEO_MAX_SECONDS / 60} minutes each.</p>
         </>
       )}
       {items.map(({ id, file, stage: when, caption, state, progress, error }) => (
         <div key={id} className="grid min-w-0 gap-2 rounded-input border border-border p-3 text-sm">
-          <p className="font-medium [overflow-wrap:anywhere]">{labels[when]} · {file.name}</p>
+          <div className="flex items-center gap-3">
+            {state !== "invalid" && <ChosenFile file={file} />}
+            <p className="font-medium [overflow-wrap:anywhere]">{labels[when]} · {file.name}</p>
+          </div>
           {(state === "ready" || state === "failed") && (
             <Field label="Caption" optional>
               {control => <Input {...control} className="h-11 text-base" maxLength={MEDIA_CAPTION_MAX} value={caption}

@@ -3193,3 +3193,45 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 
 ### Files
 - `team/handoffs/FE-021-ui-kit-controls.md` (new), `FE-020-whatsapp-to-project-donors.md` (depends on FE-021), `team/handoffs/README.md`.
+
+## 2026-12-23 — Review of photos, videos and families (FE-019)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-019-media-review.md`.**
+
+### Behaviour
+- With `media:review`, staff open Review after Projects or from a notification for a specific project. They can edit a stage or caption before approval, select files in order, approve a whole project or give one reason for a rejected batch. A 409 shows the conflict and reloads the current filters. No part of the decision is resubmitted.
+- Families has its own tab. Approval adds the household to the project. The phone layout keeps the details and decision together.
+- Vendor and staff pickers show each chosen photo beside its name. On a project, uploaders see the files they sent, processing progress and rejection reasons. Other staff need review permission to see waiting files. Reviewers’ own uploads appear when processing finishes.
+- The gallery shows approved photos and videos by stage. Donors can play project videos from their donation. Reports still require an approved After photo.
+
+### Files
+- Added `front-end/src/app/(portal)/media-review/` and `front-end/src/features/media-review/`. Updated `proxy.ts`, navigation, shortcuts, audit badges and notification tests. Increased the shared toast close button to at least 28 px after axe flagged a small target during review.
+- Updated the shared `features/project-uploads/` picker and preview, project gallery, uploads and video captions, report guidance and donor media viewer. Removed the old staff photo upload calls.
+- Extended `front-end/e2e/03-screens.spec.ts` with `front-end/e2e/media-review.ts`. Updated `hope-erp/docs/01-frontend.md` and the handoff and index.
+
+### Tests
+- Both typechecks and front-end lint passed. All 563 unit tests in 69 files passed, including conflict handling, permissions, selection order, video controls and thumbnail cleanup.
+- The full Chromium suite passed all 51 tests in 8.2 minutes. The Review grid, viewer, family table and reason dialog passed axe in light and dark at 360 and 1280 px.
+
+### Not verified, and things to know
+- Whole-project selection stops above 50 waiting files and asks for smaller batches so each decision stays atomic. The reviewer count reads all pages of waiting files for that project.
+- Chromium played a generated WebM through the test storage fixture because the disposable worker writes a marker. Live storage, MP4 processing, a physical phone, Firefox, Safari and screen readers were not checked.
+- All 13 routes in the separate performance suite remain above the 170 kB JavaScript budget. Paint and layout shift passed. The FE-019 report lists each result.
+
+## 2026-12-23 — FE-019 reviewed and accepted; pictures no longer load again every 5 seconds
+
+**By Claude Code.**
+
+### Review of FE-019
+- All 9 acceptance criteria are met. Checked by reading all changed code and tests, running the checks, and looking at screenshots of the grid, viewer and Families (desktop and phone).
+- **My own runs:** browser suite 51 of 51, front-end 563 unit tests, typecheck and lint pass.
+
+### Fixed in the API (`backend/src/lib/storage.ts`)
+- **Fault:** every answer carried newly signed links. While a video was being prepared, the vendor and project pages read their list every 5 seconds, so the browser loaded every picture again and a playing video stopped. Present since FE-018 and missed in its review. Never released.
+- **Now:** links that work for an hour are the same for 5 minutes. They are signed as of the start of those 5 minutes, so none works longer than before (55 to 60 minutes). Short-lived links (receipts, reports, CNIC pictures, project photos) are signed as before.
+- **Tests:** 3 new in `storage.test.ts`, two of which failed before the fix. All 665 backend tests pass. A throwaway copy of the live server's storage version (versitygw v1.11.0) accepts the links, also for seeking, and refuses a changed lifetime.
+- **In a browser on the vendor page, 17 seconds:** with links that change on every read, all pictures loaded again at each of the 3 reads and the video stopped; with an unchanged link, nothing loaded again and the video went on.
+- **Left:** a video can still stop once when the 5 minutes end. Added to FE-021 (4.7), with going to the next file after a decision.
+
+### Not checked
+- A real phone, Safari and Firefox, and a real converted video on the live server.

@@ -97,6 +97,14 @@ text inputs and textareas (already ours). Browsers offer no replacement for the 
 - ESLint: refuse `<select>`, `<progress>`, `<details>`, and `<input>` of type date, checkbox, radio, range or number outside `components/ui`, with a message naming our component.
 - `front-end/AGENTS.md`: a short table in §9 of which control to use when, and `react-day-picker` in §1.
 
+### 4.7 Two leftovers from the FE-019 review (the only behaviour changes in this handoff)
+
+1. **An open video keeps its link.** Pages read their lists again (every 5 seconds while a file is prepared) and links change every 5 minutes, which
+   stops a playing video. While a viewer is open, keep the link it was opened with; take the new one only when the video fails to load.
+   Vendor project, staff project page, Review and donor portal.
+2. **Review one after another.** After approving or rejecting in the open viewer, go to the next waiting file instead of closing; close after the last one.
+   A selection made in the grid stays, without the file just decided.
+
 ### Order of work
 
 Kit → money forms (donation, payment, receipt, allocation) → projects, donors, vendors, users → filters → donor, vendor and public pages → lint rule. Run the unit tests after each step.
@@ -113,6 +121,7 @@ Kit → money forms (donation, payment, receipt, allocation) → projects, donor
 - [ ] AC8 On a **production build**, opening a dropdown, a searchable list and a calendar gives no CSP message in the console. Say in the report how you checked.
 - [ ] AC9 The accessibility scan also covers an open dropdown, an open searchable list and an open calendar, in both themes at 1280 and 360 px.
 - [ ] AC10 JavaScript per route before and after is in the report (`npm run test:perf`). The calendar isn't in any route's first load.
+- [ ] AC11 A playing video goes on when its list is read again with new links. After a decision in the viewer the next waiting file opens (4.7).
 - [ ] Typecheck, lint, unit tests and the full browser suite pass. No test is removed or weakened to get there; use one shared helper for choosing an option or a date (`src/test/`, `e2e/helpers.ts`).
 - [ ] `01-frontend.md`: replace the line on native calendar icons and describe the kit.
 
