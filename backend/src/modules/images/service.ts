@@ -1,48 +1,26 @@
-import { randomUUID } from "node:crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import sharp, { type OutputInfo } from "sharp";
 import {
-  IMAGE_MAX_BYTES,
   IMAGE_MAX_EDGE,
-  type ImageConfirm,
-  type ImagePresign,
-  type ImagePresigned,
-  type ImageStage,
   type ImageUpdate,
   type ProjectImage,
 } from "@hope/shared";
 import { db, type Executor } from "../../db/client";
-import { projectImages } from "../../db/tables";
+import { projectImages, projectUploads } from "../../db/tables";
 import { audit, withAuditTx, type Actor } from "../../db/tx";
-import { enqueue } from "../../jobs/queue";
 import { toIso } from "../../lib/dates";
 import { logger } from "../../lib/logger";
-import { notFound, validationFailed } from "../../lib/problem";
-import { ensureStorageReady, getStorage, isStorageConfigured, storageUnavailable } from "../../lib/storage";
+import { notFound } from "../../lib/problem";
+import { getStorage, isStorageConfigured, storageUnavailable } from "../../lib/storage";
 import * as projectsRepo from "../projects/repository";
 
-const UPLOAD_URL_SECONDS = 5 * 60;
 const VIEW_URL_SECONDS = 5 * 60;
 /** Stored WebP variants, by longest edge. The largest is the row's `storage_key`. */
 export const VARIANTS = { thumb: 400, medium: 1200, full: IMAGE_MAX_EDGE } as const;
 
-const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const QUARANTINE_KEY = new RegExp(`^quarantine/(${UUID})/(before|during|after)/(${UUID})$`);
-
 type ImageRow = typeof projectImages.$inferSelect;
 
-export interface ImageJob {
-  key: string;
-  projectId: string;
-  stage: ImageStage;
-  imageId: string;
-  caption: string | null;
-  actorId: string;
-}
-
-export type ImageJobResult = { accepted: true; imageId: string } | { accepted: false; reason: string };
-
-const variantKey = (projectId: string, imageId: string, width: number) =>
+export const variantKey = (projectId: string, imageId: string, width: number) =>
   `projects/${projectId}/${imageId}/${width}.webp`;
 
 /** All three variant keys, derived from the stored (largest) one. */
@@ -96,45 +74,6 @@ export async function listImages(projectId: string): Promise<{ data: ProjectImag
   return { data: await Promise.all(rows.map(toProjectImage)) };
 }
 
-/**
- * Step 1 of an upload (docs/02-backend.md §9): the browser gets a five-minute URL that accepts
- * exactly one object of the declared type and size, under a quarantine prefix nothing reads from.
- */
-export async function presignUpload(projectId: string, input: ImagePresign): Promise<ImagePresigned> {
-  if (!isStorageConfigured()) throw storageUnavailable();
-  await ensureStorageReady();
-  await assertProject(db, projectId);
-  const key = `quarantine/${projectId}/${input.stage}/${randomUUID()}`;
-  const uploadUrl = await getStorage().presignedPutUrl(key, input.mimeType, input.bytes, UPLOAD_URL_SECONDS);
-  return { uploadUrl, key };
-}
-
-/** Step 2: the browser reports the upload; the image job validates and publishes it. */
-export async function confirmUpload(
-  projectId: string,
-  input: ImageConfirm,
-  actor: Actor & { id: string },
-): Promise<{ jobId: string }> {
-  const match = QUARANTINE_KEY.exec(input.key);
-  if (!match || match[1] !== projectId) {
-    throw validationFailed([{ path: "key", message: "This upload does not belong to this project" }]);
-  }
-  await assertProject(db, projectId);
-  const jobId = await enqueue<ImageJob>(
-    "images",
-    {
-      key: input.key,
-      projectId,
-      stage: match[2] as ImageStage,
-      imageId: match[3] as string,
-      caption: input.caption ?? null,
-      actorId: actor.id,
-    },
-    { ownerId: actor.id },
-  );
-  return { jobId };
-}
-
 /** What the bytes really are — the declared MIME type is never trusted. */
 export function sniff(buffer: Buffer): "jpeg" | "png" | "webp" | null {
   if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpeg";
@@ -176,62 +115,6 @@ export async function encodeVariants(original: Buffer, widths: readonly number[]
   return variants;
 }
 
-/**
- * Worker step: check the magic bytes, re-encode with sharp (which drops EXIF/GPS and anything
- * appended to the file), write WebP variants under `projects/<id>/`, record the image and
- * remove the quarantined original. A file that is not an acceptable image is rejected — a
- * normal, final outcome, not an error to retry.
- */
-export async function processImage(job: ImageJob): Promise<ImageJobResult> {
-  const storage = getStorage();
-  let original: Buffer;
-  try {
-    original = await storage.get(job.key);
-  } catch {
-    // Also the case when a retry runs after the image was already published.
-    const [existing] = await db.select({ id: projectImages.id }).from(projectImages).where(eq(projectImages.id, job.imageId));
-    return existing ? { accepted: true, imageId: existing.id } : { accepted: false, reason: "The upload was not found" };
-  }
-
-  const reject = async (reason: string): Promise<ImageJobResult> => {
-    await storage.remove(job.key).catch((err: unknown) => logger.warn({ err }, "could not remove rejected upload"));
-    return { accepted: false, reason };
-  };
-  if (original.length > IMAGE_MAX_BYTES) return reject("The image is larger than 10 MB");
-  if (sniff(original) === null) return reject("The file is not a JPEG, PNG or WebP image");
-
-  const variants = await encodeVariants(original);
-  if (!variants) return reject("The image could not be read");
-
-  await Promise.all(
-    variants.map((v) => storage.put(variantKey(job.projectId, job.imageId, v.width), v.data, "image/webp")),
-  );
-  const largest = variants[variants.length - 1];
-  if (!largest) throw new Error("No image variants were produced");
-
-  await withAuditTx({ id: job.actorId, ip: null }, async (tx) => {
-    await tx
-      .insert(projectImages)
-      .values({
-        id: job.imageId,
-        projectId: job.projectId,
-        stage: job.stage,
-        storageKey: variantKey(job.projectId, job.imageId, VARIANTS.full),
-        mimeType: "image/webp",
-        bytes: largest.data.length,
-        widthPx: largest.info.width,
-        heightPx: largest.info.height,
-        caption: job.caption,
-        sortOrder: sql`(SELECT COALESCE(max(sort_order), -1) + 1 FROM app.project_images
-                        WHERE project_id = ${job.projectId} AND stage = ${job.stage}::app.image_stage)`,
-        uploadedBy: job.actorId,
-      })
-      .onConflictDoNothing();
-  });
-  await storage.remove(job.key).catch((err: unknown) => logger.warn({ err }, "could not remove quarantined upload"));
-  return { accepted: true, imageId: job.imageId };
-}
-
 export function updateImage(
   projectId: string,
   imageId: string,
@@ -260,6 +143,8 @@ export async function deleteImage(projectId: string, imageId: string, actor: Act
       .where(and(eq(projectImages.id, imageId), eq(projectImages.projectId, projectId)))
       .returning({ storageKey: projectImages.storageKey });
     if (!row) throw notFound("Image");
+    // Its review entry goes too (migration 0067): the files are gone, so a vendor could no longer open it.
+    await tx.delete(projectUploads).where(eq(projectUploads.id, imageId));
     await audit(tx, {
       action: "PROJECT_IMAGE_DELETED",
       actorId: actor.id,

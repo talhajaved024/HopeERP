@@ -112,6 +112,29 @@ describe("every /v1 route declares access and validation", () => {
       "POST /reset-password",
       "POST /reset-password/check",
       "POST /submissions",
+      // Vendor portal (mounted at /vendor-portal): the Vendor ID with a password or a manager's one-time code.
+      "POST /auth/login",
+      "POST /auth/logout",
+      "POST /auth/refresh",
+      "POST /auth/setup",
+      "POST /auth/setup/check",
+    ].sort());
+  });
+
+  it("vendor routes are their own projects, and what they send while it waits for review", () => {
+    const vendorRoutes = routes
+      .filter((r) => r.access?.kind === "vendor")
+      .map((r) => `${r.method.toUpperCase()} ${r.path}`)
+      .sort();
+    expect(vendorRoutes).toEqual([
+      "DELETE /families/:id",
+      "DELETE /uploads/:id",
+      "GET /me",
+      "GET /projects",
+      "GET /projects/:id",
+      "POST /projects/:id/families",
+      "POST /projects/:id/uploads",
+      "POST /projects/:id/uploads/presign",
     ]);
   });
 
@@ -184,6 +207,7 @@ describe("permission matrix (docs/02-backend.md §6)", () => {
     "roles:manage": ["super_admin"],
     "records:remove": ["super_admin", "admin", "assistant_manager", "finance"],
     "vendors:manage": ["super_admin", "admin", "assistant_manager"],
+    "media:review": ["super_admin", "admin", "assistant_manager"],
   };
 
   it("matches the specification exactly", async () => {

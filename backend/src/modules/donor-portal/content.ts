@@ -25,6 +25,7 @@ import {
   donations,
   payments,
   projectImages,
+  projectVideos,
   projectStatusHistory,
   projects,
   receipts,
@@ -65,6 +66,8 @@ interface MediaRow {
   id: string;
   kind: MediaKind;
   storageKey: string;
+  /** The still picture of a project video. */
+  posterKey?: string;
   mimeType: string;
   caption: string | null;
   widthPx: number | null;
@@ -142,6 +145,14 @@ async function mediaRows(donationIds: string[], projectIds: string[]): Promise<M
           .from(projectImages)
           .where(inArray(projectImages.projectId, projectIds))
           .orderBy(asc(projectImages.sortOrder), asc(projectImages.createdAt));
+  const videos =
+    projectIds.length === 0
+      ? []
+      : await db
+          .select()
+          .from(projectVideos)
+          .where(inArray(projectVideos.projectId, projectIds))
+          .orderBy(asc(projectVideos.sortOrder), asc(projectVideos.createdAt));
   return [
     ...own.map(
       (m): MediaRow => ({
@@ -173,6 +184,22 @@ async function mediaRows(donationIds: string[], projectIds: string[]): Promise<M
           ownerId: p.projectId,
           stage: p.stage,
         }),
+      )
+      .concat(
+        videos.map((v) => ({
+          id: v.id,
+          kind: "video",
+          storageKey: v.storageKey,
+          posterKey: v.posterKey,
+          mimeType: "video/mp4",
+          caption: v.caption,
+          widthPx: v.widthPx,
+          heightPx: v.heightPx,
+          createdAt: v.createdAt,
+          source: "project",
+          ownerId: v.projectId,
+          stage: v.stage,
+        })),
       )
       .sort((a, b) => STAGE_ORDER[a.stage ?? "before"] - STAGE_ORDER[b.stage ?? "before"]),
   ];
@@ -427,7 +454,7 @@ export async function listDonations(donorId: string): Promise<{ data: DonorDonat
 async function toMediaItem(row: MediaRow, projectList: DonorProject[], catalog: Catalog): Promise<DonorMediaItem> {
   const project = row.source === "project" ? projectList.find((p) => p.id === row.ownerId) : undefined;
   const keys = row.kind === "image" ? variantKeys(row.storageKey) : undefined;
-  const [thumbUrl, url] = await Promise.all([keys ? sign(keys.thumb) : null, sign(keys ? keys.medium : row.storageKey)]);
+  const [thumbUrl, url] = await Promise.all([keys ? sign(keys.thumb) : row.posterKey ? sign(row.posterKey) : null, sign(keys ? keys.medium : row.storageKey)]);
   return {
     id: row.id,
     kind: row.kind,

@@ -40,6 +40,8 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
+      # The video converter's test runs only where FFmpeg is installed.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       # Backend integration tests start their own PostgreSQL container (Docker is preinstalled on the runner).
       - run: npm test
       - run: npm run build -w backend

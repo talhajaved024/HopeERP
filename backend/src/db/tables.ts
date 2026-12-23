@@ -50,4 +50,10 @@ export {
   usersInApp as users,
   createRequestsInApp as createRequests,
   vendorsInApp as vendors,
+  familySubmissionsInApp as familySubmissions,
+  projectUploadsInApp as projectUploads,
+  projectVideosInApp as projectVideos,
+  vendorAccessCodesInApp as vendorAccessCodes,
+  vendorAccountsInApp as vendorAccounts,
+  vendorSessionsInApp as vendorSessions,
 } from "./schema";

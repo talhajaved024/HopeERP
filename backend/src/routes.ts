@@ -16,7 +16,7 @@ import { donationProofsRouter } from "./modules/donation-proofs/routes";
 import { donationsRouter } from "./modules/donations/routes";
 import { donorLinkRequestsRouter, donorPortalAccessRouter } from "./modules/donor-access/routes";
 import { donorPortalRouter } from "./modules/donor-portal/routes";
-import { DONATION_FORM_API, DONOR_API_PREFIX } from "@hope/shared";
+import { DONATION_FORM_API, DONOR_API_PREFIX, VENDOR_API_PREFIX } from "@hope/shared";
 import { donorsRouter } from "./modules/donors/routes";
 import { auditRouter } from "./modules/audit/routes";
 import { dashboardRouter } from "./modules/dashboard/routes";
@@ -36,6 +36,8 @@ import { projectSeriesRouter } from "./modules/projects/series";
 import { receiptsRouter } from "./modules/receipts/routes";
 import { usersRouter } from "./modules/users/routes";
 import { rolesRouter } from "./modules/roles/routes";
+import { mediaReviewRouter } from "./modules/media-review/routes";
+import { vendorPortalRouter } from "./modules/vendor-portal/routes";
 import { vendorsRouter } from "./modules/vendors/routes";
 
 /** Everything under /v1. Every route here must declare authorize()/publicRoute() and validate(). */
@@ -57,6 +59,8 @@ export function buildV1Router(): Router {
   // Donors sign in with their own accounts and cookies; nothing below accepts a donor session,
   // and the donor routes accept no staff session (and are not reachable inside a view).
   v1.use(DONOR_API_PREFIX, donorPortalRouter);
+  // Vendors too: their own accounts and cookies, only the projects given to them.
+  v1.use(VENDOR_API_PREFIX, vendorPortalRouter);
   // The public donation form (`/give/<token>`): the link is the credential, whoever is signed in.
   v1.use(DONATION_FORM_API, donationFormRouter);
   const business = Router();
@@ -102,6 +106,7 @@ export function buildV1Router(): Router {
   business.use("/", paymentsRouter);
   business.use("/", beneficiariesRouter);
   business.use("/", imagesRouter);
+  business.use("/", mediaReviewRouter);
   business.use("/", donationMediaRouter);
   business.use("/", donationProofsRouter);
   business.use("/", reportsRouter);

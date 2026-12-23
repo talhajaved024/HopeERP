@@ -519,7 +519,7 @@ export const notificationsInApp = app.table("notifications", {
 			name: "notifications_kind_fkey"
 		}).onUpdate("cascade"),
 	check("notifications_check", sql`(entity_type IS NULL) = (entity_id IS NULL)`),
-	check("notifications_entity_type_check", sql`entity_type = ANY (ARRAY['donor'::text, 'donation'::text, 'payment'::text, 'project'::text, 'import'::text, 'anomaly'::text, 'submission'::text])`),
+	check("notifications_entity_type_check", sql`entity_type = ANY (ARRAY['donor'::text, 'donation'::text, 'payment'::text, 'project'::text, 'import'::text, 'anomaly'::text, 'submission'::text, 'media_review'::text, 'family_review'::text])`),
 	check("notifications_summary_check", sql`(jsonb_typeof(summary) = 'object'::text) AND (pg_column_size(summary) <= 2048)`),
 ]);
 
@@ -1261,6 +1261,224 @@ export const donationSubmissionsInApp = app.table("donation_submissions", {
 	check("donation_submissions_transaction_ref_check", sql`length(transaction_ref) <= 120`),
 ]);
 
+export const vendorAccountsInApp = app.table("vendor_accounts", {
+	vendorId: uuid("vendor_id").primaryKey().notNull(),
+	passwordHash: text("password_hash").notNull(),
+	isActive: boolean("is_active").default(true).notNull(),
+	failedLogins: smallint("failed_logins").default(0).notNull(),
+	lockedUntil: timestamp("locked_until", { withTimezone: true, mode: 'string' }),
+	lastLoginAt: timestamp("last_login_at", { withTimezone: true, mode: 'string' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	foreignKey({
+			columns: [table.vendorId],
+			foreignColumns: [vendorsInApp.id],
+			name: "vendor_accounts_vendor_id_fkey"
+		}),
+]);
+
+export const vendorAccessCodesInApp = app.table("vendor_access_codes", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	vendorId: uuid("vendor_id").notNull(),
+	codeHash: bytea("code_hash").notNull(),
+	expiresAt: timestamp("expires_at", { withTimezone: true, mode: 'string' }).notNull(),
+	attempts: smallint().default(0).notNull(),
+	usedAt: timestamp("used_at", { withTimezone: true, mode: 'string' }),
+	revokedAt: timestamp("revoked_at", { withTimezone: true, mode: 'string' }),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("vendor_access_codes_created_by_idx").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
+	uniqueIndex("vendor_access_codes_live_uq").using("btree", table.vendorId.asc().nullsLast().op("uuid_ops")).where(sql`((used_at IS NULL) AND (revoked_at IS NULL))`),
+	index("vendor_access_codes_vendor_idx").using("btree", table.vendorId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [usersInApp.id],
+			name: "vendor_access_codes_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.vendorId],
+			foreignColumns: [vendorsInApp.id],
+			name: "vendor_access_codes_vendor_id_fkey"
+		}),
+	check("vendor_access_codes_attempts_check", sql`attempts >= 0`),
+	check("vendor_access_codes_check", sql`expires_at > created_at`),
+	check("vendor_access_codes_code_hash_check", sql`octet_length(code_hash) = 32`),
+]);
+
+export const vendorSessionsInApp = app.table("vendor_sessions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	vendorId: uuid("vendor_id").notNull(),
+	familyId: uuid("family_id").notNull(),
+	tokenHash: bytea("token_hash").notNull(),
+	userAgent: text("user_agent"),
+	ipAddress: inet("ip_address"),
+	expiresAt: timestamp("expires_at", { withTimezone: true, mode: 'string' }).notNull(),
+	revokedAt: timestamp("revoked_at", { withTimezone: true, mode: 'string' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("vendor_sessions_family_idx").using("btree", table.familyId.asc().nullsLast().op("uuid_ops")),
+	index("vendor_sessions_vendor_idx").using("btree", table.vendorId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.vendorId],
+			foreignColumns: [vendorAccountsInApp.vendorId],
+			name: "vendor_sessions_vendor_id_fkey"
+		}).onDelete("cascade"),
+	unique("vendor_sessions_token_hash_key").on(table.tokenHash),
+]);
+
+export const familySubmissionsInApp = app.table("family_submissions", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	projectId: uuid("project_id").notNull(),
+	vendorId: uuid("vendor_id").notNull(),
+	idempotencyKey: uuid("idempotency_key").notNull(),
+	headOfFamily: text("head_of_family").notNull(),
+	familyCount: integer("family_count").default(1).notNull(),
+	peopleCount: integer("people_count"),
+	contactEnc: bytea("contact_enc"),
+	notes: text(),
+	status: text().default('pending').notNull(),
+	decidedBy: uuid("decided_by"),
+	decidedAt: timestamp("decided_at", { withTimezone: true, mode: 'string' }),
+	decisionNote: text("decision_note"),
+	beneficiaryId: uuid("beneficiary_id"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("family_submissions_decided_by_idx").using("btree", table.decidedBy.asc().nullsLast().op("uuid_ops")),
+	index("family_submissions_list_idx").using("btree", table.status.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("text_ops"), table.id.desc().nullsFirst().op("text_ops")),
+	index("family_submissions_project_idx").using("btree", table.projectId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
+	index("family_submissions_vendor_idx").using("btree", table.vendorId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.beneficiaryId],
+			foreignColumns: [beneficiariesInApp.id],
+			name: "family_submissions_beneficiary_id_fkey"
+		}).onDelete("set null"),
+	foreignKey({
+			columns: [table.decidedBy],
+			foreignColumns: [usersInApp.id],
+			name: "family_submissions_decided_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.projectId],
+			foreignColumns: [projectsInApp.id],
+			name: "family_submissions_project_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.vendorId],
+			foreignColumns: [vendorsInApp.id],
+			name: "family_submissions_vendor_id_fkey"
+		}),
+	unique("family_submissions_idempotency_key_key").on(table.idempotencyKey),
+	unique("family_submissions_beneficiary_id_key").on(table.beneficiaryId),
+	check("family_submissions_check", sql`(status = 'pending'::text) = (decided_at IS NULL)`),
+	check("family_submissions_decision_note_check", sql`length(decision_note) <= 500`),
+	check("family_submissions_family_count_check", sql`family_count > 0`),
+	check("family_submissions_head_of_family_check", sql`(length(head_of_family) >= 2) AND (length(head_of_family) <= 160)`),
+	check("family_submissions_notes_check", sql`length(notes) <= 2000`),
+	check("family_submissions_people_count_check", sql`people_count > 0`),
+	check("family_submissions_status_check", sql`status = ANY (ARRAY['pending'::text, 'approved'::text, 'rejected'::text])`),
+]);
+
+export const projectVideosInApp = app.table("project_videos", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	projectId: uuid("project_id").notNull(),
+	stage: imageStageInApp().notNull(),
+	storageKey: text("storage_key").notNull(),
+	posterKey: text("poster_key").notNull(),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	bytes: bigint({ mode: "number" }).notNull(),
+	widthPx: integer("width_px"),
+	heightPx: integer("height_px"),
+	durationSeconds: integer("duration_seconds").notNull(),
+	caption: text(),
+	sortOrder: smallint("sort_order").default(0).notNull(),
+	uploadedBy: uuid("uploaded_by"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("project_videos_project_idx").using("btree", table.projectId.asc().nullsLast().op("enum_ops"), table.stage.asc().nullsLast().op("uuid_ops"), table.sortOrder.asc().nullsLast().op("int2_ops")),
+	index("project_videos_uploaded_by_idx").using("btree", table.uploadedBy.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.projectId],
+			foreignColumns: [projectsInApp.id],
+			name: "project_videos_project_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.uploadedBy],
+			foreignColumns: [usersInApp.id],
+			name: "project_videos_uploaded_by_fkey"
+		}),
+	unique("project_videos_storage_key_key").on(table.storageKey),
+	check("project_videos_bytes_check", sql`bytes > 0`),
+	check("project_videos_caption_check", sql`length(caption) <= 500`),
+	check("project_videos_duration_seconds_check", sql`duration_seconds >= 0`),
+]);
+
+export const projectUploadsInApp = app.table("project_uploads", {
+	id: uuid().primaryKey().notNull(),
+	projectId: uuid("project_id").notNull(),
+	vendorId: uuid("vendor_id"),
+	uploadedBy: uuid("uploaded_by"),
+	stage: imageStageInApp().notNull(),
+	kind: text().notNull(),
+	status: text().default('processing').notNull(),
+	caption: text(),
+	storageKey: text("storage_key"),
+	posterKey: text("poster_key"),
+	mimeType: text("mime_type"),
+	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
+	bytes: bigint({ mode: "number" }),
+	widthPx: integer("width_px"),
+	heightPx: integer("height_px"),
+	durationSeconds: integer("duration_seconds"),
+	failure: text(),
+	autoApprove: boolean("auto_approve").default(false).notNull(),
+	decidedBy: uuid("decided_by"),
+	decidedAt: timestamp("decided_at", { withTimezone: true, mode: 'string' }),
+	decisionNote: text("decision_note"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("project_uploads_decided_by_idx").using("btree", table.decidedBy.asc().nullsLast().op("uuid_ops")),
+	index("project_uploads_list_idx").using("btree", table.status.asc().nullsLast().op("text_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")),
+	index("project_uploads_project_idx").using("btree", table.projectId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")),
+	index("project_uploads_uploaded_by_idx").using("btree", table.uploadedBy.asc().nullsLast().op("uuid_ops")),
+	index("project_uploads_vendor_idx").using("btree", table.vendorId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.decidedBy],
+			foreignColumns: [usersInApp.id],
+			name: "project_uploads_decided_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.projectId],
+			foreignColumns: [projectsInApp.id],
+			name: "project_uploads_project_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.uploadedBy],
+			foreignColumns: [usersInApp.id],
+			name: "project_uploads_uploaded_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.vendorId],
+			foreignColumns: [vendorsInApp.id],
+			name: "project_uploads_vendor_id_fkey"
+		}),
+	unique("project_uploads_storage_key_key").on(table.storageKey),
+	check("project_uploads_bytes_check", sql`bytes > 0`),
+	check("project_uploads_caption_check", sql`length(caption) <= 500`),
+	check("project_uploads_check", sql`(vendor_id IS NULL) <> (uploaded_by IS NULL)`),
+	check("project_uploads_check1", sql`(NOT auto_approve) OR (uploaded_by IS NOT NULL)`),
+	check("project_uploads_check2", sql`(status = ANY (ARRAY['approved'::text, 'rejected'::text])) = (decided_at IS NOT NULL)`),
+	check("project_uploads_check3", sql`(status = ANY (ARRAY['processing'::text, 'failed'::text])) OR (storage_key IS NOT NULL)`),
+	check("project_uploads_check4", sql`(status = 'failed'::text) = (failure IS NOT NULL)`),
+	check("project_uploads_decision_note_check", sql`length(decision_note) <= 500`),
+	check("project_uploads_duration_seconds_check", sql`duration_seconds >= 0`),
+	check("project_uploads_failure_check", sql`length(failure) <= 300`),
+	check("project_uploads_kind_check", sql`kind = ANY (ARRAY['image'::text, 'video'::text])`),
+	check("project_uploads_mime_type_check", sql`mime_type = ANY (ARRAY['image/webp'::text, 'video/mp4'::text])`),
+	check("project_uploads_status_check", sql`status = ANY (ARRAY['processing'::text, 'pending'::text, 'approved'::text, 'rejected'::text, 'failed'::text])`),
+]);
+
 export const rolePermissionsInApp = app.table("role_permissions", {
 	roleCode: text("role_code").notNull(),
 	permission: text().notNull(),
@@ -1345,7 +1563,7 @@ export const statusLabelsInApp = app.table("status_labels", {
 }, (table) => [
 	primaryKey({ columns: [table.kind, table.code], name: "status_labels_pkey"}),
 	check("status_labels_code_check", sql`code ~ '^[a-z][a-z0-9_]{1,39}$'::text`),
-	check("status_labels_kind_check", sql`kind = ANY (ARRAY['payment_status'::text, 'project_status'::text, 'receipt_status'::text, 'image_stage'::text, 'import_status'::text, 'activity'::text, 'audit_table'::text, 'audit_action'::text, 'timeline_event'::text, 'security_event'::text, 'anomaly_kind'::text, 'anomaly_severity'::text, 'gender'::text, 'payment_mode'::text, 'data_scope'::text, 'portal_access'::text, 'donor_link_status'::text, 'donor_journey_step'::text, 'submission_status'::text])`),
+	check("status_labels_kind_check", sql`kind = ANY (ARRAY['payment_status'::text, 'project_status'::text, 'receipt_status'::text, 'image_stage'::text, 'import_status'::text, 'activity'::text, 'audit_table'::text, 'audit_action'::text, 'timeline_event'::text, 'security_event'::text, 'anomaly_kind'::text, 'anomaly_severity'::text, 'gender'::text, 'payment_mode'::text, 'data_scope'::text, 'portal_access'::text, 'donor_link_status'::text, 'donor_journey_step'::text, 'submission_status'::text, 'review_status'::text])`),
 	check("status_labels_label_check", sql`(length(label) >= 1) AND (length(label) <= 60)`),
 	check("status_labels_tone_check", sql`tone = ANY (ARRAY['neutral'::text, 'primary'::text, 'info'::text, 'success'::text, 'warning'::text, 'danger'::text])`),
 ]);

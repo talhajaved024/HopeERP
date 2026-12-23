@@ -84,7 +84,7 @@ export const normaliseAccessCode = (value: string): string => value.replace(/[\s
 /** "ABCDEFGH" → "ABCD-EFGH", the way staff read it out. */
 export const formatAccessCode = (code: string): string => code.slice(0, 4) + "-" + code.slice(4);
 
-const accessCodeSchema = z
+export const accessCodeSchema = z
   .string({ error: "Enter the setup code HOPE Club gave you" })
   .transform(normaliseAccessCode)
   .pipe(z.string().regex(ACCESS_CODE_PATTERN, "Enter the 8-character setup code, for example ABCD-EFGH"));

@@ -3050,3 +3050,36 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Release together with FE-017.** Until then a super admin who opens the scope list for project managers in Admin → Roles can only set all or own records, and an assistant has no menu entry for Lookups and Import.
 - The browser tests were not run. `04-impersonation.spec.ts` relies on the old defaults and is part of FE-017.
 - If a project manager is given another role for good, the records they added go with them and leave the project managers' list.
+
+## 2026-12-23 — Vendor portal, review by Manager Operations, videos and families (API)
+
+**Implemented by Claude Code**, from the owner's decisions of the same day.
+
+### Behaviour
+- **Vendor account:** a manager gives a one-time code on the vendor's page (7 days, 5 tries). With it and the Vendor ID the vendor chooses a password. A new code replaces a forgotten password. Removing the access, or switching the vendor off, signs the vendor out at once. Five wrong passwords lock the account for a while.
+- **A vendor** sees only the projects given to them and what they sent. No donors, money, staff names or other vendors. They send photos, videos and beneficiary families, and can take something back until it is reviewed.
+- **Review:** what vendors send, and photos and videos staff upload, wait until the super admin, Manager Operations or an Assistant Manager approves them. Up to 50 at once; Before, During or After and the caption can be corrected while approving. A rejection needs a reason, which the uploader sees.
+- **After approval** a photo or video is on the project for all staff, and in the portal of donors whose donation is allocated to the project. A family counts for the project, its report and the dashboard.
+- **Videos** from phones, iPhones included, are converted on the server to a smaller MP4, without the place they were filmed.
+
+### Choices the owner's list left open
+- What a reviewer uploads is approved at once.
+- Rejected photos, videos and families are deleted after 90 days, like rejected donor submissions.
+- A video may be 300 MB and 15 minutes long. Up to about four minutes it is made to fit WhatsApp; longer ones are for the portals only. Only the converted copy is kept.
+- A vendor stays signed in for 30 days. A cancelled project takes nothing more.
+
+### Files
+- Migration `0067_vendor_portal_and_review.sql`, applied to the development database.
+- `backend/src/modules/{vendor-portal,media-review}/`, `modules/vendors/portal-access.ts`, `lib/video.ts`; changes in images, donor portal, beneficiaries, notifications, security, the job queue and the middleware.
+- `packages/shared/src/{project-uploads,vendor-portal,constants,lookups}.ts`; one front-end test fixture.
+- FFmpeg in the worker image (`backend/Dockerfile`), `scripts/check-video.ts`, `deploy/hostinger/{smoke.sh,hope-erp.nginx.conf}`, `verify.yml`, `scripts/e2e-api.ts` (two test vendors). Docs: README, 02, 03, build plan, deployment guide.
+
+### Tests
+- New `vendor-portal.test.ts` and `video.test.ts`. Backend 650, front-end 505, shared 40 pass; typecheck and lint clean.
+- An iPhone-style test film was converted in the real worker image, read-only as on the server. The vendor's journey was run against the browser-test API.
+
+### Not verified, and things to know
+- **Release together with the screens.** Until then there is no page to approve on, and a photo uploaded by a project manager would wait unseen.
+- **One change on the server is needed** for videos over 110 MB: see "Larger uploads" in `deployment-hostinger.md`.
+- A film from a real phone, and one of several minutes, were not tried. The converter's own two tests are skipped on this PC (no FFmpeg) and run on GitHub.
+- The browser tests were not run; they run with the screens.

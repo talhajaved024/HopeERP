@@ -27,6 +27,8 @@ trap cleanup EXIT
 # The migrate step also starts the virus scanner, as on the server; it needs a minute to load its signatures.
 "${compose[@]}" up -d --no-build --no-recreate --wait --wait-timeout 240 clamav
 "${compose[@]}" run --rm -T --no-deps api-a dist/check-scanner.js
+# The worker can convert a phone's video.
+"${compose[@]}" run --rm -T --no-deps worker node dist/check-video.js
 
 # The database is empty: no users yet. Then the first super admin, from an email and a password on standard input.
 users=$("${compose[@]}" exec -T postgres psql -U postgres -d hope_erp -tAc 'SELECT count(*) FROM app.users')

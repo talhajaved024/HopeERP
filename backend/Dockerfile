@@ -62,6 +62,8 @@ CMD ["dist/migrate.js"]
 FROM ${PLAYWRIGHT_IMAGE} AS worker
 WORKDIR /app
 ENV NODE_ENV=production
+# Converts vendors' phone videos (backend/src/lib/video.ts). Playwright's own FFmpeg only knows VP8.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY --from=deps  /repo/node_modules ./node_modules
 COPY --from=build /repo/backend/package.json ./package.json
 COPY --from=build /repo/backend/dist ./dist

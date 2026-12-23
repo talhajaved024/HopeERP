@@ -174,6 +174,7 @@ Check **permissions**, never role names, in routes.
 | `announcements:manage` | ✔ | ✔ | | | |
 | `roles:manage` | | | | | |
 | `vendors:manage` | ✔ | ✔ | | | |
+| `media:review` | ✔ | ✔ | | | |
 
 The `admin` role is labelled **Manager Operations** since migration 0043 (its code is unchanged).
 
@@ -315,6 +316,27 @@ Routes added since this table was written (all exist in `backend/src`):
 | POST | `/notifications/read-all`, `/notifications/:id/read` | session | |
 | GET | `/security/anomalies`, `/security/anomalies/:id/events`, `/security/blocks` | security:manage | |
 | POST | `/security/anomalies/:id/resolve`, `/security/blocks`, `/security/blocks/:id/lift` | security:manage | audited |
+
+**Vendor portal and review** (migration 0067; modules `vendor-portal`, `media-review`, `vendors/portal-access`; owner's decisions of 23 Dec 2026).
+
+| Method | Path | Access | Notes |
+|---|---|---|---|
+| GET | `/vendors/:id/portal-access` | vendors:manage | `VendorPortalAccess` |
+| POST | `/vendors/:id/portal-access/code` | vendors:manage | one-time code, answered once; cancels an earlier one. 409 for a vendor who is switched off |
+| DELETE | `/vendors/:id/portal-access` | vendors:manage | cancels the code, closes the account, signs the vendor out |
+| POST | `/vendor-portal/auth/login`, `/auth/setup/check`, `/auth/setup`, `/auth/refresh`, `/auth/logout` | public | cookies `__Host-hope_vat`, `_vrt`, `_vcsrf`. One 401 for every refused sign-in; one 422 for every refused code; 5 tries |
+| GET | `/vendor-portal/me`, `/projects`, `/projects/:id` | vendor | only projects with this `vendor_id`; anything else is 404 |
+| POST | `/vendor-portal/projects/:id/uploads/presign` · `/uploads` | vendor | presign 300 an hour; 409 `project-closed` for a cancelled project |
+| DELETE | `/vendor-portal/uploads/:id`, `/families/:id` | vendor | own, and not decided yet; else 409 |
+| POST | `/vendor-portal/projects/:id/families` | vendor | `Idempotency-Key`; 201, or 200 when repeated |
+| POST / GET | `/projects/:id/uploads/presign` · `/projects/:id/uploads` | projects:write | staff upload, photo or video; GET lists the caller's own that aren't approved. `/images/presign` and `/images/confirm` still work, for photos |
+| DELETE | `/project-uploads/:id` | projects:write | own, not decided yet |
+| GET | `/project-uploads?status=&projectId=` · `/family-submissions?…` | media:review | `pending` unless asked otherwise |
+| POST | `/project-uploads/approve` · `/reject` | media:review | up to 50, all or none (409 when one is no longer waiting); a stage or caption can be corrected; a rejection needs a note |
+| POST | `/family-submissions/:id/approve` · `/reject` | media:review | approving creates the beneficiary |
+| GET / PATCH / DELETE | `/projects/:id/videos[/:videoId]` | projects:read / :write / + records:remove | approved videos |
+
+Notifications `media_submitted` and `families_submitted`: one per project for a series sent within an hour.
 
 **Donation form and payment proofs** (migration 0062; modules `donation-form`, `donation-proofs`; owner's decisions of 22 Dec 2026). The staff routes also work inside a view, where the viewed user is the owner.
 
@@ -467,7 +489,11 @@ Receipt fields (from existing HOPE Club receipt): receipt no, issue date, donor 
 Fields: project code/title/type, address, Google Maps link, latitude/longitude, deployment area, representative, installation/completion dates, families served, donor name(s), before/after images, summary.
 
 ### Image upload
-presign (validate mime ∈ jpeg/png/webp, bytes ≤ 10 MiB, 5-min expiry, `quarantine/` prefix) → client PUT → confirm → worker: magic-byte check, `sharp` re-encode (strips metadata), WebP variants 400/1200/2560 px, move to `projects/<id>/`, insert `project_images`.
+presign (validate mime and size, 5-min expiry, `quarantine/` prefix) → client PUT → confirm → worker: magic-byte check, `sharp` re-encode (strips metadata), WebP variants 400/1200/2560 px under `projects/<id>/`.
+
+Since migration `0067` project photos and videos are first a `project_uploads` row: `processing` → `pending` (or `failed`, with the reason) → `approved` or `rejected`. Approving inserts the `project_images` or `project_videos` row with the same id and files. Every reader (staff, donor portal, completion report) uses those two tables only, so nothing unapproved can be read by them.
+
+Videos have their own queue, `videos`, one at a time. `lib/video.ts` runs FFmpeg (in the worker image) on a local copy: container recognised by content, `file` protocol only, 15 minutes at most, H.264 MP4 without metadata, plus a still picture. Without FFmpeg (a developer's PC) a video ends as `failed` with that reason; photos work.
 
 ## 10. Security checklist (OWASP Top 10 2025)
 

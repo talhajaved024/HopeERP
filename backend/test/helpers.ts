@@ -214,6 +214,19 @@ export async function clientFor(role: UserRole): Promise<{ client: Client; user:
   return { client: await signIn(user), user };
 }
 
+let reviewer: Client | undefined;
+
+/** Approves every photo and video waiting for this project, as Manager Operations would (migration 0067). */
+export async function approveWaiting(projectId: string): Promise<void> {
+  reviewer ??= (await clientFor("admin")).client;
+  const waiting = await reviewer.get(`/v1/project-uploads?projectId=${projectId}&limit=100`);
+  // Oldest first, the order they were taken in.
+  const items = (waiting.body as { data: { id: string }[] }).data.map(({ id }) => ({ id })).reverse();
+  if (items.length === 0) return;
+  const res = await reviewer.post("/v1/project-uploads/approve", { items });
+  if (res.status !== 200) throw new Error(`approving failed: ${res.status} ${JSON.stringify(res.body)}`);
+}
+
 /**
  * Allocates a new donation of `amount` to the project. A project may only become funded, in
  * progress or completed with donations allocated to it (shared `checkProjectStatus`).

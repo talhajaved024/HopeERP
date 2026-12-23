@@ -12,6 +12,8 @@ import {
 import { actorOf } from "../../middleware/actor";
 import { authorize } from "../../middleware/authorize";
 import { input, validate } from "../../middleware/validate";
+import { staffUploader } from "../media-review/routes";
+import { createUpload, presignUpload } from "../media-review/uploads";
 import * as service from "./service";
 
 type ProjectParams = { id: string };
@@ -25,12 +27,13 @@ const list: RequestHandler = async (req, res) => {
 
 const presign: RequestHandler = async (req, res) => {
   const { body, params } = input<ImagePresign, unknown, ProjectParams>(req);
-  res.status(201).json(await service.presignUpload(params.id, body));
+  res.status(201).json(await presignUpload(params.id, body, await staffUploader(req)));
 };
 
 const confirm: RequestHandler = async (req, res) => {
   const { body, params } = input<ImageConfirm, unknown, ProjectParams>(req);
-  res.status(202).json(await service.confirmUpload(params.id, body, actorOf(req)));
+  const { jobId } = await createUpload(params.id, body, await staffUploader(req), actorOf(req));
+  res.status(202).json({ jobId });
 };
 
 const update: RequestHandler = async (req, res) => {
@@ -44,7 +47,10 @@ const remove: RequestHandler = async (req, res) => {
   res.status(204).end();
 };
 
-/** Mounted at the /v1 root: images live under their project. */
+/**
+ * Mounted at the /v1 root: a project's approved photos. `presign` and `confirm` are the older way to upload one
+ * (the job answers when the photo is ready); it waits for review like any other: see media-review/uploads.ts.
+ */
 export const imagesRouter = Router();
 
 imagesRouter.get("/projects/:id/images", authorize("projects:read"), validate({ params: idParamsSchema }), list);

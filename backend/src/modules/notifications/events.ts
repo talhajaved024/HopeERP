@@ -23,7 +23,7 @@ export interface NotificationSummary {
   severity?: string;
 }
 
-export type NotificationEntity = "donor" | "donation" | "payment" | "project" | "import" | "anomaly" | "submission";
+export type NotificationEntity = "donor" | "donation" | "payment" | "project" | "import" | "anomaly" | "submission" | "media_review" | "family_review";
 
 export interface NotificationInput {
   kind: string;

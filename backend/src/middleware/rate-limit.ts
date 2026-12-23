@@ -187,6 +187,14 @@ export async function limitDonationForm(what: keyof typeof formLimits, ip: strin
   await consume(limiter("link"), linkId);
 }
 
+let vendorUploads: RateLimiterAbstract | undefined;
+
+/** Upload links for a vendor: 300 an hour. More than a day's photos, too few to fill the server's disk quickly. */
+export async function limitVendorUpload(vendorId: string): Promise<void> {
+  vendorUploads ??= createLimiter("vendor-upload", 300, 60 * 60);
+  await consume(vendorUploads, vendorId);
+}
+
 /** Forgot/reset password: 10 per 15 min per IP. */
 export async function limitPasswordReset(ip: string | null): Promise<void> {
   passwordResetByIp ??= createLimiter("pwreset-ip", 10, FIFTEEN_MINUTES);

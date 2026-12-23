@@ -18,7 +18,9 @@ export type AccessDeclaration =
   | { kind: "public" }
   | { kind: "session"; permissions: readonly Permission[] }
   /** A signed-in donor (the donor portal). Never a staff session. */
-  | { kind: "donor" };
+  | { kind: "donor" }
+  /** A signed-in vendor (the vendor portal). Never a staff or donor session. */
+  | { kind: "vendor" };
 
 export type MarkedHandler = RequestHandler & { [ACCESS]?: AccessDeclaration };
 
@@ -62,6 +64,13 @@ export function donorRoute(options: { linked?: boolean } = {}): MarkedHandler {
     return next();
   };
   handler[ACCESS] = { kind: "donor" };
+  return handler;
+}
+
+/** A vendor portal route: requires the vendor session set in `vendor-portal/routes.ts`. */
+export function vendorRoute(): MarkedHandler {
+  const handler: MarkedHandler = (req, _res, next) => (req.vendor ? next() : next(unauthorized()));
+  handler[ACCESS] = { kind: "vendor" };
   return handler;
 }
 

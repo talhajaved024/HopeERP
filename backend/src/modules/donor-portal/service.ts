@@ -51,7 +51,7 @@ export interface IssuedDonorSession {
  */
 export const DONOR_REFRESH_TTL_DAYS = 30;
 const REFRESH_IDLE_MINUTES = DONOR_REFRESH_TTL_DAYS * 24 * 60;
-const LOCKOUT_THRESHOLD = 5;
+export const LOCKOUT_THRESHOLD = 5;
 const LOCKOUT_MAX_MINUTES = 15;
 const TABLE = "donor_accounts";
 
@@ -78,12 +78,12 @@ const emailNotVerified = () =>
 
 const accountClosed = () => unauthorized("This account is no longer available. Please contact HOPE Club.");
 
-function isLocked(account: AccountRow, now: Date): boolean {
+export function isLocked(account: Pick<AccountRow, "lockedUntil">, now: Date): boolean {
   return account.lockedUntil !== null && new Date(toIso(account.lockedUntil)) > now;
 }
 
 /** 5th failure → 1 min, then 2, 4, 8, capped at 15 min (the same rule as staff sign-in). */
-function lockoutMinutes(failedLogins: number): number {
+export function lockoutMinutes(failedLogins: number): number {
   return Math.min(2 ** Math.min(failedLogins - LOCKOUT_THRESHOLD, 10), LOCKOUT_MAX_MINUTES);
 }
 

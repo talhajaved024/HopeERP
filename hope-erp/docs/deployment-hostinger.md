@@ -340,6 +340,20 @@ docker exec hope-erp-api-a-1 /nodejs/bin/node -e "fetch('https://whatix.brandmat
 A test run directly on the server proves neither: it comes from the public address and may use another key. Whatix
 blocks a network for a while after 20 wrong keys in 15 minutes.
 
+## Larger uploads: one change to Nginx (since 23 Dec 2026)
+
+Vendors send videos of up to 300 MB; the Nginx site allowed 110 MB. Deployments never touch Nginx, so run this once on the
+server, as root. It changes one number in HOPE's own site file and reloads only if the whole configuration is valid:
+
+```bash
+cp -a /etc/nginx/conf.d/hope-erp.conf /root/hope-erp.conf.before-300mb
+sed -i 's/client_max_body_size 110m;/client_max_body_size 310m;/' /etc/nginx/conf.d/hope-erp.conf
+grep -n client_max_body_size /etc/nginx/conf.d/hope-erp.conf
+nginx -t && systemctl reload nginx
+```
+
+`grep` must show `6m` and `310m`. Until this is done, a video over 110 MB fails while uploading; everything else works.
+
 ## Operations
 
 ```bash
@@ -360,6 +374,7 @@ export HOPE_ROOT=/opt/hope-erp
 | Retry a failed revision | `hope-erp-update --retry` |
 | Pause automatic updates | `systemctl stop hope-erp-update.timer` (start it again afterwards) |
 | Virus scanner works | `"${hope[@]}" run --rm -T --no-deps api-a dist/check-scanner.js` (scans a harmless test file that every scanner reports) |
+| Video conversion works | `"${hope[@]}" run --rm -T --no-deps worker node dist/check-video.js` (converts a 4-second test film) |
 | Virus scanner is down | PDF uploads say they can't be checked; nothing else is affected. `"${hope[@]}" logs --tail 40 clamav`, then `"${hope[@]}" up -d --no-build --no-deps clamav` |
 | Backup now | `hope-erp-backup` |
 | Database console (read only) | `"${hope[@]}" exec postgres psql -U postgres -d hope_erp` |

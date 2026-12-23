@@ -50,6 +50,8 @@ export interface ObjectStorage {
    * get() and put(), which is fine for the small objects of a test double.
    */
   stat?(key: string): Promise<ObjectStat>;
+  /** The object as it arrives, for writing a large file to disk. */
+  stream?(key: string): Promise<AsyncIterable<Uint8Array>>;
   /** The first `length` bytes of the object. */
   head?(key: string, length: number): Promise<Buffer>;
   /**
@@ -104,6 +106,12 @@ export class S3Storage implements ObjectStorage {
     const res = await this.client.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: key }));
     if (!res.Body) throw new Error(`Object ${key} has no body`);
     return Buffer.from(await res.Body.transformToByteArray());
+  }
+
+  async stream(key: string): Promise<AsyncIterable<Uint8Array>> {
+    const res = await this.client.send(new GetObjectCommand({ Bucket: this.config.bucket, Key: key }));
+    if (!res.Body) throw new Error(`Object ${key} has no body`);
+    return res.Body as AsyncIterable<Uint8Array>;
   }
 
   async stat(key: string): Promise<ObjectStat> {

@@ -26,7 +26,7 @@ import { setGoogleExchange } from "../../src/modules/donor-portal/google";
 import { GOOGLE_ADDRESS_UNCONFIRMED, flushDonorBackground, googleSignIn } from "../../src/modules/donor-portal/service";
 import { sniffVideo } from "../../src/modules/donation-media/service";
 import { canonicalEmail, mailboxLookup } from "../../src/modules/donors/contacts";
-import { seeAllRecordsInThisFile, Client, PASSWORD, asOperator, clientFor, memoryStorage, problem, query, slug, uniquePhone } from "../helpers";
+import { approveWaiting, asOperator, Client, clientFor, memoryStorage, PASSWORD, problem, query, seeAllRecordsInThisFile, slug, uniquePhone } from "../helpers";
 
 // These tests are about money rules and permissions, not who sees whose records (data-scope.test.ts).
 seeAllRecordsInThisFile();
@@ -561,6 +561,9 @@ describe("photos and videos for a donation", () => {
       await pm.post(`/v1/projects/${project.id}/images/confirm`, { key: presigned.key });
     }
     await drainJobs();
+    // Not before Manager Operations approved them.
+    expect(((await client.get(`${P}/donations/${donation.id}`)).body as DonorDonationDetail).media).toEqual([]);
+    await approveWaiting(project.id);
 
     const detail = (await client.get(`${P}/donations/${donation.id}`)).body as DonorDonationDetail;
     expect(detail.media.map((m) => [m.source, m.stage, m.projectTitle])).toEqual([

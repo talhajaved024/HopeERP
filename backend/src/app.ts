@@ -73,6 +73,7 @@ export function createApp(): Express {
   // 5a. attack payloads in the public sign-in fields block the sender at once
   app.use("/v1/auth", inspectAuthPayload);
   app.use("/v1/donor-portal/auth", inspectAuthPayload);
+  app.use("/v1/vendor-portal/auth", inspectAuthPayload);
 
   // 6. authentication (sets req.user; never rejects)
   app.use(authenticate);

@@ -29,6 +29,12 @@ export const COOKIE_DONOR_REFRESH = "__Host-hope_drt";
 export const COOKIE_DONOR_CSRF = "__Host-hope_dcsrf";
 /** API path prefix (under /v1) of everything a donor can reach. */
 export const DONOR_API_PREFIX = "/donor-portal";
+// Vendor portal sessions (migration 0067): their own cookies too.
+export const COOKIE_VENDOR_ACCESS = "__Host-hope_vat";
+export const COOKIE_VENDOR_REFRESH = "__Host-hope_vrt";
+export const COOKIE_VENDOR_CSRF = "__Host-hope_vcsrf";
+/** API path prefix (under /v1) of everything a vendor can reach. */
+export const VENDOR_API_PREFIX = "/vendor-portal";
 /** How long the "confirm your email address" link of a new donor account works. */
 export const DONOR_VERIFY_TTL_HOURS = 24;
 
@@ -102,6 +108,8 @@ export const PERMISSIONS = [
   /** Remove a donor, beneficiary, photo or video. Needed as well as the record's write permission. */
   "records:remove",
   "vendors:manage",
+  /** Approve or reject project photos, videos and vendors' families before anyone else sees them. */
+  "media:review",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -151,6 +159,20 @@ export const IMAGE_MAX_EDGE = 2560;
 export const VIDEO_MIME_TYPES = ["video/mp4", "video/webm"] as const;
 export const VIDEO_MAX_BYTES = 100 * 1024 * 1024;
 export const MEDIA_CAPTION_MAX = 500;
+/**
+ * Videos of a project's work, as phones record them (iPhones: QuickTime). The server converts every
+ * one to a smaller MP4, so what is stored and sent is not the file that was uploaded.
+ */
+export const PROJECT_VIDEO_MIME_TYPES = ["video/mp4", "video/quicktime", "video/webm"] as const;
+export const PROJECT_VIDEO_MAX_BYTES = 300 * 1024 * 1024;
+export const PROJECT_VIDEO_MAX_SECONDS = 15 * 60;
+/** WhatsApp takes videos up to 16 MB and photos up to 5 MB. */
+export const WHATSAPP_VIDEO_MAX_BYTES = 16_000_000;
+/** Photos and videos sent for review, and families: see `project-uploads.ts`. */
+export const REVIEW_STATUSES = ["processing", "pending", "approved", "rejected", "failed"] as const;
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
+/** Rejected photos, videos and families are deleted after this many days, like donation submissions. */
+export const REVIEW_RETENTION_DAYS = 90;
 /** Profile pictures: uploads must be smaller than this; the stored square size. */
 export const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 export const AVATAR_SIZE = 256;

@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { COOKIE_CSRF, COOKIE_DONOR_CSRF, CSRF_HEADER, DONATION_FORM_API, DONOR_API_PREFIX } from "@hope/shared";
+import { COOKIE_CSRF, COOKIE_DONOR_CSRF, COOKIE_VENDOR_CSRF, CSRF_HEADER, DONATION_FORM_API, DONOR_API_PREFIX, VENDOR_API_PREFIX } from "@hope/shared";
 import { getEnv } from "../config/env";
 import { randomToken, safeEqual, signValue, unsignValue } from "../lib/crypto";
 import { forbidden } from "../lib/problem";
@@ -34,10 +34,18 @@ const TOKEN_EXEMPT = new Set([
   `/v1${DONOR_API_PREFIX}/auth/check-link`,
   `/v1${DONOR_API_PREFIX}/auth/setup/check`,
   `/v1${DONOR_API_PREFIX}/auth/setup`,
+  // Vendor portal, before a vendor session exists.
+  `/v1${VENDOR_API_PREFIX}/auth/login`,
+  `/v1${VENDOR_API_PREFIX}/auth/setup/check`,
+  `/v1${VENDOR_API_PREFIX}/auth/setup`,
 ]);
 
-/** Donor portal requests carry the donor session's own CSRF cookie, never the staff one. */
-const DONOR_PATH = new RegExp(`^/v1${DONOR_API_PREFIX}(?:/|$)`);
+/** Donor and vendor portal requests carry their own session's CSRF cookie, never the staff one. */
+const PORTAL_COOKIES = [
+  [new RegExp(`^/v1${DONOR_API_PREFIX}(?:/|$)`), COOKIE_DONOR_CSRF],
+  [new RegExp(`^/v1${VENDOR_API_PREFIX}(?:/|$)`), COOKIE_VENDOR_CSRF],
+] as const;
+const cookieFor = (path: string) => PORTAL_COOKIES.find(([portal]) => portal.test(path))?.[1] ?? COOKIE_CSRF;
 
 /** Signed so a cookie planted by a sibling origin cannot be turned into a valid token. */
 export function issueCsrfToken(): string {
@@ -60,7 +68,7 @@ export const csrf: RequestHandler = (req, res, next) => {
   if (TOKEN_EXEMPT.has(req.path.replace(/\/$/, ""))) return next();
 
   const header = req.headers[CSRF_HEADER];
-  const cookie = (req.cookies as Record<string, unknown>)[DONOR_PATH.test(req.path) ? COOKIE_DONOR_CSRF : COOKIE_CSRF];
+  const cookie = (req.cookies as Record<string, unknown>)[cookieFor(req.path)];
   if (
     typeof header !== "string" ||
     typeof cookie !== "string" ||

@@ -99,5 +99,12 @@ export const TEST_LOOKUPS: Lookups = {
       { code: "accepted", label: "Accepted", tone: "success" },
       { code: "rejected", label: "Rejected", tone: "danger" },
     ],
+    review_status: [
+      { code: "processing", label: "Being prepared", tone: "neutral" },
+      { code: "pending", label: "Waiting for review", tone: "warning" },
+      { code: "approved", label: "Approved", tone: "success" },
+      { code: "rejected", label: "Rejected", tone: "danger" },
+      { code: "failed", label: "Not usable", tone: "danger" },
+    ],
   },
 };

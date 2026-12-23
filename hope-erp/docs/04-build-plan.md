@@ -134,6 +134,7 @@ Details in `app_context.md`; front-end work by Codex through `team/handoffs/`.
 - [x] No duplicate records (migration `0060`; FE-012, accepted 21 Dec).
 - [x] Tell the second person when a record changed while they edited it (migration `0061`; FE-013, accepted 21 Dec).
 - [x] Donation form for donors with a link per staff member, donor submissions, payment proofs, donations sent from the donor portal (migrations `0062`–`0064`). FE-014, FE-015 and FE-016, accepted 22 Dec.
+- [ ] Vendors send photos, videos and families; Manager Operations reviews; donors get them on WhatsApp (from 23 Dec). API done: WhatsApp number (`0065`), Assistant Manager and shared records (`0066`), vendor portal and review (`0067`). Screens: FE-017 onwards. Google Drive backup waits for an account.
 - [x] **Production on the VPS (16 Dec):** `https://hope.brandmatrix.net`, empty database, first super admin, automatic updates and nightly backups.
 
 ## M9 — Live email provider (planned; the system went live on Gmail)

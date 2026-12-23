@@ -28,7 +28,7 @@ import { setMailer, type Mail } from "../../src/lib/mailer";
 import { setStorage } from "../../src/lib/storage";
 import { flushDonorBackground } from "../../src/modules/donor-portal/service";
 import { canonicalPhone, phoneLookup } from "../../src/modules/donors/contacts";
-import { Client, PASSWORD, asOperator, clientFor, memoryStorage, problem, query, seeAllRecordsInThisFile, slug, uniquePhone } from "../helpers";
+import { approveWaiting, asOperator, Client, clientFor, memoryStorage, PASSWORD, problem, query, seeAllRecordsInThisFile, slug, uniquePhone } from "../helpers";
 
 seeAllRecordsInThisFile();
 
@@ -438,6 +438,7 @@ describe("the journey of a donation, and the completed project's report", () => 
     await storage.put(presigned.key, file, "image/jpeg");
     await pm.post(`/v1/projects/${project.id}/images/confirm`, { key: presigned.key });
     await drainJobs();
+    await approveWaiting(project.id);
     expect((await pm.patch(`/v1/projects/${project.id}`, { status: "completed", progressPct: 100 })).status).toBe(200);
     const report = await pm.post(`/v1/projects/${project.id}/completion-report`, { summary: "Done." });
     expect(report.status, JSON.stringify(report.body)).toBe(202);

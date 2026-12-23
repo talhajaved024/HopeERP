@@ -7,7 +7,7 @@ import { drainJobs, holdJobs } from "../../src/jobs/queue";
 import { setPdfRenderer } from "../../src/lib/browser-pool";
 import { sha256 } from "../../src/lib/crypto";
 import { setStorage } from "../../src/lib/storage";
-import { Client, clientFor, completedProject, memoryStorage, problem, query, slug, uniquePhone } from "../helpers";
+import { approveWaiting, Client, clientFor, completedProject, memoryStorage, problem, query, slug, uniquePhone } from "../helpers";
 
 let pm: Client;
 let finance: Client;
@@ -36,7 +36,7 @@ function jpeg(width = 3000, height = 2000): Promise<Buffer> {
     .toBuffer();
 }
 
-/** presign → "browser PUT" (straight into the fake bucket) → confirm → run the job. */
+/** presign → "browser PUT" (straight into the fake bucket) → confirm → run the job → approved by Manager Operations. */
 async function upload(
   project: Project,
   stage: "before" | "during" | "after",
@@ -51,6 +51,7 @@ async function upload(
   const confirmed = await pm.post(`/v1/projects/${project.id}/images/confirm`, { key, caption });
   expect(confirmed.status, JSON.stringify(confirmed.body)).toBe(202);
   await drainJobs();
+  await approveWaiting(project.id);
   return (await pm.get(`/v1/jobs/${confirmed.body.jobId}`)).body as JobStatus;
 }
 
@@ -67,7 +68,7 @@ describe("image upload", () => {
     });
     expect(res.status).toBe(201);
     const { key, uploadUrl } = res.body as ImagePresigned;
-    expect(key).toMatch(new RegExp(`^quarantine/${project.id}/before/[0-9a-f-]{36}$`));
+    expect(key).toMatch(new RegExp(`^quarantine/project-uploads/${project.id}/s-[0-9a-f-]{36}/before/image/[0-9a-f-]{36}$`));
     expect(uploadUrl).toContain("type=image/png&bytes=123456&expires=300");
   });
 
@@ -108,7 +109,7 @@ describe("image upload", () => {
     expect(image!.urls.thumb).toContain(`${base}/400.webp?expires=300`);
     expect(image!.urls.full).toContain(`${base}/2560.webp?expires=300`);
 
-    expect([...objects.keys()].filter((k) => k.startsWith(`quarantine/${project.id}/`))).toEqual([]);
+    expect([...objects.keys()].filter((k) => k.startsWith("quarantine/") && k.includes(project.id))).toEqual([]);
     for (const width of [400, 1200, 2560]) {
       const stored = objects.get(`${base}/${width}.webp`);
       expect(stored?.contentType).toBe("image/webp");

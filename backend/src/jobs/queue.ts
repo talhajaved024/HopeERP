@@ -11,7 +11,7 @@ import { withoutBoundValues } from "../lib/safe-error";
  * process (`src/worker.ts`). Without it (tests, minimal local development) they run in this
  * process right after the request, with the same processors.
  */
-export const QUEUES = ["receipts", "email", "images", "reports", "maintenance", "imports"] as const;
+export const QUEUES = ["receipts", "email", "images", "videos", "reports", "maintenance", "imports"] as const;
 export type QueueName = (typeof QUEUES)[number];
 
 export interface JobContext {
@@ -39,7 +39,10 @@ export interface OwnedJobStatus extends JobStatus {
   ownerId: string | null;
 }
 
-const ATTEMPTS = 5;
+/** Runs of a job before it is given up. */
+export const JOB_ATTEMPTS = 5;
+/** Converting one video already keeps two processor cores busy, so they are taken one at a time. */
+const CONCURRENCY: Partial<Record<QueueName, number>> = { videos: 1 };
 const PUBLIC_FAILURE = "The job could not be completed";
 
 const processors = new Map<QueueName, Processor>();
@@ -83,7 +86,7 @@ function enqueueInline<Data>(queue: QueueName, data: Data, options: EnqueueOptio
     await inlineGate;
     await loadProcessors();
     const processor = processors.get(queue);
-    for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    for (let attempt = 1; attempt <= JOB_ATTEMPTS; attempt++) {
       status.state = "active";
       try {
         if (!processor) throw new Error(`No processor registered for queue "${queue}"`);
@@ -97,7 +100,7 @@ function enqueueInline<Data>(queue: QueueName, data: Data, options: EnqueueOptio
         if (options.discardOnComplete) inlineJobs.delete(id);
         return;
       } catch (err) {
-        if (attempt === ATTEMPTS) {
+        if (attempt === JOB_ATTEMPTS) {
           status.state = "failed";
           status.error = PUBLIC_FAILURE;
           logger.error({ err, queue, jobId: id, alert: "job-dead-letter" }, "job failed permanently");
@@ -149,7 +152,7 @@ function bullQueue(name: string): Queue {
       connection: connection(),
       prefix: "hope:jobs",
       defaultJobOptions: {
-        attempts: ATTEMPTS,
+        attempts: JOB_ATTEMPTS,
         backoff: { type: "exponential", delay: 30_000 },
         removeOnComplete: { age: 86_400, count: 1000 },
         removeOnFail: { age: 7 * 86_400 },
@@ -200,7 +203,7 @@ export async function startWorkers(concurrency = 4): Promise<void> {
           throw withoutBoundValues(err);
         }
       },
-      { connection: connection(), prefix: "hope:jobs", concurrency },
+      { connection: connection(), prefix: "hope:jobs", concurrency: CONCURRENCY[queue] ?? concurrency },
     );
     worker.on("failed", (job, err) => {
       const final = !job || job.attemptsMade >= (job.opts.attempts ?? 1);

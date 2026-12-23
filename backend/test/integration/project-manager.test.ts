@@ -12,7 +12,7 @@ import { drainJobs } from "../../src/jobs/queue";
 import { setPdfRenderer } from "../../src/lib/browser-pool";
 import { setMailer } from "../../src/lib/mailer";
 import { setStorage } from "../../src/lib/storage";
-import { asOperator, Client, clientFor, memoryStorage, problem, query, slug, uniquePhone, type TestUser } from "../helpers";
+import { approveWaiting, asOperator, Client, clientFor, memoryStorage, problem, query, slug, type TestUser, uniquePhone } from "../helpers";
 
 let pm: Client;
 let pmUser: TestUser;
@@ -76,6 +76,7 @@ describe("a project manager adds and updates", () => {
     await storage.put(upload.key, file, "image/jpeg");
     await pm.post(`/v1/projects/${project.id}/images/confirm`, { key: upload.key });
     await drainJobs();
+    await approveWaiting(project.id);
     expect((await pm.patch(`/v1/projects/${project.id}`, { status: "completed" })).status).toBe(200);
     expect((await pm.post(`/v1/projects/${project.id}/completion-report`, { summary: "Done." })).status).toBe(202);
     await drainJobs();
@@ -164,6 +165,7 @@ describe("a project manager removes nothing", () => {
     await storage.put(mediaKey, file, "image/jpeg");
     expect((await pm.post(`/v1/donations/${donation.id}/media/confirm`, { key: mediaKey })).status).toBe(202);
     await drainJobs();
+    await approveWaiting(project.id);
     const [image] = (await pm.get(`/v1/projects/${project.id}/images`)).body.data as { id: string }[];
     const [shared] = (await pm.get(`/v1/donations/${donation.id}/media`)).body.data as { id: string }[];
 

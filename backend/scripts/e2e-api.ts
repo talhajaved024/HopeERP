@@ -105,9 +105,20 @@ const objects = new Map<string, Buffer>();
 const sharp = (await import("sharp")).default;
 const vendorUpload = await sharp({ create: { width: 800, height: 500, channels: 3, background: { r: 20, g: 120, b: 110 } } }).jpeg().toBuffer();
 const pdfUpload = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n");
+// The first bytes of an iPhone's file. Converting is stood in for below: this machine may have no FFmpeg.
+const phoneVideo = Buffer.concat([Buffer.from("\0\0\0\x14ftypqt  "), Buffer.alloc(64)]);
+const poster = await sharp({ create: { width: 1280, height: 720, channels: 3, background: { r: 30, g: 60, b: 110 } } }).png().toBuffer();
+const { POSTER_FILE, setVideoConverter, VIDEO_FILE } = await import("../src/lib/video");
+setVideoConverter({
+  convert: async (_input, _container, dir) => {
+    writeFileSync(path.join(dir, VIDEO_FILE), "e2e video");
+    writeFileSync(path.join(dir, POSTER_FILE), poster);
+    return { widthPx: 1280, heightPx: 720, durationSeconds: 42 };
+  },
+});
 const pdfKeys = new Set<string>();
 const uploaded = (key: string) =>
-  key.startsWith("quarantine/vendors/") || key.startsWith("quarantine/proofs/") ? (pdfKeys.has(key) ? pdfUpload : vendorUpload) : undefined;
+  key.startsWith("quarantine/project-uploads/") ? (key.includes("/video/") ? phoneVideo : vendorUpload) : key.startsWith("quarantine/vendors/") || key.startsWith("quarantine/proofs/") ? (pdfKeys.has(key) ? pdfUpload : vendorUpload) : undefined;
 setStorage({
   put: async (key, body) => void objects.set(key, body),
   get: async (key) => {
@@ -166,7 +177,7 @@ setWhatsappSender({
 const password = `e2e ${randomBytes(12).toString("base64url")} pass`;
 const seeded: Record<
   string,
-  { email: string; password: string; totpSecret?: string; donorId?: string; donorCode?: string; setupCode?: string; phone?: string }
+  { email: string; password: string; totpSecret?: string; donorId?: string; donorCode?: string; setupCode?: string; phone?: string; vendorId?: string; vendorCode?: string; projectId?: string }
 > = {};
 // One account per role. `admin` is the super admin (created first: the database allows a system
 // action to create the first super admin only); `regular_admin` is an administrator who is not.
@@ -255,6 +266,24 @@ for (const { key, role, name } of ACCOUNTS) {
     const issued = await access.issueCode(record.id, { id: regularAdmin!.id, ip: null });
     seeded.donorSetup = { email: "", password: "", donorId: record.id, donorCode: record.donorCode, setupCode: issued.code };
   }
+}
+// Vendors (migration 0067). `vendor` signs in with `vendorCode` and `password`, and has one project;
+// `vendorSetup` has a live setup code and no account yet.
+{
+  const { hashPassword } = await import("../src/lib/crypto");
+  const { vendorAccounts } = await import("../src/db/tables");
+  const { createVendor } = await import("../src/modules/vendors/service");
+  const { issueCode } = await import("../src/modules/vendors/portal-access");
+  const { createProject } = await import("../src/modules/projects/service");
+  const [manager] = await db.select({ id: users.id }).from(users).where(eq(users.email, seeded.regular_admin!.email)).limit(1);
+  const actor = { id: manager!.id, ip: null };
+  const { vendor } = await createVendor({ name: "E2E Vendor", phone: "0300 1110021" }, actor);
+  await db.insert(vendorAccounts).values({ vendorId: vendor.id, passwordHash: await hashPassword(password) });
+  const { projectCreateSchema } = await import("@hope/shared");
+  const { project } = await createProject(projectCreateSchema.parse({ title: "Water pump", projectType: "Water pump", vendorId: vendor.id }), actor);
+  seeded.vendor = { email: "", password, vendorId: vendor.id, vendorCode: vendor.vendorCode, projectId: project.id };
+  const { vendor: fresh } = await createVendor({ name: "E2E Code Vendor", phone: "0300 1110022" }, actor);
+  seeded.vendorSetup = { email: "", password: "", vendorId: fresh.id, vendorCode: fresh.vendorCode, setupCode: (await issueCode(fresh.id, actor)).code };
 }
 mkdirSync(path.dirname(USERS_FILE), { recursive: true });
 writeFileSync(USERS_FILE, JSON.stringify(seeded, null, 2));

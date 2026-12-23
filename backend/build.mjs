@@ -33,6 +33,7 @@ await build({
     "create-super-admin": "scripts/create-super-admin.ts",
     "prepare-storage": "scripts/prepare-storage.ts",
     "check-scanner": "scripts/check-scanner.ts",
+    "check-video": "scripts/check-video.ts",
   },
   outdir: "dist",
   bundle: true,

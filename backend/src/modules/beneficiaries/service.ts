@@ -1,5 +1,7 @@
 import type { Beneficiary, BeneficiaryCreate, BeneficiaryUpdate } from "@hope/shared";
+import { and, eq } from "drizzle-orm";
 import { db, type Executor } from "../../db/client";
+import { familySubmissions } from "../../db/tables";
 import { audit, withAuditTx, type Actor } from "../../db/tx";
 import { decryptField, encryptField } from "../../lib/crypto";
 import { toIso } from "../../lib/dates";
@@ -100,6 +102,8 @@ export function updateBeneficiary(
 
 export async function deleteBeneficiary(projectId: string, id: string, actor: Actor): Promise<void> {
   await withAuditTx(actor, async (tx) => {
+    // With the vendor's submission it came from (migration 0067), which holds the same personal data.
+    await tx.delete(familySubmissions).where(and(eq(familySubmissions.beneficiaryId, id), eq(familySubmissions.projectId, projectId)));
     if (!(await repo.remove(tx, projectId, id))) throw notFound("Beneficiary");
     await audit(tx, {
       action: "BENEFICIARY_DELETED",

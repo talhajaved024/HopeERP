@@ -56,7 +56,7 @@ export const visibleName = (value: { name: string | null; isSuper: boolean } | n
   value && (!value.isSuper || superReader) ? value.name : null;
 
 /** A one-time code from an alphabet without look-alike characters (no 0/O, 1/I/L). */
-function newCode(): string {
+export function newCode(): string {
   let code = "";
   for (let i = 0; i < DONOR_ACCESS_CODE_LENGTH; i += 1) code += DONOR_ACCESS_CODE_ALPHABET[randomInt(DONOR_ACCESS_CODE_ALPHABET.length)];
   return code;

@@ -8,7 +8,7 @@ import { encryptField, hashPassword } from "../../src/lib/crypto";
 import { drainJobs } from "../../src/jobs/queue";
 import { setStorage } from "../../src/lib/storage";
 import { emailLookup, mailboxLookup } from "../../src/modules/donors/contacts";
-import { PASSWORD, Client, clientFor, memoryStorage, problem, query, seeAllRecordsInThisFile, uniquePhone, type TestUser } from "../helpers";
+import { approveWaiting, Client, clientFor, memoryStorage, PASSWORD, problem, query, seeAllRecordsInThisFile, type TestUser, uniquePhone } from "../helpers";
 
 // About vendors, not who sees whose donations (data-scope.test.ts).
 seeAllRecordsInThisFile();
@@ -207,6 +207,7 @@ describe("who sees vendors", () => {
     await storage.put(key, photo, "image/jpeg");
     expect((await pm.post(`/v1/projects/${funded.id}/images/confirm`, { key })).status).toBe(202);
     await drainJobs();
+    await approveWaiting(funded.id);
     expect((await pm.patch(`/v1/projects/${funded.id}`, { status: "completed" })).status).toBe(200);
     expect((await pm.post(`/v1/projects/${funded.id}/completion-report`, {})).status).toBe(202);
     await drainJobs();

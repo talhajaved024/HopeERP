@@ -102,6 +102,11 @@ function href(row: Row): string | null {
       return `/projects/${row.entity_id}`;
     case "submission":
       return `/donations/submissions/${row.entity_id}`;
+    // The entity is the project whose photos or families wait.
+    case "media_review":
+      return `/media-review?project=${row.entity_id}`;
+    case "family_review":
+      return `/media-review?tab=families&project=${row.entity_id}`;
     case "import":
       return "/admin/import";
     case "anomaly":

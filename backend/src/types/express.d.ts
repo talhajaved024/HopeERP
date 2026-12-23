@@ -30,6 +30,8 @@ declare global {
     interface Request {
       /** Set by `authenticateDonor` on donor portal routes. */
       donor?: AuthDonor;
+      /** The signed-in vendor, on vendor portal routes. Only this vendor's projects may be read. */
+      vendor?: { id: string };
       /** Set by `authenticate` when a valid access token is presented. */
       user?: AuthUser;
       /** Memoised access-token verification shared by the limiter and `authenticate`. */

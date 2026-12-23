@@ -17,6 +17,7 @@ import { authorize } from "../../middleware/authorize";
 import { input, optionalIdempotencyHeader, validate } from "../../middleware/validate";
 import { recordVisit } from "../audit/reads";
 import { presignImage } from "./images";
+import * as access from "./portal-access";
 import * as service from "./service";
 
 type IdParams = { id: string };
@@ -47,6 +48,18 @@ const update: RequestHandler = async (req, res) => {
   res.set(...NO_STORE).json(await service.updateVendor(params.id, body, actorOf(req)));
 };
 
+const getAccess: RequestHandler = async (req, res) => {
+  res.set(...NO_STORE).json(await access.getAccess(input<unknown, unknown, IdParams>(req).params.id, req.user?.role ?? ""));
+};
+const issueCode: RequestHandler = async (req, res) => {
+  // The code is shown once: never cache this answer anywhere.
+  res.status(201).set(...NO_STORE).json(await access.issueCode(input<unknown, unknown, IdParams>(req).params.id, actorOf(req)));
+};
+const revokeAccess: RequestHandler = async (req, res) => {
+  await access.revokeAccess(input<unknown, unknown, IdParams>(req).params.id, actorOf(req));
+  res.status(204).end();
+};
+
 /** Mounted at /v1/vendors. Only `/options` (name and ID) is open beyond `vendors:manage`. */
 export const vendorsRouter = Router();
 const manage = () => authorize("vendors:manage");
@@ -57,3 +70,6 @@ vendorsRouter.post("/image-uploads", manage(), validate({ body: vendorImagePresi
 vendorsRouter.post("/", manage(), validate({ headers: optionalIdempotencyHeader, body: vendorCreateSchema }), create);
 vendorsRouter.get("/:id", manage(), validate({ params: idParamsSchema }), get);
 vendorsRouter.patch("/:id", manage(), validate({ params: idParamsSchema, body: vendorUpdateSchema }), update);
+vendorsRouter.get("/:id/portal-access", manage(), validate({ params: idParamsSchema }), getAccess);
+vendorsRouter.post("/:id/portal-access/code", manage(), validate({ params: idParamsSchema }), issueCode);
+vendorsRouter.delete("/:id/portal-access", manage(), validate({ params: idParamsSchema }), revokeAccess);

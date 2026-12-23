@@ -285,6 +285,26 @@ series, `VN-000001` onwards.
 - **Protection:** phone, account title and account number are encrypted like donor contacts. Images are private, and
   their links stop working after five minutes. Opening a vendor is recorded in the audit log.
 
+### The vendor portal (since 23 Dec 2026, migration `0067`)
+
+- **Signing in:** Vendor ID and a password, no email. A manager gives a one-time code from the vendor's page (7 days, 5
+  tries); with it the vendor chooses a password. A forgotten password means a new code. Removing the access, or
+  switching the vendor off, signs them out at once.
+- **What a vendor sees:** the projects given to them and what they sent for those. No donors, money, staff or other vendors.
+- **What a vendor sends:** photos and videos, each marked Before, During or After, and the families who benefit. They can
+  take something back until it is reviewed, and see why it was rejected.
+
+### Review by Manager Operations
+
+- **Everything waits first:** a vendor's photos, videos and families, and photos staff upload. Only the super admin, Manager
+  Operations and Assistant Managers (`media:review`) see and decide them. The uploader sees their own meanwhile.
+- **Approved** photos and videos are on the project for all staff, and in the portal of donors whose donation is allocated
+  to it. Approved families count for the project, its completion report and the dashboard.
+- **Rejected** needs a reason, shown to the uploader. Deleted with its files after 90 days.
+- What a reviewer uploads is approved at once.
+- **Videos** from any phone (MP4, MOV, WebM; up to 300 MB and 15 minutes) are converted to a smaller MP4. Up to about four
+  minutes it is made to fit WhatsApp's 16 MB. The original file is not kept, and neither is the place it was filmed.
+
 ## Donor portal
 
 Donors have their own accounts and their own area, separate from staff.

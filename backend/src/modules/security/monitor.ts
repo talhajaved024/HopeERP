@@ -342,9 +342,9 @@ function describe(req: Request, res: Response): Omit<SecurityEventInput, "kind">
   };
 }
 
-/** Staff and donor sign-in endpoints alike. */
-const AUTH_PATH = /^\/v1\/(?:donor-portal\/)?auth\//;
-const LOGIN_PATHS = new Set(["/v1/auth/login", "/v1/donor-portal/auth/login"]);
+/** Staff, donor and vendor sign-in endpoints alike. */
+const AUTH_PATH = /^\/v1\/(?:(?:donor|vendor)-portal\/)?auth\//;
+const LOGIN_PATHS = new Set(["/v1/auth/login", "/v1/donor-portal/auth/login", "/v1/vendor-portal/auth/login"]);
 
 /**
  * First middleware after the health check: refuses blocked addresses, and classifies the

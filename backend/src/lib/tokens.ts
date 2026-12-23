@@ -9,6 +9,8 @@ const AUD_ACCESS = "hope-portal";
 const AUD_MFA = "hope-mfa";
 /** Donor portal sessions: a different audience, so a donor token is never a staff token. */
 const AUD_DONOR = "hope-donor";
+/** Vendor portal sessions, for the same reason. */
+const AUD_VENDOR = "hope-vendor";
 
 export const ACCESS_TTL_SECONDS = 15 * 60;
 export const MFA_TICKET_TTL_SECONDS = 5 * 60;
@@ -77,39 +79,44 @@ export async function verifyAccess(token: string | undefined): Promise<AccessCla
   }
 }
 
-// ---------- Donor access token (the donor portal) ---------------------
+// ---------- Portal access tokens: donors and vendors ---------------------
 
-export interface DonorAccessClaims {
-  /** The donor account. */
+export interface PortalAccessClaims {
+  /** The donor account, or the vendor. */
   sub: string;
   /** Session (refresh-token family) id. */
   sid: string;
 }
 
-export async function signDonorAccess(claims: DonorAccessClaims): Promise<string> {
+async function signPortalAccess(audience: string, claims: PortalAccessClaims): Promise<string> {
   const { privateKey } = await loadKeys();
   return new SignJWT({ sid: claims.sid })
     .setProtectedHeader({ alg: ALG })
     .setSubject(claims.sub)
     .setIssuer(ISSUER)
-    .setAudience(AUD_DONOR)
+    .setAudience(audience)
     .setIssuedAt()
     .setExpirationTime(`${ACCESS_TTL_SECONDS}s`)
     .sign(privateKey);
 }
 
 /** Returns the claims, or undefined for a missing/invalid/expired token (never throws). */
-export async function verifyDonorAccess(token: string | undefined): Promise<DonorAccessClaims | undefined> {
+async function verifyPortalAccess(audience: string, token: string | undefined): Promise<PortalAccessClaims | undefined> {
   if (!token) return undefined;
   try {
     const { publicKey } = await loadKeys();
-    const { payload } = await jwtVerify(token, publicKey, { algorithms: [ALG], issuer: ISSUER, audience: AUD_DONOR });
+    const { payload } = await jwtVerify(token, publicKey, { algorithms: [ALG], issuer: ISSUER, audience });
     if (typeof payload.sub !== "string" || typeof payload.sid !== "string") return undefined;
     return { sub: payload.sub, sid: payload.sid };
   } catch {
     return undefined;
   }
 }
+
+export const signDonorAccess = (claims: PortalAccessClaims) => signPortalAccess(AUD_DONOR, claims);
+export const verifyDonorAccess = (token: string | undefined) => verifyPortalAccess(AUD_DONOR, token);
+export const signVendorAccess = (claims: PortalAccessClaims) => signPortalAccess(AUD_VENDOR, claims);
+export const verifyVendorAccess = (token: string | undefined) => verifyPortalAccess(AUD_VENDOR, token);
 
 // ---------- MFA ticket (5-minute, issued after the password step) ----
 
