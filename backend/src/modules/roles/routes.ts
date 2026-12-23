@@ -22,7 +22,7 @@ import { getCatalog, invalidateCatalog } from "../lookups/catalog";
  */
 async function activeUsersByRole(ex: Executor): Promise<Map<string, number>> {
   const result = await ex.execute<{ role: string; n: number }>(
-    sql`SELECT role, count(*)::int AS n FROM app.users WHERE is_active GROUP BY role`,
+    sql`SELECT effective_role AS role, count(*)::int AS n FROM app.users WHERE is_active GROUP BY 1`,
   );
   return new Map(result.rows.map((row) => [row.role, row.n]));
 }

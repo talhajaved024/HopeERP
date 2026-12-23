@@ -8,6 +8,7 @@ import {
 import { db } from "../../db/client";
 import { toIso } from "../../lib/dates";
 import { notFound } from "../../lib/problem";
+import { ownedBy, scopeFor, type RecordScope } from "../access/scope";
 import { getCatalog, type Catalog } from "../lookups/catalog";
 import type { NotificationEntity, NotificationSummary } from "./events";
 
@@ -27,8 +28,8 @@ interface Access {
   catalog: Catalog;
   kinds: string[];
   isSuper: boolean;
-  /** The reader's role sees every record, not only its own (migration 0043). */
-  seesAll: boolean;
+  /** Which records the reader sees (migrations 0043 and 0066). */
+  records: RecordScope;
 }
 
 async function access(reader: Reader): Promise<Access> {
@@ -38,26 +39,26 @@ async function access(reader: Reader): Promise<Access> {
     catalog,
     kinds: role ? [...role.notificationKinds] : [],
     isSuper: role?.isSuper ?? false,
-    seesAll: role?.dataScope === "all",
+    records: await scopeFor(reader.id, reader.role),
   };
 }
 
 /**
- * For a role that sees only its own records: a notification about a donor, donation, payment or
- * import or donation form shows only when that record is the reader's (a payment counts as its donation's). Shared
+ * For a role that does not see all records: a notification about a donor, donation, payment or
+ * import or donation form shows only when that record is in the reader's scope (a payment counts as its donation's). Shared
  * records — projects, a donor who registered online, anomalies — show as before.
  */
-function ownRecordsOnly(reader: Reader): SQL {
-  const me = sql`${reader.id}::uuid`;
+function ownRecordsOnly(records: RecordScope): SQL {
+  const owned = (column: SQL) => ownedBy(records, column);
   return sql`(n.entity_type IS NULL
     OR n.entity_type NOT IN ('donor', 'donation', 'payment', 'import', 'submission')
     OR n.kind = 'donor_registered'
-    OR (n.entity_type = 'donor' AND EXISTS (SELECT 1 FROM app.donors od WHERE od.id = n.entity_id AND od.created_by = ${me}))
-    OR (n.entity_type = 'donation' AND EXISTS (SELECT 1 FROM app.donations od WHERE od.id = n.entity_id AND od.created_by = ${me}))
+    OR (n.entity_type = 'donor' AND EXISTS (SELECT 1 FROM app.donors od WHERE od.id = n.entity_id AND ${owned(sql`od.created_by`)}))
+    OR (n.entity_type = 'donation' AND EXISTS (SELECT 1 FROM app.donations od WHERE od.id = n.entity_id AND ${owned(sql`od.created_by`)}))
     OR (n.entity_type = 'payment' AND EXISTS (SELECT 1 FROM app.payments op JOIN app.donations od ON od.id = op.donation_id
-                                               WHERE op.id = n.entity_id AND od.created_by = ${me}))
-    OR (n.entity_type = 'import' AND EXISTS (SELECT 1 FROM staging.import_batches ob WHERE ob.id = n.entity_id AND ob.uploaded_by = ${me}))
-    OR (n.entity_type = 'submission' AND EXISTS (SELECT 1 FROM app.donation_submissions os WHERE os.id = n.entity_id AND os.owner_id = ${me})))`;
+                                               WHERE op.id = n.entity_id AND ${owned(sql`od.created_by`)}))
+    OR (n.entity_type = 'import' AND EXISTS (SELECT 1 FROM staging.import_batches ob WHERE ob.id = n.entity_id AND ${owned(sql`ob.uploaded_by`)}))
+    OR (n.entity_type = 'submission' AND EXISTS (SELECT 1 FROM app.donation_submissions os WHERE os.id = n.entity_id AND ${owned(sql`os.owner_id`)})))`;
 }
 
 /**
@@ -65,12 +66,12 @@ function ownRecordsOnly(reader: Reader): SQL {
  * own actions, not records that have since been removed, and only their own records when their
  * role sees only its own.
  */
-function visible(reader: Reader, { kinds, seesAll }: Pick<Access, "kinds" | "seesAll">): SQL {
+function visible(reader: Reader, { kinds, records }: Pick<Access, "kinds" | "records">): SQL {
   return sql`n.kind = ANY(${list(kinds)})
     AND n.actor_id IS DISTINCT FROM ${reader.id}::uuid
     AND (n.entity_type IS DISTINCT FROM 'donor'
          OR EXISTS (SELECT 1 FROM app.donors d WHERE d.id = n.entity_id AND d.deleted_at IS NULL))
-    ${seesAll ? sql`` : sql`AND ${ownRecordsOnly(reader)}`}`;
+    ${records.all ? sql`` : sql`AND ${ownRecordsOnly(records)}`}`;
 }
 
 const readThrough = (reader: Reader) =>
@@ -164,7 +165,7 @@ function toItem(row: Row, catalog: Catalog, readerIsSuper: boolean): Notificatio
  */
 export const UNREAD_WINDOW = 500;
 
-async function unreadCount(reader: Reader, scope: Pick<Access, "kinds" | "seesAll">): Promise<number> {
+async function unreadCount(reader: Reader, scope: Pick<Access, "kinds" | "records">): Promise<number> {
   const result = await db.execute<{ n: number }>(sql`
     SELECT count(*)::int AS n FROM (
       SELECT recent.id FROM (

@@ -206,7 +206,7 @@ const update: RequestHandler = async (req, res) => {
 
 /** Mounted at /v1/admin/lookups. Administrators only: these lists shape every form. */
 export const adminLookupsRouter = Router();
-const manage = () => authorize("users:manage");
+const manage = () => authorize("settings:manage");
 
 adminLookupsRouter.get("/:list", manage(), validate({ params: lookupListParamsSchema }), list);
 adminLookupsRouter.post("/:list", manage(), validate({ params: lookupListParamsSchema, body: lookupItemCreateSchema }), create);

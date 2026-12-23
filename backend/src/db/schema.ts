@@ -12,13 +12,6 @@ export const receiptStatusInApp = app.enum("receipt_status", ['issued', 'emailed
 export const donorCodeSeqInApp = app.sequence("donor_code_seq", {  startWith: "1", increment: "1", minValue: "1", maxValue: "2147483647", cache: "1", cycle: false })
 export const vendorCodeSeqInApp = app.sequence("vendor_code_seq", {  startWith: "1", increment: "1", minValue: "1", maxValue: "2147483647", cache: "1", cycle: false })
 
-export const permissionsInApp = app.table("permissions", {
-	code: text().primaryKey().notNull(),
-	description: text().default("").notNull(),
-}, (table) => [
-	check("permissions_code_check", sql`code ~ '^[a-z]+:[a-z]+$'::text`),
-]);
-
 export const rolesInApp = app.table("roles", {
 	code: text().primaryKey().notNull(),
 	label: text().notNull(),
@@ -29,9 +22,16 @@ export const rolesInApp = app.table("roles", {
 	dataScope: text("data_scope").default('own').notNull(),
 }, (table) => [
 	check("roles_code_check", sql`code ~ '^[a-z][a-z0-9_]{1,39}$'::text`),
-	check("roles_data_scope_check", sql`data_scope = ANY (ARRAY['all'::text, 'own'::text])`),
+	check("roles_data_scope_check", sql`data_scope = ANY (ARRAY['all'::text, 'role'::text, 'own'::text])`),
 	check("roles_label_check", sql`(length(label) >= 1) AND (length(label) <= 60)`),
 	check("roles_super_sees_all", sql`(NOT is_super) OR (data_scope = 'all'::text)`),
+]);
+
+export const permissionsInApp = app.table("permissions", {
+	code: text().primaryKey().notNull(),
+	description: text().default("").notNull(),
+}, (table) => [
+	check("permissions_code_check", sql`code ~ '^[a-z]+:[a-z]+$'::text`),
 ]);
 
 export const securityEventsInApp = app.table("security_events", {
@@ -405,32 +405,6 @@ export const dashboardRefreshesInApp = app.table("dashboard_refreshes", {
 	refreshedAt: timestamp("refreshed_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
 	check("dashboard_refreshes_singleton_check", sql`CHECK (singleton)`),
-]);
-
-export const usersInApp = app.table("users", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	email: citext("email").notNull(),
-	fullName: text("full_name").notNull(),
-	passwordHash: text("password_hash"),
-	role: text().default('viewer').notNull(),
-	totpSecretEnc: bytea("totp_secret_enc"),
-	isActive: boolean("is_active").default(true).notNull(),
-	failedLogins: smallint("failed_logins").default(0).notNull(),
-	lockedUntil: timestamp("locked_until", { withTimezone: true, mode: 'string' }),
-	lastLoginAt: timestamp("last_login_at", { withTimezone: true, mode: 'string' }),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	avatarKey: text("avatar_key"),
-}, (table) => [
-	index("users_role_idx").using("btree", table.role.asc().nullsLast().op("text_ops")),
-	foreignKey({
-			columns: [table.role],
-			foreignColumns: [rolesInApp.code],
-			name: "users_role_fkey"
-		}).onUpdate("cascade"),
-	unique("users_email_key").on(table.email),
-	check("users_avatar_key_check", sql`avatar_key ~ '^avatars/[0-9a-f-]{36}/[0-9a-f-]{36}\.webp$'::text`),
-	check("users_full_name_check", sql`(length(full_name) >= 2) AND (length(full_name) <= 120)`),
 ]);
 
 export const passwordResetTokensInApp = app.table("password_reset_tokens", {
@@ -1138,6 +1112,39 @@ export const donationProofsInApp = app.table("donation_proofs", {
 	unique("donation_proofs_storage_key_key").on(table.storageKey),
 	check("donation_proofs_bytes_check", sql`bytes > 0`),
 	check("donation_proofs_mime_type_check", sql`mime_type = ANY (ARRAY['image/webp'::text, 'application/pdf'::text])`),
+]);
+
+export const usersInApp = app.table("users", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	email: citext("email").notNull(),
+	fullName: text("full_name").notNull(),
+	passwordHash: text("password_hash"),
+	role: text().default('viewer').notNull(),
+	totpSecretEnc: bytea("totp_secret_enc"),
+	isActive: boolean("is_active").default(true).notNull(),
+	failedLogins: smallint("failed_logins").default(0).notNull(),
+	lockedUntil: timestamp("locked_until", { withTimezone: true, mode: 'string' }),
+	lastLoginAt: timestamp("last_login_at", { withTimezone: true, mode: 'string' }),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	avatarKey: text("avatar_key"),
+	assistantSince: timestamp("assistant_since", { withTimezone: true, mode: 'string' }),
+	effectiveRole: text("effective_role").notNull().generatedAlwaysAs(sql`
+CASE
+    WHEN (assistant_since IS NULL) THEN role
+    ELSE 'assistant_manager'::text
+END`),
+}, (table) => [
+	index("users_role_idx").using("btree", table.role.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.role],
+			foreignColumns: [rolesInApp.code],
+			name: "users_role_fkey"
+		}).onUpdate("cascade"),
+	unique("users_email_key").on(table.email),
+	check("users_assistant_is_appointed", sql`role <> 'assistant_manager'::text`),
+	check("users_avatar_key_check", sql`avatar_key ~ '^avatars/[0-9a-f-]{36}/[0-9a-f-]{36}\.webp$'::text`),
+	check("users_full_name_check", sql`(length(full_name) >= 2) AND (length(full_name) <= 120)`),
 ]);
 
 export const donationSubmissionsInApp = app.table("donation_submissions", {

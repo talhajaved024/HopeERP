@@ -41,12 +41,19 @@ export type UserCreateInput = z.input<typeof userCreateSchema>;
 /**
  * PATCH /admin/users/:id. The API refuses changes to your own `role` or `isActive`.
  * Changing the role or deactivating signs the user out everywhere.
+ *
+ * `assistantManager`: appoints the user as Assistant Manager (true) or ends it (false). They keep their own
+ * `role`; while appointed they work with Manager Operations' powers, except managing staff accounts. It
+ * signs them out everywhere, so it applies at once. 403 on your own account; 422 on `assistantManager` for
+ * a deactivated user or one whose role already manages users. Deactivating the user, or giving them a
+ * role that manages users, ends the appointment.
  */
 export const userUpdateSchema = z
   .object({
     fullName: fullName.optional(),
     role: userRoleSchema.optional(),
     isActive: z.boolean().optional(),
+    assistantManager: z.boolean().optional(),
     /** A new uploaded picture, or null to remove the current one. */
     avatarKey: avatarKeySchema.nullable().optional(),
   })
@@ -94,8 +101,13 @@ export interface AdminUser {
   id: string;
   email: string;
   fullName: string;
+  /** The account's own role, also while appointed as Assistant Manager. */
   role: UserRole;
   roleLabel: string;
+  /** Since when the user is an Assistant Manager; null when they are not. */
+  assistantSince: string | null;
+  /** Whether "Appoint as Assistant Manager" can be offered for this user. */
+  canBeAssistant: boolean;
   /** Short-lived signed URL of the profile picture, or null. */
   avatarUrl: string | null;
   isActive: boolean;

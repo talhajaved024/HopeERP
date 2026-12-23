@@ -98,7 +98,7 @@ export async function createDonor(input: DonorCreate, actor: Actor & { id: strin
 /** `createDonor` inside the caller's transaction (which then handles `rethrowPhoneTaken` itself). */
 export async function insertDonor(tx: Executor, input: DonorCreate, actor: Actor & { id: string }, ownerId: string): Promise<Donor> {
   await assertPhoneFree(tx, input.phone);
-  const donor = toDonor(await repo.insert(tx, input, ownerId), { userId: ownerId, all: false });
+  const donor = toDonor(await repo.insert(tx, input, ownerId), { userId: ownerId, all: false, ownerIds: [ownerId] });
   await notify(tx, {
     kind: "donor_created",
     actorId: actor.id,

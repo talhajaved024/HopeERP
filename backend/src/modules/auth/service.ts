@@ -71,8 +71,8 @@ const invalidCredentials = () => unauthorized("Invalid email or password");
 const invalidCode = () => unauthorized("Invalid or expired code");
 
 async function toSessionUser(user: UserRow, mfa: boolean): Promise<SessionUser> {
-  const [label, avatar] = await Promise.all([roleLabel(user.role), avatarUrl(user.avatarKey)]);
-  return { id: user.id, email: user.email, fullName: user.fullName, role: user.role, roleLabel: label, avatarUrl: avatar, mfa };
+  const [label, avatar] = await Promise.all([roleLabel(user.effectiveRole), avatarUrl(user.avatarKey)]);
+  return { id: user.id, email: user.email, fullName: user.fullName, role: user.effectiveRole, roleLabel: label, avatarUrl: avatar, mfa };
 }
 
 function isLocked(user: UserRow, now: Date): boolean {
@@ -103,7 +103,7 @@ async function issueSession(
     userAgent: ctx.ua,
     ipAddress: ctx.ip,
   });
-  const access = await signAccess({ sub: user.id, role: user.role, sid: familyId, mfa });
+  const access = await signAccess({ sub: user.id, role: user.effectiveRole, sid: familyId, mfa });
   return { access, refresh, user: await toSessionUser(user, mfa) };
 }
 
@@ -154,7 +154,7 @@ export async function login(body: LoginBody, ctx: ReqCtx): Promise<LoginResult> 
 /** The password step is done: on to two-step verification, or straight in for a role without it. */
 async function afterPassword(user: UserRow, ctx: ReqCtx): Promise<LoginResult> {
   const enrolled = user.totpSecretEnc !== null;
-  if (enrolled || (await requiresMfa(user.role))) {
+  if (enrolled || (await requiresMfa(user.effectiveRole))) {
     return {
       mfaRequired: true,
       ticket: await signMfaTicket(user.id),
@@ -388,7 +388,7 @@ export async function rotateRefresh(
     // A session without two-step for a role that now requires it (the role was changed, or the
     // requirement was switched on) would only be refused on every request: end it, so the user
     // signs in again and sets up an authenticator.
-    if (!mfa && (await requiresMfa(user.role))) {
+    if (!mfa && (await requiresMfa(user.effectiveRole))) {
       await repo.revokeFamily(tx, current.familyId);
       return { ok: false as const, reason: "Two-step verification is now required" };
     }

@@ -53,7 +53,7 @@ export interface OpenLink {
 /** The link a token opens. The same 404 whatever the reason, so nothing is learned about staff accounts. */
 export async function openLink(token: string): Promise<OpenLink> {
   const [row] = await db
-    .select({ id: donationFormLinks.id, ownerId: users.id, role: users.role })
+    .select({ id: donationFormLinks.id, ownerId: users.id, role: users.effectiveRole })
     .from(donationFormLinks)
     .innerJoin(users, and(eq(users.id, donationFormLinks.userId), eq(users.isActive, true)))
     .where(and(eq(donationFormLinks.tokenHash, sha256(token)), isNull(donationFormLinks.closedAt)))

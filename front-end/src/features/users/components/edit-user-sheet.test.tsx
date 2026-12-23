@@ -21,6 +21,8 @@ const USER: AdminUser = {
   fullName: "Amina Admin",
   role: "admin",
   roleLabel: "Manager Operations",
+  assistantSince: null,
+  canBeAssistant: false,
   avatarUrl: null,
   impersonable: false,
   invitation: null,

@@ -160,34 +160,35 @@ describe("every /v1 route declares access and validation", () => {
   });
 });
 
-/** The matrix of docs/02-backend.md §6 as seeded by migration 0007 and changed since, last by 0053 (roles are data now). */
+/** The matrix of docs/02-backend.md §6 as seeded by migration 0007 and changed since, last by 0066 (roles are data now). */
 describe("permission matrix (docs/02-backend.md §6)", () => {
   const yes: Record<Permission, UserRole[]> = {
-    "donors:read": ["super_admin", "admin", "finance", "project_manager", "viewer"],
-    "donors:write": ["super_admin", "admin", "finance", "project_manager"],
-    "donations:write": ["super_admin", "admin", "finance", "project_manager"],
-    "payments:write": ["super_admin", "admin", "finance", "project_manager"],
-    "payments:reverse": ["super_admin", "admin", "finance"],
-    "projects:read": ["super_admin", "admin", "finance", "project_manager", "viewer"],
-    "projects:write": ["super_admin", "admin", "project_manager"],
-    "allocations:write": ["super_admin", "admin", "finance", "project_manager"],
-    "allocations:reduce": ["super_admin", "admin", "finance"],
-    "receipts:issue": ["super_admin", "admin", "finance", "project_manager"],
-    "receipts:void": ["super_admin", "admin", "finance"],
-    "reports:generate": ["super_admin", "admin", "project_manager"],
-    "exports:run": ["super_admin", "admin", "finance", "project_manager"],
+    "donors:read": ["super_admin", "admin", "assistant_manager", "finance", "project_manager", "viewer"],
+    "donors:write": ["super_admin", "admin", "assistant_manager", "finance", "project_manager"],
+    "donations:write": ["super_admin", "admin", "assistant_manager", "finance", "project_manager"],
+    "payments:write": ["super_admin", "admin", "assistant_manager", "finance", "project_manager"],
+    "payments:reverse": ["super_admin", "admin", "assistant_manager", "finance"],
+    "projects:read": ["super_admin", "admin", "assistant_manager", "finance", "project_manager", "viewer"],
+    "projects:write": ["super_admin", "admin", "assistant_manager", "project_manager"],
+    "allocations:write": ["super_admin", "admin", "assistant_manager", "finance", "project_manager"],
+    "allocations:reduce": ["super_admin", "admin", "assistant_manager", "finance"],
+    "receipts:issue": ["super_admin", "admin", "assistant_manager", "finance", "project_manager"],
+    "receipts:void": ["super_admin", "admin", "assistant_manager", "finance"],
+    "reports:generate": ["super_admin", "admin", "assistant_manager", "project_manager"],
+    "exports:run": ["super_admin", "admin", "assistant_manager", "finance", "project_manager"],
     "users:manage": ["super_admin", "admin"],
-    "audit:read": ["super_admin", "admin"],
+    "settings:manage": ["super_admin", "admin", "assistant_manager"],
+    "audit:read": ["super_admin", "admin", "assistant_manager"],
     "security:manage": ["super_admin"],
-    "announcements:manage": ["super_admin", "admin"],
+    "announcements:manage": ["super_admin", "admin", "assistant_manager"],
     "roles:manage": ["super_admin"],
-    "records:remove": ["super_admin", "admin", "finance"],
-    "vendors:manage": ["super_admin", "admin"],
+    "records:remove": ["super_admin", "admin", "assistant_manager", "finance"],
+    "vendors:manage": ["super_admin", "admin", "assistant_manager"],
   };
 
   it("matches the specification exactly", async () => {
     const catalog = await getCatalog();
-    expect(catalog.roleList.map((r) => r.code)).toEqual(["super_admin", "admin", "finance", "project_manager", "viewer"]);
+    expect(catalog.roleList.map((r) => r.code)).toEqual(["super_admin", "admin", "assistant_manager", "finance", "project_manager", "viewer"]);
     for (const permission of PERMISSIONS) {
       for (const role of catalog.roleList.map((r) => r.code)) {
         expect(await hasPermission(role, permission), `${role} / ${permission}`).toBe(yes[permission].includes(role));
@@ -198,7 +199,7 @@ describe("permission matrix (docs/02-backend.md §6)", () => {
   it("requires two-step verification for every role (migration 0029)", async () => {
     const catalog = await getCatalog();
     expect(catalog.roleList.filter((r) => !r.mfaRequired).map((r) => r.code)).toEqual([]);
-    expect(catalog.roleList.map((r) => r.code)).toEqual(["super_admin", "admin", "finance", "project_manager", "viewer"]);
+    expect(catalog.roleList.map((r) => r.code)).toEqual(["super_admin", "admin", "assistant_manager", "finance", "project_manager", "viewer"]);
     expect(catalog.roleList.filter((r) => r.isSuper).map((r) => r.code)).toEqual(["super_admin"]);
   });
 });

@@ -35,7 +35,7 @@ const commit: RequestHandler = async (req, res) => {
 
 /** Mounted at /v1/imports. Importing writes donors and money in bulk: administrators only. */
 export const importsRouter = Router();
-const manage = () => authorize("users:manage");
+const manage = () => authorize("settings:manage");
 
 importsRouter.get("/", manage(), validate({}), list);
 importsRouter.post(

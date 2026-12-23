@@ -5,12 +5,13 @@ import { ROLE_CODE_PATTERN, type Permission } from "./constants";
 export const userRoleSchema = z.string().trim().regex(ROLE_CODE_PATTERN, "Choose a role");
 
 /**
- * Which records a role's accounts see (migration 0043):
+ * Which records a role's accounts see (migrations 0043 and 0066):
  *   all  every record (always for the super admin);
  *   own  only what the user added. A donation and everything on it belongs to whoever recorded
- *        the donation; a donor to whoever added it. Donor names, projects and lookups are shared.
+ *        the donation; a donor to whoever added it. Donor names, projects and lookups are shared;
+ *   role what anyone with the same role added: project managers see each other's records.
  */
-export const DATA_SCOPES = ["all", "own"] as const;
+export const DATA_SCOPES = ["all", "role", "own"] as const;
 export type DataScope = (typeof DATA_SCOPES)[number];
 
 /** PATCH /v1/admin/roles/:code */

@@ -210,7 +210,7 @@ export async function submitFromPortal(account: { accountId: string; donorId: st
   return once(request, async () => {
     await limitDonationForm("submit", ip, account.accountId);
     const [donor] = await db
-      .select({ id: donors.id, donorCode: donors.donorCode, fullName: donors.fullName, ownerId: users.id, role: users.role })
+      .select({ id: donors.id, donorCode: donors.donorCode, fullName: donors.fullName, ownerId: users.id, role: users.effectiveRole })
       .from(donors)
       .leftJoin(users, and(eq(users.id, donors.createdBy), eq(users.isActive, true)))
       .where(and(eq(donors.id, account.donorId), isNull(donors.deletedAt)))

@@ -1,6 +1,6 @@
 # 03 — Database specification (PostgreSQL)
 
-> Source of truth for the schema is `db/migrations/*.sql` (`0001_init.sql` to `0064`). This file explains it.
+> Source of truth for the schema is `db/migrations/*.sql` (`0001_init.sql` to `0066`). This file explains it.
 > Sections 1–9 describe the initial schema (`0001`); **section 10 lists everything later migrations changed**, and wins where the two differ.
 > The initial migration has been executed and tested on PostgreSQL 16; it uses no features newer than 16, so it runs on 16–19.
 > Production target: **PostgreSQL 18**.
@@ -122,7 +122,7 @@ Keyset pagination for donation lists orders by `(donation_date DESC, id DESC)`. 
 4. Dry-run report (create / merge / reject counts) shown in the portal.
 5. Commit in a single transaction with `app.user_id` set and audit action tagged `IMPORT`.
 
-## 10. Changes after `0001` (migrations `0002`–`0064`)
+## 10. Changes after `0001` (migrations `0002`–`0066`)
 
 Index migrations marked *concurrent* hold one `CREATE INDEX CONCURRENTLY` statement and start with `-- migrate:no-transaction`.
 
@@ -174,6 +174,8 @@ Index migrations marked *concurrent* hold one `CREATE INDEX CONCURRENTLY` statem
 | `0062` donation form | `donation_form_links`: one open link per user, token hashed and encrypted, `closed_at`. `donation_submissions`: a form a donor sent, owned by the link's user (`owner_id`), contacts encrypted, `pending` → `accepted` (with its `donation_id`) or `rejected`. `donation_proofs`: the donor's payment slip on a donation (WebP or PDF); `uploaded_by` NULL means the donor sent it. DELETE is granted on proofs only. Notification kind `donation_submitted`, for every role with `donations:write`. |
 | `0063` donor submissions | `reference_key()`: a reference number without spaces, dashes and case. `donation_submissions`: `transaction_ref` required; `donor_id` for one sent from the donor portal (then no `link_id`, no contacts, and `owner_id` may be NULL). Its audit trigger, `audit_row_without()`, leaves out everything the donor typed. DELETE is granted, and `guard_submission_delete` allows it only for submissions rejected more than 90 days ago. |
 | `0064` payment reference index | Index on `reference_key(transaction_ref)` of payments that are not reversed. |
+| `0065` receipt WhatsApp number | `receipts.whatsapp_from`: the sending service's id of the number a receipt last went out from; NULL is the default number. |
+| `0066` Assistant Manager and shared scope | `roles.data_scope` may be `role` (records of anyone with the same role): project managers. Manager Operations becomes `all`. Role `assistant_manager`; `users.assistant_since` and the generated `users.effective_role`; check `users_assistant_is_appointed` (never an account's own role). Permission `settings:manage`. |
 
 Corrections to the sections above:
 

@@ -133,7 +133,7 @@ export async function makeUser(role: UserRole, options: { enrolled?: boolean } =
 
 /**
  * Lets every role see all records for the rest of this file, and restores the
- * migrations' settings (Finance all records, the others their own: 0043, 0054) after it. Most suites test money rules and permissions, where one
+ * migrations' settings (0043, 0054, 0066) after it. Most suites test money rules and permissions, where one
  * user reads what another recorded; who sees whose records is covered by data-scope.test.ts with
  * the real defaults. Files run one at a time, so this never leaks into another file.
  * Call at the top level of a test file.
@@ -146,10 +146,12 @@ export function seeAllRecordsInThisFile(): void {
   afterAll(restoreDefaultScopes);
 }
 
-/** Puts every role's data scope back to what the migrations set (0043, 0054). */
+/** Puts every role's data scope back to what the migrations set (0043, 0054, 0066). */
 export async function restoreDefaultScopes(): Promise<void> {
   await asOperator((db) =>
-    db.query("UPDATE app.roles SET data_scope = CASE WHEN is_super OR code = 'finance' THEN 'all' ELSE 'own' END"),
+    db.query(`UPDATE app.roles SET data_scope = CASE
+      WHEN is_super OR code IN ('admin', 'assistant_manager', 'finance') THEN 'all'
+      WHEN code = 'project_manager' THEN 'role' ELSE 'own' END`),
   );
   invalidateCatalog();
 }

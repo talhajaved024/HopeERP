@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  ASSISTANT_MANAGER_ROLE,
   newPasswordSchema,
   PASSWORD_RESET_TTL_MINUTES,
   STAFF_INVITE_TTL_MINUTES,
@@ -56,6 +57,10 @@ const roleIsSuper = (ctx: ViewerContext, role: string) => ctx.catalog.roles.get(
 const roleManagesUsers = (ctx: ViewerContext, role: string) =>
   ctx.catalog.roles.get(role)?.permissions.has("users:manage") ?? false;
 
+/** Appointed on top of a role that doesn't manage users already; never one's own account. */
+const canBeAssistant = (ctx: ViewerContext, row: UserRow) =>
+  row.id !== ctx.id && row.isActive && !roleManagesUsers(ctx, row.role) && !roleIsSuper(ctx, row.role);
+
 /** Mirrors the impersonation rules (impersonations/service.ts), for the Users screen. */
 function impersonable(ctx: ViewerContext, row: UserRow): boolean {
   if (!ctx.canImpersonate || row.id === ctx.id || !row.isActive) return false;
@@ -89,6 +94,8 @@ async function toAdminUser(row: UserRow, ctx: ViewerContext | null, invite?: Inv
     fullName: row.fullName,
     role: row.role,
     roleLabel: catalog.roles.get(row.role)?.label ?? row.role,
+    assistantSince: toIsoOrNull(row.assistantSince),
+    canBeAssistant: ctx ? canBeAssistant(ctx, row) : false,
     avatarUrl: await avatarUrl(row.avatarKey),
     isActive: row.isActive,
     mfaEnrolled: row.totpSecretEnc !== null,
@@ -110,7 +117,7 @@ function assertVisible(ctx: ViewerContext, row: UserRow | undefined): UserRow {
 /** The role exists and the viewer may assign it (the super admin role only by a super admin). */
 function assertAssignable(ctx: ViewerContext, role: string): void {
   const info = ctx.catalog.roles.get(role);
-  if (!info || (info.isSuper && !ctx.isSuper)) throw validationFailed([{ path: "role", message: "Choose a role" }]);
+  if (!info || info.code === ASSISTANT_MANAGER_ROLE || (info.isSuper && !ctx.isSuper)) throw validationFailed([{ path: "role", message: "Choose a role" }]);
 }
 
 /** Password policy shared by create, admin reset and self-service change. */
@@ -277,6 +284,9 @@ export async function getUser(id: string, viewer: Viewer): Promise<AdminUser> {
  * also guarantees at least one active super admin always remains. A role change or
  * deactivation revokes the user's sessions so the old role cannot be refreshed. A new picture
  * replaces the old one; `avatarKey: null` removes it.
+ *
+ * Assistant Manager (owner's decision, 23 Dec 2026): an appointment beside the user's own role. It ends when
+ * it is removed, when the account is deactivated, or when the user gets a role that manages users anyway.
  */
 export async function updateUser(
   id: string,
@@ -298,13 +308,38 @@ export async function updateUser(
       if (id === actor.id && roleChanges) throw forbidden("You cannot change your own role");
       if (id === actor.id && activeChanges) throw forbidden("You cannot deactivate your own account");
 
+      const wasAssistant = current.assistantSince !== null;
+      if (id === actor.id && patch.assistantManager !== undefined) throw forbidden("You cannot appoint yourself as Assistant Manager");
+      const after = { ...current, role: patch.role ?? current.role, isActive: patch.isActive ?? current.isActive };
+      if (patch.assistantManager && !canBeAssistant(ctx, after)) {
+        throw validationFailed([
+          {
+            path: "assistantManager",
+            message: after.isActive ? "This user's role already manages staff accounts" : "Activate this account before appointing the user",
+          },
+        ]);
+      }
+      const assistant = (patch.assistantManager ?? wasAssistant) && canBeAssistant(ctx, after);
+      const assistantChanges = assistant !== wasAssistant;
+
       const row = await repo.update(tx, id, {
         ...(patch.fullName !== undefined ? { fullName: patch.fullName } : {}),
         ...(patch.role !== undefined ? { role: patch.role } : {}),
         ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}),
         ...(patch.avatarKey !== undefined ? { avatarKey: newAvatar ?? null } : {}),
+        ...(assistantChanges ? { assistant } : {}),
       });
-      if (roleChanges || (activeChanges && patch.isActive === false)) {
+      if (assistantChanges) {
+        await audit(tx, {
+          action: assistant ? "ASSISTANT_APPOINTED" : "ASSISTANT_REMOVED",
+          actorId: actor.id,
+          ip: actor.ip,
+          tableName: "users",
+          recordId: id,
+          data: { role: row.role },
+        });
+      }
+      if (roleChanges || assistantChanges || (activeChanges && patch.isActive === false)) {
         await authRepo.revokeAllForUser(tx, id);
       }
       return row;

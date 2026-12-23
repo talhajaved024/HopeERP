@@ -24,6 +24,8 @@ const CREATED: AdminUser = {
   fullName: "Sara Ahmed",
   role: "finance",
   roleLabel: "Finance",
+  assistantSince: null,
+  canBeAssistant: false,
   avatarUrl: null,
   impersonable: false,
   invitation: { status: "pending", sentAt: "2026-12-16T08:00:00Z", expiresAt: "2026-12-16T09:00:00Z" },

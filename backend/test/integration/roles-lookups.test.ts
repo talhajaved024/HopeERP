@@ -16,10 +16,10 @@ describe("lookups", () => {
       code: "admin",
       label: "Manager Operations",
       description:
-        "Runs day-to-day operations: users, lookups, announcements and the audit log. Sees the records they added unless their role is set to see all records.",
+        "Runs day-to-day operations: users, lookups, announcements and the audit log. Sees all records.",
       mfaRequired: true,
       isSuper: false,
-      dataScope: "own",
+      dataScope: "all",
     });
     // The six original methods, then the club's receiving accounts from its tracking sheet (0032).
     assert.deepEqual(lookups.paymentMethods.map((m: { code: string }) => m.code).slice(0, 9), ["bank_transfer", "card", "cash", "cheque", "online_gateway", "other", "hc_ubl", "jazzcash", "easypaisa"]);

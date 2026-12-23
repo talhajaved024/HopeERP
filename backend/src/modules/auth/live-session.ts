@@ -17,21 +17,21 @@ const MAX_ENTRIES = 20_000;
 
 interface Entry {
   userId: string;
-  /** The account's current role while the session is live; null when it is not. */
+  /** The role the account works with now while the session is live; null when it is not. */
   role: string | null;
   until: number;
 }
 
 const cache = new Map<string, Entry>();
 
-/** The account's current role while session `sid` of `userId` is live, otherwise null. */
+/** The role the account works with now while session `sid` of `userId` is live, otherwise null. */
 export async function liveSessionRole(sid: string, userId: string): Promise<string | null> {
   const now = Date.now();
   const hit = cache.get(sid);
   if (hit && hit.userId === userId && hit.until > now) return hit.role;
 
   const result = await db.execute<{ role: string }>(sql`
-    SELECT u.role FROM app.users u
+    SELECT u.effective_role AS role FROM app.users u
     WHERE u.id = ${userId}::uuid AND u.is_active
       AND EXISTS (
         SELECT 1 FROM app.refresh_sessions s

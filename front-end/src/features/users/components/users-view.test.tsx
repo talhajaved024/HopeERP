@@ -36,6 +36,8 @@ const account: AdminUser = {
   fullName: "Sara Ahmed",
   role: "finance",
   roleLabel: "Finance",
+  assistantSince: null,
+  canBeAssistant: false,
   avatarUrl: null,
   impersonable: true,
   isActive: true,

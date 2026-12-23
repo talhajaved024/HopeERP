@@ -8,7 +8,7 @@ import { toIso } from "../../lib/dates";
 import { decodeCursor, toPage } from "../../lib/pagination";
 import { unauthorized } from "../../lib/problem";
 import { isSuperRole } from "../lookups/catalog";
-import { scopeOf, type RecordScope } from "../access/scope";
+import { ownedBy, scopeOf, type RecordScope } from "../access/scope";
 import { authorize } from "../../middleware/authorize";
 import { input, validate } from "../../middleware/validate";
 
@@ -36,21 +36,22 @@ function redact(data: unknown): Record<string, unknown> | null {
  */
 function ownRecordsOnly(scope: RecordScope): SQL {
   const me = sql`${scope.userId}::uuid`;
+  const owned = (column: SQL) => ownedBy(scope, column);
   const viaDonation = (table: SQL) =>
-    sql`EXISTS (SELECT 1 FROM ${table} x JOIN app.donations od ON od.id = x.donation_id WHERE x.id = ${auditLog.recordId} AND od.created_by = ${me})`;
+    sql`EXISTS (SELECT 1 FROM ${table} x JOIN app.donations od ON od.id = x.donation_id WHERE x.id = ${auditLog.recordId} AND ${owned(sql`od.created_by`)})`;
   return sql`(${auditLog.tableName} IS NULL
     OR ${auditLog.tableName} NOT IN ('donors', 'donations', 'payments', 'receipts', 'donation_allocations', 'donation_media',
                                        'donation_proofs', 'donation_submissions', 'donation_form_links')
     OR ${auditLog.actorId} = ${me}
     OR ${auditLog.onBehalfOf} = ${me}
-    OR (${auditLog.tableName} = 'donors' AND EXISTS (SELECT 1 FROM app.donors od WHERE od.id = ${auditLog.recordId} AND od.created_by = ${me}))
-    OR (${auditLog.tableName} = 'donations' AND EXISTS (SELECT 1 FROM app.donations od WHERE od.id = ${auditLog.recordId} AND od.created_by = ${me}))
+    OR (${auditLog.tableName} = 'donors' AND EXISTS (SELECT 1 FROM app.donors od WHERE od.id = ${auditLog.recordId} AND ${owned(sql`od.created_by`)}))
+    OR (${auditLog.tableName} = 'donations' AND EXISTS (SELECT 1 FROM app.donations od WHERE od.id = ${auditLog.recordId} AND ${owned(sql`od.created_by`)}))
     OR (${auditLog.tableName} = 'payments' AND ${viaDonation(sql`app.payments`)})
     OR (${auditLog.tableName} = 'receipts' AND ${viaDonation(sql`app.receipts`)})
     OR (${auditLog.tableName} = 'donation_allocations' AND ${viaDonation(sql`app.donation_allocations`)})
     OR (${auditLog.tableName} = 'donation_media' AND ${viaDonation(sql`app.donation_media`)})
     OR (${auditLog.tableName} = 'donation_proofs' AND ${viaDonation(sql`app.donation_proofs`)})
-    OR (${auditLog.tableName} = 'donation_submissions' AND EXISTS (SELECT 1 FROM app.donation_submissions s WHERE s.id = ${auditLog.recordId} AND s.owner_id = ${me}))
+    OR (${auditLog.tableName} = 'donation_submissions' AND EXISTS (SELECT 1 FROM app.donation_submissions s WHERE s.id = ${auditLog.recordId} AND ${owned(sql`s.owner_id`)}))
     OR (${auditLog.tableName} = 'donation_form_links' AND EXISTS (SELECT 1 FROM app.donation_form_links l WHERE l.id = ${auditLog.recordId} AND l.user_id = ${me})))`;
 }
 

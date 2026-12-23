@@ -151,28 +151,29 @@ export async function rotateRefresh(rawToken: string, ctx: ReqCtx) {
 
 Check **permissions**, never role names, in routes.
 
-| Permission | admin | finance | project_manager | viewer |
-|---|:-:|:-:|:-:|:-:|
-| `donors:read` | ✔ | ✔ | ✔ | ✔ |
-| `donors:write` | ✔ | ✔ | ✔ | |
-| `donations:write` | ✔ | ✔ | ✔ | |
-| `payments:write` | ✔ | ✔ | ✔ | |
-| `payments:reverse` | ✔ | ✔ | | |
-| `projects:read` | ✔ | ✔ | ✔ | ✔ |
-| `projects:write` | ✔ | | ✔ | |
-| `allocations:write` | ✔ | ✔ | ✔ | |
-| `allocations:reduce` | ✔ | ✔ | | |
-| `records:remove` | ✔ | ✔ | | |
-| `receipts:issue` | ✔ | ✔ | ✔ | |
-| `receipts:void` | ✔ | ✔ | | |
-| `reports:generate` | ✔ | | ✔ | |
-| `exports:run` | ✔ | ✔ | ✔ | |
-| `users:manage` | ✔ | | | |
-| `audit:read` | ✔ | | | |
-| `security:manage` | | | | |
-| `announcements:manage` | ✔ | | | |
-| `roles:manage` | | | | |
-| `vendors:manage` | ✔ | | | |
+| Permission | admin | assistant_manager | finance | project_manager | viewer |
+|---|:-:|:-:|:-:|:-:|:-:|
+| `donors:read` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `donors:write` | ✔ | ✔ | ✔ | ✔ | |
+| `donations:write` | ✔ | ✔ | ✔ | ✔ | |
+| `payments:write` | ✔ | ✔ | ✔ | ✔ | |
+| `payments:reverse` | ✔ | ✔ | ✔ | | |
+| `projects:read` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `projects:write` | ✔ | ✔ | | ✔ | |
+| `allocations:write` | ✔ | ✔ | ✔ | ✔ | |
+| `allocations:reduce` | ✔ | ✔ | ✔ | | |
+| `records:remove` | ✔ | ✔ | ✔ | | |
+| `receipts:issue` | ✔ | ✔ | ✔ | ✔ | |
+| `receipts:void` | ✔ | ✔ | ✔ | | |
+| `reports:generate` | ✔ | ✔ | | ✔ | |
+| `exports:run` | ✔ | ✔ | ✔ | ✔ | |
+| `users:manage` | ✔ | | | | |
+| `settings:manage` | ✔ | ✔ | | | |
+| `audit:read` | ✔ | ✔ | | | |
+| `security:manage` | | | | | |
+| `announcements:manage` | ✔ | ✔ | | | |
+| `roles:manage` | | | | | |
+| `vendors:manage` | ✔ | ✔ | | | |
 
 The `admin` role is labelled **Manager Operations** since migration 0043 (its code is unchanged).
 
@@ -182,9 +183,11 @@ A fifth role, `super_admin` (`roles.is_super`), holds every permission and is th
 
 `authorize()` additionally returns 403 `mfa-required` if the role requires two-step verification (every role, since migration 0029) and `req.user.mfa !== true`. Such a session cannot be refreshed either (401), and the portal sends the user to sign in again with `?reason=two-step`, where the authenticator set-up follows.
 
-**Which records a role sees (data scope, migration 0043; owner's rule, 4 Dec 2026).** `roles.data_scope` is `all` or `own`. The super admin is always `all` (check `roles_super_sees_all`); Finance is `all` since migration `0054` (21 Dec 2026); every other role starts as `own`, and a new role defaults to it. A super admin changes it on Admin → Roles (`GET /admin/roles`, `PATCH /admin/roles/:code {dataScope}`, permission `roles:manage`, audit `ROLE_SCOPE_CHANGED`). The rule lives in one module, `modules/access/scope.ts` (`scopeOf(req)`, `assertInScope`, `assertOwnsDonor`), and applies in the API, never only in the portal:
+**Assistant Manager (migration 0066; owner's decision, 23 Dec 2026).** An appointment, not a role an account is given. `PATCH /admin/users/:id {assistantManager}` (`users:manage`) sets or clears `users.assistant_since`; the account keeps its own `users.role`. The generated column `users.effective_role` is the role that counts: tokens, permissions, data scope and notifications all use it. `role` still says which colleagues share a person's records. The change signs the person out everywhere and is audited (`ASSISTANT_APPOINTED`, `ASSISTANT_REMOVED`). Refused for oneself (403), for a closed account and for a role that already manages users (422). Deactivating the account, or giving it a role that manages users, ends it. `settings:manage` (lookups, project serials, spreadsheet import) was split from `users:manage` so an assistant has it.
+
+**Which records a role sees (data scope, migrations 0043 and 0066; owner's rules, 4 and 23 Dec 2026).** `roles.data_scope` is `all`, `role` or `own`. `role` means the records added by anyone with the same role. The super admin is always `all` (check `roles_super_sees_all`); so are Finance (`0054`), Manager Operations and Assistant Managers (`0066`). Project managers are `role`: they see each other's records. Viewers, and any new role, are `own`. A super admin changes it on Admin → Roles (`GET /admin/roles`, `PATCH /admin/roles/:code {dataScope}`, permission `roles:manage`, audit `ROLE_SCOPE_CHANGED`). The rule lives in one module, `modules/access/scope.ts` (`scopeOf(req)`, `assertInScope`, `assertOwnsDonor`), and applies in the API, never only in the portal:
 - A donation and everything on it (payments, receipts, allocations, photos and videos) belongs to whoever recorded the donation (`donations.created_by`); a donor to whoever added it (`donors.created_by`).
-- `own`: lists, detail pages, exports, ⌘K search and donor timelines hold only the caller's donations and what hangs off them. Reading or changing anyone else's answers 404 `not-found`, before any transaction.
+- `own`, described below; with `role`, "the caller's" means the caller's and their colleagues' (`RecordScope.ownerIds`, also colleagues who left): lists, detail pages, exports, ⌘K search and donor timelines hold only the caller's donations and what hangs off them. Reading or changing anyone else's answers 404 `not-found`, before any transaction.
 - Donors stay shared by name and code (anyone can record a donation for any donor). Email and phone are returned only for the donor's owner (`Donor.mine`); a full-email or full-phone search matches only the caller's donors; edit and remove answer 403 for anyone else. A receipt shows the donor's address only to the donor's owner (`Receipt.donorHasEmail` says whether it can be emailed).
 - **A phone number is required when staff add a donor** (`donorCreateSchema`, since 2026-12-07). `PATCH /donors/:id` can change it but refuses `null` or `""` (422 "Enter the donor's phone number"); a PATCH that leaves `phone` out is accepted, so donors recorded earlier without one (online sign-ups, imports, old records) stay editable through the API. The database column stays nullable.
 - Projects, beneficiaries, campaigns, lookups and completion reports are shared. On a project page the funding sources (`GET /allocations?projectId=`) are the caller's own; the project's totals are the whole club's.
@@ -279,7 +282,7 @@ Conventions: JSON only; camelCase fields; money as decimal strings; dates `YYYY-
 | GET | `/dashboard/summary` | donors:read | KPIs, monthly series, pipeline counts |
 | GET | `/search?q=` | session | ⌘K: donors, projects, receipts (top 5 each, filtered by permissions) |
 | POST | `/exports/:resource` | exports:run | streamed CSV/XLSX; formula-injection safe |
-| POST | `/imports/spreadsheet` · GET `/imports/:id` · POST `/imports/:id/commit` | users:manage | dry-run then commit |
+| POST | `/imports/spreadsheet` · GET `/imports/:id` · POST `/imports/:id/commit` | settings:manage | dry-run then commit |
 | GET | `/jobs/:id` | session | `{state, progress, result?, error?}` |
 | GET / POST / PATCH | `/admin/users[/:id]` | users:manage | incl. reset MFA |
 | GET | `/admin/audit?table=&recordId=&from=&to=` | audit:read | |
@@ -299,7 +302,7 @@ Routes added since this table was written (all exist in `backend/src`):
 | GET | `/receipts/:id` | receipts:issue | |
 | GET | `/projects/:id/beneficiaries`, `/projects/:id/images` | projects:read | |
 | GET | `/projects/:id/completion-report` · GET `…/preview` | projects:read / reports:generate | |
-| GET | `/imports` | users:manage | list of batches |
+| GET | `/imports` | settings:manage | list of batches |
 | POST | `/admin/users/avatar-uploads` | users:manage | signed upload link for a profile picture |
 | POST | `/admin/users` | users:manage | **invites** (16 Dec 2026): `{email, fullName, role, avatarKey?}`, no password; emails a 1-hour link; `AdminUser.invitation` is `pending` |
 | POST | `/admin/users/:id/resend-invite` | users:manage | new link, cancels the old one → AdminUser. 409 `invitation-accepted`, `user-inactive` |
@@ -408,11 +411,11 @@ Proof files: JPEG, PNG or WebP (re-encoded to WebP) or PDF, at most 10 MB, check
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| GET | `/admin/lookups/:list` | users:manage | `:list` = `project_names`, `payment_methods`, `project_types`, `donation_sources`; inactive entries included |
-| POST | `/admin/lookups/:list` | users:manage | `{label, projectCode?, serialSeries?, bankName?, accountTitle?, accountNumber?, details?}`; `project_types` needs `projectCode`; the code is made from the label; 409 for a name already in the list (for a type: in its project) |
-| GET | `/admin/project-series` | users:manage | the FH, FM and FS serials: last number used, highest number in the system, next serial (`project-serials.md`) |
-| PATCH | `/admin/project-series/:code` | users:manage | `{lastNumber}` for `H`, `M` or `S`; 422 below a number a project already has; audited `PROJECT_SERIES_SET` |
-| PATCH | `/admin/lookups/:list/:code` | users:manage | label, `isActive`, `sortOrder`, bank details, and `projectCode` to move a type to another project. No DELETE: entries are switched off |
+| GET | `/admin/lookups/:list` | settings:manage | `:list` = `project_names`, `payment_methods`, `project_types`, `donation_sources`; inactive entries included |
+| POST | `/admin/lookups/:list` | settings:manage | `{label, projectCode?, serialSeries?, bankName?, accountTitle?, accountNumber?, details?}`; `project_types` needs `projectCode`; the code is made from the label; 409 for a name already in the list (for a type: in its project) |
+| GET | `/admin/project-series` | settings:manage | the FH, FM and FS serials: last number used, highest number in the system, next serial (`project-serials.md`) |
+| PATCH | `/admin/project-series/:code` | settings:manage | `{lastNumber}` for `H`, `M` or `S`; 422 below a number a project already has; audited `PROJECT_SERIES_SET` |
+| PATCH | `/admin/lookups/:list/:code` | settings:manage | label, `isActive`, `sortOrder`, bank details, and `projectCode` to move a type to another project. No DELETE: entries are switched off |
 
 `GET /lookups` also returns the active `projectNames`, `projectTypes` and `donationSources`, and status kinds `gender` and `payment_mode`. `POST /donations` accepts `beneficiaryName`, `notes`, `paymentMode`, `source`, `referenceCode`, `receivedVia` and `projectId` (the whole donation is allocated to that project in the same transaction; needs `allocations:write` as well). A donation returns `recordNo` (sequence from 1, migration `0045`), `projects`, `paidVia`, `receiptNo`, `sourceLabel` and `recordedBy` (null when the recorder is a super admin and the reader is not). `GET /donations` filters by `recordNo` and `source`. Donors have `gender`. The project form picks Title and Type from the lookups; since migration `0055` the API checks them whenever either changes: a title from the list takes one of its own types (none if it has none), while a title outside the list keeps accepting any type.
 

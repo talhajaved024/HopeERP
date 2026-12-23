@@ -67,7 +67,7 @@ export interface Catalog {
 }
 
 /** Anything unexpected in the column means "own" (fail closed: never widen what is seen). */
-const toDataScope = (value: string): DataScope => (value === "all" ? "all" : "own");
+const toDataScope = (value: string): DataScope => (value === "all" || value === "role" ? value : "own");
 
 const isPermission = (code: string): code is Permission => (PERMISSIONS as readonly string[]).includes(code);
 

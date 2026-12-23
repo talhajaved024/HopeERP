@@ -77,9 +77,16 @@ Nobody types another person's password.
 
 ### Who sees which records (data scope)
 
-Each role sees either **all records** or only its **own records** (`roles.data_scope`, migration
-`0043`). The super admin always sees all. **Finance sees all records** since 21 Dec 2026 (migration `0054`).
-Manager Operations, Project manager and Viewer see their own. A super admin changes it in **Admin → Roles**.
+Each role sees **all records**, records **shared within the role**, or only its **own records**
+(`roles.data_scope`, migrations `0043` and `0066`). A super admin changes it in **Admin → Roles**.
+
+| Role | Sees |
+|---|---|
+| Super admin (always), Manager Operations and Assistant Manager (since 23 Dec 2026), Finance | all records |
+| Project manager (since 23 Dec 2026) | what any project manager added, also one who has left |
+| Viewer | own records |
+
+With shared records, "the user's own" below means their own and their colleagues'.
 
 - A donation and everything on it (payments, receipts, allocations, photos and videos) belongs to
   whoever recorded it; a donor to whoever added it.
@@ -95,11 +102,22 @@ Manager Operations, Project manager and Viewer see their own. A super admin chan
 
 The administrator role is labelled **Manager Operations** (its code stays `admin`).
 
+### Assistant Manager (since 23 Dec 2026)
+
+Manager Operations (or a super admin) can appoint any staff member below them as **Assistant Manager**, in Admin → Users.
+
+- **An assistant can** do everything Manager Operations can: see all donors and donations, manage vendors, lookups and
+  announcements, import spreadsheets and read the audit log.
+- **An assistant can't** manage staff accounts, appoint assistants or open other people's portals.
+- **It is an appointment, not a role.** The person keeps their own role and gets it back when the appointment is removed.
+  Both changes sign them out, so they apply at once, and are in the audit log.
+- **It ends by itself** when the account is deactivated or becomes Manager Operations.
+
 ### Project managers add and update, never remove (since 21 Dec 2026)
 
 - **They can** add and update donors, donations, payments, projects and completion reports, and assign
   donations to projects.
-- **They can also issue receipts** for the donations they see (their own, with own records), and email,
+- **They can also issue receipts** for the donations they see (theirs and other project managers'), and email,
   download or send them on WhatsApp.
 - **They can't** remove a donor, beneficiary, photo or video, reverse a payment, void a receipt, or lower an
   allocation. Removing is its own permission (`records:remove`), and so is lowering an allocation
@@ -184,7 +202,7 @@ is simply closed. The open tab checks in every minute. A maintenance job (every 
 
 ## Lookups and the donation form
 
-**Admin → Lookups** (`/admin/lookups`, permission `users:manage`) holds the lists behind the dropdowns:
+**Admin → Lookups** (`/admin/lookups`, permission `settings:manage`) holds the lists behind the dropdowns:
 
 | Tab | Used for |
 |---|---|
@@ -390,11 +408,12 @@ WhatsApp, with a message they can edit, from the receipt's menu or straight afte
   donor's contacts.
 - Same permission and records as emailing a receipt (`receipts:issue`). Voided receipts can't be
   sent.
-- It goes through the club's **Whatix** service, which sends from one fixed WhatsApp number. Set
+- It goes through the club's **Whatix** service, which sends from the club's WhatsApp numbers. Since 23 Dec 2026
+  staff can choose the number; the list comes from Whatix, so a new number appears by itself. Set
   `WHATSAPP_API_KEY` in `.env` (the key Whatix gave you) and ask the Whatix owner to allow this
   server's outgoing IP address. Without that, Whatix answers "Forbidden" and the portal says
   WhatsApp isn't set up correctly.
-- Whatix limits how many different people the number can message a day (100 by default, never more
+- Whatix limits how many different people each number can message a day (150 by default, never more
   than 1,000) and how often the same person can be messaged (5 a day by default). WhatsApp bans
   numbers that message many people who never wrote to them. The send window shows how many people
   are left today.

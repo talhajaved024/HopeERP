@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { ProjectStatus } from "@hope/shared";
 import type { Executor } from "../../db/client";
-import type { RecordScope } from "../access/scope";
+import { ownedBy, type RecordScope } from "../access/scope";
 
 /** Raw SQL: the reporting view, the materialized view and its refresh function are not tables. */
 async function rows<T extends Record<string, unknown>>(ex: Executor, query: ReturnType<typeof sql>): Promise<T[]> {
@@ -21,24 +21,24 @@ export async function lastSixMonths(ex: Executor): Promise<string[]> {
 }
 
 /**
- * The same figures as `mv_dashboard_monthly`, worked out live from one user's donations, for a
- * role that sees only its own records (the view sums everyone's). Uses donations_owner_list_idx.
+ * The same figures as `mv_dashboard_monthly`, worked out live from the donations in scope, for a
+ * role that doesn't see all records (the view sums everyone's). Uses donations_owner_list_idx.
  */
-function ownMonthly(ex: Executor, userId: string) {
+function ownMonthly(ex: Executor, scope: RecordScope) {
   return rows<{ month: string; currency: string; donations: number; pledged: string; collected: string }>(
     ex,
     sql`SELECT to_char(date_trunc('month', d.donation_date), 'YYYY-MM-DD') AS month, d.currency::text AS currency,
                count(*)::int AS donations, sum(d.amount)::numeric(14,2)::text AS pledged,
                sum(d.amount_paid)::numeric(14,2)::text AS collected
         FROM app.donations d
-        WHERE d.created_by = ${userId}::uuid
+        WHERE ${ownedBy(scope, sql`d.created_by`)}
           AND d.donation_date >= date_trunc('month', current_date) - interval '5 months'
         GROUP BY 1, 2`,
   );
 }
 
 export function monthly(ex: Executor, scope: RecordScope) {
-  if (!scope.all) return ownMonthly(ex, scope.userId);
+  if (!scope.all) return ownMonthly(ex, scope);
   return rows<{ month: string; currency: string; donations: number; pledged: string; collected: string }>(
     ex,
     sql`SELECT to_char(month, 'YYYY-MM-DD') AS month, currency::text AS currency, donations::int AS donations,
@@ -53,7 +53,7 @@ export function currencies(ex: Executor, scope: RecordScope) {
   if (!scope.all) {
     return rows<{ currency: string }>(
       ex,
-      sql`SELECT currency::text AS currency FROM app.donations WHERE created_by = ${scope.userId}::uuid
+      sql`SELECT currency::text AS currency FROM app.donations WHERE ${ownedBy(scope, sql`created_by`)}
           GROUP BY currency ORDER BY count(*) DESC, currency`,
     );
   }
@@ -66,7 +66,7 @@ export function currencies(ex: Executor, scope: RecordScope) {
 
 /** Live, from the partial index on pending / partially paid donations. */
 export function outstanding(ex: Executor, scope: RecordScope) {
-  const owner = scope.all ? sql`` : sql` AND created_by = ${scope.userId}::uuid`;
+  const owner = scope.all ? sql`` : sql` AND ${ownedBy(scope, sql`created_by`)}`;
   return rows<{ currency: string; outstanding: string; donations: number }>(
     ex,
     sql`SELECT currency::text AS currency, sum(amount - amount_paid)::numeric(14,2)::text AS outstanding,

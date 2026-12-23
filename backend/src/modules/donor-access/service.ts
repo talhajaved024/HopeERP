@@ -21,7 +21,7 @@ import { decryptField } from "../../lib/crypto";
 import { addDays, toIso } from "../../lib/dates";
 import { decodeCursor, toPage } from "../../lib/pagination";
 import { conflict, notFound } from "../../lib/problem";
-import { ownsDonor, type RecordScope } from "../access/scope";
+import { donorsOwned, ownsDonor, type RecordScope } from "../access/scope";
 import { accessCodeLookup } from "../donors/contacts";
 import { getCatalog } from "../lookups/catalog";
 import * as portalRepo from "../donor-portal/repository";
@@ -139,7 +139,7 @@ export async function listRequests(query: DonorLinkRequestListQuery, reader: Rea
     .where(
       and(
         query.status === "all" ? undefined : eq(donorLinkRequests.status, query.status),
-        reader.scope.all ? undefined : eq(donors.createdBy, reader.scope.userId),
+        donorsOwned(reader.scope),
         isNull(donors.deletedAt),
         after
           ? sql`(${donorLinkRequests.createdAt}, ${donorLinkRequests.id}) < (${after[0]}::timestamptz, ${after[1]}::uuid)`

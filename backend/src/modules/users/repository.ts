@@ -75,6 +75,8 @@ export interface UserPatch {
   role?: UserRole;
   isActive?: boolean;
   avatarKey?: string | null;
+  /** Appointed as Assistant Manager from now (true), or no longer (false). */
+  assistant?: boolean;
 }
 
 export async function update(ex: Executor, id: string, patch: UserPatch): Promise<UserRow> {
@@ -85,6 +87,7 @@ export async function update(ex: Executor, id: string, patch: UserPatch): Promis
       ...(patch.role !== undefined ? { role: patch.role } : {}),
       ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}),
       ...(patch.avatarKey !== undefined ? { avatarKey: patch.avatarKey } : {}),
+      ...(patch.assistant !== undefined ? { assistantSince: patch.assistant ? sql`now()` : null } : {}),
     })
     .where(eq(users.id, id))
     .returning();

@@ -3026,3 +3026,27 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 ### Not verified, and things to know
 - Tested against a stand-in, not the real Whatix. If the installed Whatix has no `/numbers` yet, the window shows no WhatsApp state, and sending from the default number still works.
 - The browser tests were not run; they run with the screens.
+
+## 2026-12-23 — Assistant Manager; Manager Operations sees all, project managers share (API); handoff FE-017
+
+**Implemented by Claude Code**, from the owner's decisions in the entry above.
+
+### Behaviour
+- **Manager Operations** sees every donor and donation. As with Finance, that includes editing them. It also means they can open a read-only view of the portal of users who don't manage staff.
+- **Project managers** see, edit and issue receipts on each other's donors and donations, including those of a colleague who has left. They also see and decide each other's donor submissions. They still don't see records of Finance, managers or others.
+- **Assistant Manager:** appointed and removed on Admin → Users. The person keeps their own role and gets it back afterwards. Both changes sign them out. Deactivating the account, or making them Manager Operations, ends it.
+- **An assistant** has every permission of Manager Operations except managing staff accounts.
+- Lookups, project serials and the spreadsheet import have their own permission, `settings:manage`. Everyone who had them keeps them.
+
+### Files
+- Migration `0066_assistant_manager_and_shared_scope.sql`, applied to the development database.
+- `backend/src/modules/access/scope.ts` (the rule), and its users: audit, dashboard, donation-form, donor-access, donors, notifications. `users/`, `auth/`, `impersonations/`, `roles/`, `lookups/`.
+- `packages/shared/src/{constants,rbac,users}.ts`; three front-end test fixtures. Docs: `README.md`, `02-backend.md`, `03-database.md`, `hope-erp/CLAUDE.md`.
+
+### Tests
+- New `assistant-manager.test.ts` (8), and new tests for shared records and submissions. Backend 622, front-end 505, shared 40 pass; typecheck and lint clean.
+
+### Not verified, and things to know
+- **Release together with FE-017.** Until then a super admin who opens the scope list for project managers in Admin → Roles can only set all or own records, and an assistant has no menu entry for Lookups and Import.
+- The browser tests were not run. `04-impersonation.spec.ts` relies on the old defaults and is part of FE-017.
+- If a project manager is given another role for good, the records they added go with them and leave the project managers' list.

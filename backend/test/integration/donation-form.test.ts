@@ -6,10 +6,12 @@ import { COOKIE_DONOR_CSRF, CSRF_HEADER, type Donation, type DonationProofList, 
 import { setStorage } from "../../src/lib/storage";
 import { setScanner } from "../../src/lib/virus-scan";
 import { greetingName } from "../../src/modules/donation-form/public";
+import { invalidateCatalog } from "../../src/modules/lookups/catalog";
 import { purgeRejectedSubmissions } from "../../src/modules/donation-form/submissions";
 import { Client, PASSWORD, asOperator, clientFor, memoryStorage, problem, query, slug, uniquePhone, type TestUser } from "../helpers";
 
-// The roles' real data scopes apply here: project managers see only their own records, finance sees all.
+// Project managers are on own records in this file, so that one stands for "the owner" and another for
+// "someone else"; one test puts back their real setting (shared, migration 0066). Finance sees all.
 const { storage, objects } = memoryStorage();
 let pm: Client;
 let pmUser: TestUser;
@@ -26,7 +28,13 @@ const jpeg = () => sharp({ create: { width: 900, height: 1600, channels: 3, back
 const tokenOf = (res: { body: { link: { url: string } } }) => res.body.link.url.split("/").pop() as string;
 const anyone = () => new Client();
 
+async function projectManagersSee(scope: "own" | "role"): Promise<void> {
+  await asOperator((db) => db.query("UPDATE app.roles SET data_scope = $1 WHERE code = 'project_manager'", [scope]));
+  invalidateCatalog();
+}
+
 beforeAll(async () => {
+  await projectManagersSee("own");
   setStorage(storage);
   ({ client: pm, user: pmUser } = await clientFor("project_manager"));
   ({ client: otherPm } = await clientFor("project_manager"));
@@ -404,11 +412,29 @@ describe("staff decide", () => {
     expect((await finance.get(`${S}/${sub.id}`)).status).toBe(200);
   });
 
+  it("project managers see, are told of and decide each other's submissions when they share records", async () => {
+    const sub = await submission({ donor: { fullName: "Shared Submission" } });
+    await projectManagersSee("role");
+    try {
+      expect((await otherPm.get(`${S}/${sub.id}`)).status).toBe(200);
+      const bell = (await otherPm.get("/v1/notifications?limit=50")).body.data as { href: string }[];
+      expect(bell.some((n) => n.href === `/donations/submissions/${sub.id}`)).toBe(true);
+      const accepted = await otherPm.post(`${S}/${sub.id}/accept`);
+      expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+      // Whoever decides, the records belong to the link's owner.
+      const donation = (await pm.get(`/v1/donations/${accepted.body.recorded.donationId}`)).body as Donation;
+      expect(donation).toMatchObject({ recordedBy: "Test project_manager", amount: "5000.00" });
+      const [row] = await query<{ created_by: string }>("SELECT created_by FROM donations WHERE id = $1", [donation.id]);
+      expect(row?.created_by).toBe(pmUser.id);
+    } finally {
+      await projectManagersSee("own");
+    }
+  });
+
   it("accepting needs the permission to record payments", async () => {
     const sub = await submission();
     const role = "SELECT 'project_manager', 'payments:write'";
     await asOperator((db) => db.query("DELETE FROM app.role_permissions WHERE role_code = 'project_manager' AND permission = 'payments:write'"));
-    const { invalidateCatalog } = await import("../../src/modules/lookups/catalog");
     invalidateCatalog();
     try {
       expect((await pm.get(`${S}/${sub.id}`)).status).toBe(200);

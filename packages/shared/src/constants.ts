@@ -66,6 +66,11 @@ export const PASSWORD_MAX_LENGTH = 128;
  */
 export type UserRole = string;
 export const ROLE_CODE_PATTERN = /^[a-z][a-z0-9_]{1,39}$/;
+/**
+ * The role a staff member works with while appointed as Assistant Manager (AdminUser.assistantSince).
+ * It is never an account's own role, so it can't be chosen for a user.
+ */
+export const ASSISTANT_MANAGER_ROLE = "assistant_manager";
 
 /**
  * Permission codes are code, not data: each one guards specific API routes. The database
@@ -86,7 +91,10 @@ export const PERMISSIONS = [
   "receipts:void",
   "reports:generate",
   "exports:run",
+  /** Staff accounts, and appointing Assistant Managers. */
   "users:manage",
+  /** Lookups, project serials and the spreadsheet import. */
+  "settings:manage",
   "audit:read",
   "security:manage",
   "announcements:manage",

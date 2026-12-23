@@ -73,5 +73,5 @@ const update: RequestHandler = async (req, res) => {
 
 /** Mounted at /v1/admin/project-series, beside Admin → Lookups. */
 export const projectSeriesRouter = Router();
-projectSeriesRouter.get("/", authorize("users:manage"), validate({ query: z.object({}) }), list);
-projectSeriesRouter.patch("/:code", authorize("users:manage"), validate({ params: projectSeriesParamsSchema, body: projectSeriesUpdateSchema }), update);
+projectSeriesRouter.get("/", authorize("settings:manage"), validate({ query: z.object({}) }), list);
+projectSeriesRouter.patch("/:code", authorize("settings:manage"), validate({ params: projectSeriesParamsSchema, body: projectSeriesUpdateSchema }), update);

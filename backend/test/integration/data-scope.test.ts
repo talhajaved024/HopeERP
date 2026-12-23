@@ -1,7 +1,7 @@
 /**
- * Who sees which records (owner's rule, 4 Dec 2026; migration 0043). Finance and the super
- * admin see all records (0054); every other role starts as "own records". The rules are tested with
- * two Finance users, so this file switches Finance to own records first. With own records, a donation and everything on it belongs to whoever recorded the
+ * Who sees which records (owner's rules, 4 and 23 Dec 2026; migrations 0043, 0054, 0066). Finance, Manager
+ * Operations and the super admin see all records, project managers share theirs, viewers see their own. The
+ * rules for own records are tested with Finance and Manager Operations, switched to it first. With own records, a donation and everything on it belongs to whoever recorded the
  * donation, a donor to whoever added it. Donor names and codes and projects are shared.
  */
 import { randomUUID } from "node:crypto";
@@ -10,7 +10,7 @@ import type { AuditEntry, Donation, Donor, Lookups, NotificationList, Paginated,
 import { setPdfRenderer } from "../../src/lib/browser-pool";
 import { setStorage } from "../../src/lib/storage";
 import { invalidateCatalog } from "../../src/modules/lookups/catalog";
-import { Client, clientFor, memoryStorage, query, restoreDefaultScopes, slug, type TestUser } from "../helpers";
+import { Client, clientFor, memoryStorage, query, restoreDefaultScopes, slug, uniquePhone, type TestUser } from "../helpers";
 
 const key = () => ({ "Idempotency-Key": randomUUID() });
 const tag = randomUUID().slice(0, 8);
@@ -30,9 +30,9 @@ let paymentA: Payment;
 let receiptA: string;
 let projectId: string;
 /** Read before this file changes anything. */
-let defaults: { lookups: Lookups; financeScope: string };
+let defaults: { lookups: Lookups; financeScope: string; roles: RoleSummary[] };
 
-async function setScope(role: string, dataScope: "all" | "own"): Promise<void> {
+async function setScope(role: string, dataScope: "all" | "role" | "own"): Promise<void> {
   const res = await superAdmin.patch(`/v1/admin/roles/${role}`, { dataScope });
   expect(res.status).toBe(200);
   invalidateCatalog();
@@ -51,8 +51,10 @@ beforeAll(async () => {
   defaults = {
     lookups: (await superAdmin.get("/v1/lookups")).body as Lookups,
     financeScope: (await financeA.get("/v1/auth/me")).body.dataScope as string,
+    roles: (await superAdmin.get("/v1/admin/roles")).body as RoleSummary[],
   };
   await setScope("finance", "own");
+  await setScope("admin", "own");
 
   donorA = (await financeA.post("/v1/donors", { fullName: `Scoped Donor ${tag}`, email, phone })).body as Donor;
   const project = await superAdmin.post("/v1/projects", { title: `Scope project ${tag}`, projectType: "Water pump", estimatedCost: "5000" });
@@ -74,13 +76,15 @@ beforeAll(async () => {
 // Other files share the database: leave every role as the migrations set it.
 afterAll(restoreDefaultScopes);
 
-describe("defaults (migrations 0043 and 0054)", () => {
-  it("renames the administrator to Manager Operations; Finance and the super admin see all, the others their own", async () => {
+describe("defaults (migrations 0043, 0054 and 0066)", () => {
+  it("renames the administrator to Manager Operations; who sees all, shared and own records", async () => {
     const { lookups } = defaults;
     const scopes = Object.fromEntries(lookups.roles.map((r) => [r.code, r.dataScope]));
-    expect(scopes).toEqual({ super_admin: "all", admin: "own", finance: "all", project_manager: "own", viewer: "own" });
+    expect(scopes).toEqual({ super_admin: "all", admin: "all", finance: "all", project_manager: "role", viewer: "own" });
     expect(lookups.roles.find((r) => r.code === "admin")?.label).toBe("Manager Operations");
-    expect(lookups.statuses.data_scope.map((s) => s.code)).toEqual(["all", "own"]);
+    expect(lookups.statuses.data_scope.map((s) => s.code)).toEqual(["all", "own", "role"]);
+    // An appointment, not a role to choose for a user: only Admin → Roles lists it.
+    expect(defaults.roles.find((r) => r.code === "assistant_manager")).toMatchObject({ dataScope: "all", isSuper: false });
     expect(defaults.financeScope).toBe("all");
     expect((await financeA.get("/v1/auth/me")).body.dataScope).toBe("own");
     expect((await superAdmin.get("/v1/auth/me")).body.dataScope).toBe("all");
@@ -129,7 +133,7 @@ describe("money records follow the donation's owner", () => {
     expect(row?.notes).toBeNull();
   });
 
-  it("shows a Manager Operations user only their own records too, and a super admin everything", async () => {
+  it("shows a Manager Operations user on own records only theirs too, and a super admin everything", async () => {
     expect((await manager.get(`/v1/donations/${donationA.id}`)).status).toBe(404);
     expect((await superAdmin.get(`/v1/donations/${donationA.id}`)).status).toBe(200);
     expect((await superAdmin.get(`/v1/receipts/${receiptA}`)).status).toBe(200);
@@ -202,6 +206,47 @@ describe("donors are shared by name; contacts and changes are the owner's", () =
     const receipt = (await c.get(`/v1/receipts/${issued.body.receiptId}`)).body as Receipt;
     expect(receipt).toMatchObject({ donorEmail: null, donorHasEmail: true });
     expect(((await financeA.get(`/v1/receipts/${receiptA}`)).body as Receipt).donorEmail).toBe(email);
+  });
+});
+
+describe("project managers share their records among themselves", () => {
+  it("see, open and change each other's donors, donations and receipts, but nobody else's", async () => {
+    const { client: ayesha } = await clientFor("project_manager");
+    const { client: bilal } = await clientFor("project_manager");
+    const shared = { fullName: `Shared Donor ${tag}`, email: `shared-${tag}@contact.example.org`, phone: uniquePhone() };
+    const donor = (await ayesha.post("/v1/donors", shared)).body as Donor;
+    const donation = (
+      await ayesha.post(
+        "/v1/donations",
+        { donorId: donor.id, donationDate: "2026-12-05", amount: "1500", payment: { method: "cash", amount: "1500", paymentDate: "2026-12-05" } },
+        key(),
+      )
+    ).body as Donation;
+    const issued = await ayesha.post("/v1/receipts", { donationId: donation.id, email: false });
+
+    expect((await bilal.get("/v1/auth/me")).body.dataScope).toBe("role");
+    expect((await bilal.get(`/v1/donors/${donor.id}`)).body).toMatchObject({ email: shared.email, mine: true });
+    expect(ids((await bilal.get(`/v1/donors?search=${encodeURIComponent(shared.phone)}`)).body)).toEqual([donor.id]);
+    expect(ids((await bilal.get(`/v1/donations?donorId=${donor.id}`)).body)).toEqual([donation.id]);
+    expect((await bilal.get(`/v1/receipts/${issued.body.receiptId}`)).status).toBe(200);
+    expect((await bilal.patch(`/v1/donors/${donor.id}`, { city: "Multan" })).status).toBe(200);
+    const months = (await bilal.get("/v1/dashboard/summary")).body.currencies as { currency: string; outstanding: string }[];
+    expect(months.some((c) => c.currency === "PKR")).toBe(true);
+
+    // Not Finance's records, and a role on own records doesn't see theirs.
+    expect((await bilal.get(`/v1/donations/${donationA.id}`)).status).toBe(404);
+    expect((await bilal.get(`/v1/donors/${donorA.id}`)).body).toMatchObject({ email: null, phone: null, mine: false });
+    expect((await bilal.patch(`/v1/donors/${donorA.id}`, { city: "Multan" })).status).toBe(403);
+    expect((await viewer.get(`/v1/donations/${donation.id}`)).status).toBe(404);
+    expect((await financeB.get(`/v1/donations/${donation.id}`)).status).toBe(404);
+  });
+
+  it("keep seeing the records of a colleague who left", async () => {
+    const { client: leaver, user } = await clientFor("project_manager");
+    const donor = (await leaver.post("/v1/donors", { fullName: "Left Behind", phone: uniquePhone() })).body as Donor;
+    expect((await superAdmin.patch(`/v1/admin/users/${user.id}`, { isActive: false })).status).toBe(200);
+    const { client: colleague } = await clientFor("project_manager");
+    expect((await colleague.get(`/v1/donors/${donor.id}`)).body.mine).toBe(true);
   });
 });
 

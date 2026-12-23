@@ -31,3 +31,4 @@ status of its own row to **In progress**, **Blocked** or **Done, in review**.
 | [FE-014](FE-014-payment-proofs.md) | Payment proof on donations: upload in New Donation, open it from the amount | Accepted | 2026-12-22 | 2026-12-22 | 2026-12-22 |
 | [FE-015](FE-015-donation-form.md) | Public donation form, each staff member's link, and Donor submissions | Accepted | 2026-12-22 | 2026-12-22 | 2026-12-22 |
 | [FE-016](FE-016-donor-portal-donation.md) | Donor portal: a donor records their own donation | Accepted | 2026-12-22 | 2026-12-22 | 2026-12-22 |
+| [FE-017](FE-017-access-and-whatsapp-number.md) | Assistant Manager, shared records, and "Send from" on WhatsApp | Ready | 2026-12-23 | | |

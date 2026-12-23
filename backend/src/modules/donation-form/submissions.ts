@@ -19,7 +19,7 @@ import { decryptField } from "../../lib/crypto";
 import { toIso } from "../../lib/dates";
 import { decodeCursor, toPage } from "../../lib/pagination";
 import { conflict, HttpProblem, notFound, possibleDuplicate, validationFailed } from "../../lib/problem";
-import type { RecordScope } from "../access/scope";
+import { ownedBy, type RecordScope } from "../access/scope";
 import { insertDonation } from "../donations/service";
 import { insertProof, proofKind, type PublishedProof } from "../donation-proofs/files";
 import { getStorage, isStorageConfigured } from "../../lib/storage";
@@ -68,7 +68,7 @@ type Row = Awaited<ReturnType<typeof select>>[number];
 type SubmissionRow = typeof donationSubmissions.$inferSelect;
 type Contacts = Pick<SubmissionRow, "phoneHash" | "emailHash" | "donorId">;
 
-const inScope = (scope: RecordScope) => (scope.all ? undefined : eq(s.ownerId, scope.userId));
+const inScope = (scope: RecordScope) => (scope.all ? undefined : ownedBy(scope, s.ownerId));
 
 /** The registered donors each submission may belong to: the portal account's own, or by phone, else by email. Phone matches come first. */
 async function matchesOf(ex: Executor, submissions: Contacts[]): Promise<SubmissionMatch[][]> {
