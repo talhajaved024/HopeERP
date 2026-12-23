@@ -439,3 +439,41 @@ github.com's host key is already trusted on this server (MileNVia's appendix A).
 ssh -T git@github-hope-erp      # "Hi talhajaved024/HopeERP! You've successfully authenticated…"
 git clone --branch production git@github-hope-erp:talhajaved024/HopeERP.git /opt/hope-erp/repo   # step 4, private repo
 ```
+
+### A server that is already running (switch from public to private)
+
+Keep this order: the server must read with its own key **before** the repository becomes private, or updates stop
+(the site itself stays up).
+
+1. **VPS:** create the key. Safe to run twice.
+
+```bash
+install -d -m 0700 /root/.ssh
+[ -f /root/.ssh/hope_erp_deploy ] || ssh-keygen -q -t ed25519 -N '' -C 'hope-erp-vps-deploy-readonly' -f /root/.ssh/hope_erp_deploy
+grep -q '^Host github-hope-erp$' /root/.ssh/config 2>/dev/null || printf '\nHost github-hope-erp\n  HostName github.com\n  User git\n  IdentityFile /root/.ssh/hope_erp_deploy\n  IdentitiesOnly yes\n' >> /root/.ssh/config
+chmod 600 /root/.ssh/config
+ssh-keygen -F github.com 2>/dev/null | grep -q ssh-ed25519 || echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >> /root/.ssh/known_hosts
+cat /root/.ssh/hope_erp_deploy.pub
+```
+
+2. **GitHub:** add the printed line as a deploy key, as above, **without** write access.
+3. **VPS:** test the key, and switch only if it works.
+
+```bash
+if GIT_SSH_COMMAND='ssh -o BatchMode=yes' git ls-remote git@github-hope-erp:talhajaved024/HopeERP.git refs/heads/production | grep production; then
+  git -C /opt/hope-erp/repo remote set-url origin git@github-hope-erp:talhajaved024/HopeERP.git
+  systemctl start hope-erp-update.service && echo "OK: the server now uses its own key"
+else
+  echo "STOP: the key does not work yet. Nothing was changed."
+fi
+```
+
+4. **GitHub:** Settings → General → Danger Zone → Change visibility → Make private.
+5. **VPS:** `systemctl start hope-erp-update.service && echo OK`. It must still print OK.
+
+To go back (only while the repository is public):
+`git -C /opt/hope-erp/repo remote set-url origin https://github.com/talhajaved024/HopeERP.git`
+
+**GitHub's checks on a private repository.** A free account includes $12 of computing a month, about 2,000 minutes at
+$0.006. A push used about 24 minutes in December 2026, and may use up to twice that on the smaller machines. When the
+allowance is used up and no payment method is set, checks stop, and so do deployments, until the next month.

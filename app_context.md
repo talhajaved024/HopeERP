@@ -3235,3 +3235,13 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 
 ### Not checked
 - A real phone, Safari and Firefox, and a real converted video on the live server.
+
+## 2026-12-23 — Preparing the private GitHub repository
+
+**By Claude Code.** The owner makes the repository private; nothing on the server or GitHub was changed by Claude.
+
+- `hope-erp/docs/deployment-hostinger.md`, appendix A: new steps for a server that is already running (key first, test, then private).
+- `.github/workflows/verify.yml`: the three long jobs may take 60 minutes instead of 30, because GitHub's machines for private repositories have half the processors. The browser tests took 13.5 minutes in the last run.
+- **Tested:** the server commands in a throwaway container. A key GitHub does not know changes nothing. The successful switch was only simulated.
+- **History:** a search of every commit by file name and for common key and token patterns found no private files or keys.
+- **Not verified:** the checks on GitHub's smaller machines. The next push shows it.
