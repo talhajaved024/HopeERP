@@ -1,11 +1,12 @@
+import type { WhatsappNumber } from "@hope/shared";
 import { getEnv } from "../config/env";
 import { logger } from "./logger";
-import { HttpProblem } from "./problem";
+import { HttpProblem, validationFailed } from "./problem";
 
 /**
  * WhatsApp sending through the club's "Whatix" service (owner's request, 16 Dec 2026).
- * Whatix sends from one fixed WhatsApp number; its API is documented in the Whatix project
- * (backend/EXTERNAL_API.md). Rules that matter here:
+ * Whatix sends from the club's WhatsApp numbers (since 23 Dec 2026 the caller chooses which one);
+ * its API is documented in the Whatix project (backend/EXTERNAL_API.md). Rules that matter here:
  *  - server to server only: the key never reaches a browser, and Node's fetch sends no Origin;
  *  - every send carries an Idempotency-Key: asked again with the same key, Whatix answers with the
  *    first result and never sends twice;
@@ -15,14 +16,21 @@ import { HttpProblem } from "./problem";
  * the real service.
  */
 
-export interface WhatsappDocument {
+export type WhatsappAttachment =
+  | { type: "document"; mimetype: "application/pdf"; data: Buffer; filename: string }
+  | { type: "image"; mimetype: "image/jpeg" | "image/png" | "image/webp"; data: Buffer; caption?: string }
+  | { type: "video"; mimetype: "video/mp4"; data: Buffer; caption?: string };
+
+export interface WhatsappMessage {
+  /** An id from numbers(). Left out: the service's default number sends. */
+  from?: string;
   /** International digits without "+": 923001234567. */
   to: string;
-  /** The caption under the PDF; may be empty. */
-  caption: string;
-  pdf: Buffer;
-  fileName: string;
-  /** 8–100 characters of letters, digits, "_-.:". */
+  /** The message, or with attachments the caption of the first one; may be empty. */
+  text: string;
+  /** At most 10, sent in this order. */
+  attachments: WhatsappAttachment[];
+  /** 8–100 characters of letters, digits, "_-.:". A retry keeps the same key and the same `from`. */
   idempotencyKey: string;
 }
 
@@ -34,23 +42,21 @@ export interface WhatsappSendResult {
   replayed: boolean;
 }
 
-export interface WhatsappServiceStatus {
-  ready: boolean;
-  peopleRemaining: number;
-  resetAt: string;
-}
-
 export interface WhatsappSender {
-  /** Throws an HttpProblem (slug whatsapp-*) when nothing was sent or the outcome is unknown. */
-  sendDocument(message: WhatsappDocument): Promise<WhatsappSendResult>;
-  /** Null when the service did not answer. Never throws. */
-  status(): Promise<WhatsappServiceStatus | null>;
+  /**
+   * Throws an HttpProblem (slug whatsapp-*) when nothing was sent or the outcome is unknown.
+   * `timeoutMs`: only for background jobs; the default fits inside a request.
+   */
+  send(message: WhatsappMessage, timeoutMs?: number): Promise<WhatsappSendResult>;
+  /** The numbers the club can send from. Null when the service did not answer. Never throws. */
+  numbers(): Promise<WhatsappNumber[] | null>;
 }
 
 /** Under the portal's 30-second proxy timeout, so the answer always reaches the browser. */
 const SEND_TIMEOUT_MS = 25_000;
-const STATUS_TIMEOUT_MS = 5_000;
-const STATUS_CACHE_MS = 30_000;
+const NUMBERS_TIMEOUT_MS = 5_000;
+/** The longest the service allows its list to be kept. */
+const NUMBERS_CACHE_MS = 30_000;
 
 const retryAfterOf = (headers: Headers, fallback: number) => {
   const seconds = Number(headers.get("retry-after"));
@@ -62,7 +68,7 @@ export const whatsappNotConfigured = () =>
     status: 503,
     slug: "whatsapp-not-configured",
     title: "WhatsApp sending is not set up",
-    detail: "Receipts can't be sent on WhatsApp yet. Ask an administrator to set up the WhatsApp service.",
+    detail: "Nothing can be sent on WhatsApp yet. Ask an administrator to set up the WhatsApp service.",
   });
 
 /** Whatix's error text, trimmed: it is shown to staff, never to donors. */
@@ -89,14 +95,14 @@ export async function problemFromWhatix(response: Response): Promise<HttpProblem
       return new HttpProblem({
         status: 502,
         slug: "whatsapp-failed",
-        title: "The receipt was not sent",
+        title: "The message was not sent",
         detail: "WhatsApp did not accept the message, and nothing was sent. You can try again.",
       });
     }
     return new HttpProblem({
       status: 502,
       slug: "whatsapp-unconfirmed",
-      title: "Not sure the receipt arrived",
+      title: "Not sure the message arrived",
       detail: "The WhatsApp service was interrupted while sending. Check with the donor before sending it again.",
     });
   }
@@ -114,18 +120,18 @@ export async function problemFromWhatix(response: Response): Promise<HttpProblem
       status: 409,
       slug: "whatsapp-in-progress",
       title: "Still sending",
-      detail: "This receipt is still being sent. Wait a moment and try again.",
+      detail: "This message is still being sent. Wait a moment and try again.",
       headers: { "Retry-After": retryAfterOf(headers, 5) },
     });
   }
   if (status === 422) {
     // The same Idempotency-Key with a different message: an earlier attempt of this send (with
-    // another caption) reached the service, and may have been delivered.
+    // another caption or from another number) reached the service, and may have been delivered.
     return new HttpProblem({
       status: 502,
       slug: "whatsapp-unconfirmed",
-      title: "Not sure the receipt arrived",
-      detail: "An earlier attempt to send this receipt may have been delivered. Check with the donor before sending it again.",
+      title: "Not sure the message arrived",
+      detail: "An earlier attempt to send this message may have been delivered. Check with the donor before sending it again.",
     });
   }
   if (status === 429) {
@@ -133,7 +139,7 @@ export async function problemFromWhatix(response: Response): Promise<HttpProblem
       status: 429,
       slug: "whatsapp-limit",
       title: "WhatsApp sending limit reached",
-      detail: "The club's WhatsApp number has reached its sending limit for now. Try again later.",
+      detail: "This WhatsApp number has reached its sending limit for now. Try again later, or send from another number.",
       headers: { "Retry-After": retryAfterOf(headers, 60) },
     });
   }
@@ -142,7 +148,7 @@ export async function problemFromWhatix(response: Response): Promise<HttpProblem
       status: 503,
       slug: "whatsapp-not-connected",
       title: "WhatsApp is not connected",
-      detail: "The club's WhatsApp number is offline or busy. Try again in a few minutes.",
+      detail: "This WhatsApp number is offline or busy. Try again in a few minutes, or send from another number.",
       headers: { "Retry-After": retryAfterOf(headers, 60) },
     });
   }
@@ -159,7 +165,7 @@ export async function problemFromWhatix(response: Response): Promise<HttpProblem
   return new HttpProblem({
     status: 502,
     slug: "whatsapp-failed",
-    title: "The receipt was not sent",
+    title: "The message was not sent",
     detail: "The WhatsApp service gave an unexpected answer, and nothing was sent. Try again, or tell an administrator if it keeps happening.",
   });
 }
@@ -169,15 +175,15 @@ const timedOut = () =>
     status: 504,
     slug: "whatsapp-timeout",
     title: "No answer from WhatsApp",
-    detail: "The WhatsApp service did not answer in time. Trying again is safe: the receipt is never sent twice.",
+    detail: "The WhatsApp service did not answer in time. Trying again is safe: the message is never sent twice.",
   });
 
 export function whatixSender(config: { apiUrl: string; apiKey: string }, fetchImpl: typeof fetch = fetch): WhatsappSender {
   const authorization = `Bearer ${config.apiKey}`;
-  let cachedStatus: { at: number; value: WhatsappServiceStatus | null } | undefined;
+  let cached: { at: number; value: WhatsappNumber[] } | undefined;
 
   return {
-    async sendDocument(message) {
+    async send(message, timeoutMs = SEND_TIMEOUT_MS) {
       let response: Response;
       try {
         response = await fetchImpl(`${config.apiUrl}/messages`, {
@@ -188,13 +194,12 @@ export function whatixSender(config: { apiUrl: string; apiKey: string }, fetchIm
             "Idempotency-Key": message.idempotencyKey,
           },
           body: JSON.stringify({
+            ...(message.from !== undefined ? { from: message.from } : {}),
             to: message.to,
-            ...(message.caption ? { text: message.caption } : {}),
-            attachments: [
-              { type: "document", mimetype: "application/pdf", filename: message.fileName, data: message.pdf.toString("base64") },
-            ],
+            ...(message.text ? { text: message.text } : {}),
+            attachments: message.attachments.map((file) => ({ ...file, data: file.data.toString("base64") })),
           }),
-          signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+          signal: AbortSignal.timeout(timeoutMs),
           redirect: "error",
         });
       } catch (err) {
@@ -210,35 +215,69 @@ export function whatixSender(config: { apiUrl: string; apiKey: string }, fetchIm
       };
     },
 
-    async status() {
-      if (cachedStatus && Date.now() - cachedStatus.at < STATUS_CACHE_MS) return cachedStatus.value;
-      let value: WhatsappServiceStatus | null = null;
+    async numbers() {
+      if (cached && Date.now() - cached.at < NUMBERS_CACHE_MS) return cached.value;
       try {
-        const response = await fetchImpl(`${config.apiUrl}/status`, {
+        const response = await fetchImpl(`${config.apiUrl}/numbers`, {
           headers: { Authorization: authorization },
-          signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
+          signal: AbortSignal.timeout(NUMBERS_TIMEOUT_MS),
           redirect: "error",
         });
-        if (response.ok) {
-          const body = (await response.json()) as {
-            ready?: unknown;
-            limits?: { peopleRemaining?: unknown; resetAt?: unknown };
-          };
-          value = {
-            ready: body.ready === true,
-            peopleRemaining: typeof body.limits?.peopleRemaining === "number" ? body.limits.peopleRemaining : 0,
-            resetAt: typeof body.limits?.resetAt === "string" ? body.limits.resetAt : "",
-          };
-        } else {
-          logger.warn({ whatixStatus: response.status }, "Whatix status: not available");
+        if (!response.ok) {
+          logger.warn({ whatixStatus: response.status }, "Whatix numbers: not available");
+          return null;
         }
+        const value = parseNumbers(await response.json());
+        // An empty list is no answer: there is nothing to choose from.
+        if (value.length === 0) return null;
+        cached = { at: Date.now(), value };
+        return value;
       } catch (err) {
-        logger.warn({ err: err instanceof Error ? err.message : String(err) }, "Whatix status: no answer");
+        logger.warn({ err: err instanceof Error ? err.message : String(err) }, "Whatix numbers: no answer");
+        return null;
       }
-      cachedStatus = { at: Date.now(), value };
-      return value;
     },
   };
+}
+
+function parseNumbers(body: unknown): WhatsappNumber[] {
+  const list = (body as { numbers?: unknown } | null)?.numbers;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((entry: unknown): WhatsappNumber[] => {
+    const n = entry as { id?: unknown; name?: unknown; default?: unknown; ready?: unknown; limits?: { peopleRemaining?: unknown; resetAt?: unknown } } | null;
+    if (typeof n?.id !== "string" || n.id === "") return [];
+    return [
+      {
+        id: n.id,
+        name: typeof n.name === "string" && n.name !== "" ? n.name : n.id,
+        isDefault: n.default === true,
+        ready: n.ready === true,
+        peopleRemaining: typeof n.limits?.peopleRemaining === "number" ? n.limits.peopleRemaining : 0,
+        resetAt: typeof n.limits?.resetAt === "string" ? n.limits.resetAt : null,
+      },
+    ];
+  });
+}
+
+/**
+ * The number a send was asked to go out from must be one the service offers right now. When its list
+ * can't be read nothing is sent: never guess a number.
+ */
+export async function assertNumberOffered(sender: WhatsappSender, from: string | undefined): Promise<void> {
+  if (from === undefined) return;
+  const numbers = await sender.numbers();
+  if (!numbers) {
+    throw new HttpProblem({
+      status: 503,
+      slug: "whatsapp-not-connected",
+      title: "WhatsApp is not answering",
+      detail: "The list of the club's WhatsApp numbers can't be read right now, and nothing was sent. Try again in a few minutes.",
+      headers: { "Retry-After": "60" },
+    });
+  }
+  if (!numbers.some((n) => n.id === from)) {
+    throw validationFailed([{ path: "from", message: "Choose a number from the list" }]);
+  }
 }
 
 let current: WhatsappSender | null | undefined;

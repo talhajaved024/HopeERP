@@ -2997,3 +2997,32 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - Searched every living Markdown file for outdated statements and corrected 7: `AGENTS.md`, `front-end/AGENTS.md` (the new screens, the public form's calls, payment proofs, how tests must wait), `opus_test_guide.md` (49 browser tests, a new trap), `README.md`, `01-frontend.md`, `02-backend.md` and the build plan.
 - Left as they were, because they are dated records: accepted handoffs, older entries here, the November test and load reports, and the superseded `deployment-vps.md`.
 - Documents only; no tests were run.
+
+## 2026-12-23 — Vendor media feature: owner's decisions; choose the WhatsApp number (API)
+
+**Implemented by Claude Code**, from the owner's list of 23 Dec 2026 and the new Whatix guide.
+
+### Owner's decisions for the whole feature
+- **Vendors** sign in with their Vendor ID and a one-time code from the manager, then their own password. They see only the projects assigned to them, send photos and videos, and add beneficiary families.
+- **Approval:** photos and videos from vendors and from staff, and families added by a vendor, wait for approval before other staff see them.
+- **Assistant Manager:** Manager Operations appoints a staff member until removed. An assistant can do what Manager Operations does, except manage staff accounts, appoint assistants or open other people's portals.
+- **Who sees what:** Manager Operations sees all donors and donations. Project managers see each other's records, but not those of others.
+- **WhatsApp to donors:** managers send a project's approved photos and videos to all its donors; project managers only to donors that a project manager added.
+- **FFmpeg** may be added to the server for phone videos. The **Google Drive** backup waits until the owner has chosen an account.
+
+### Behaviour (this step)
+- A receipt can be sent on WhatsApp from any number Whatix offers the club (today `Hope_club_ads`, the default, and `HOPE_OPERATIONS`). The list is asked live, so a number added later appears by itself.
+- Only a number on the list is accepted. If the list can't be read, a send from a chosen number is refused rather than guessed.
+- The number used is kept on the receipt and in the audit entry.
+- Until the "Send from" list is on the screen, receipts go out from the default number as before.
+
+### Files
+- Migration `0065_receipt_whatsapp_number.sql`, applied to the development database.
+- `backend/src/lib/whatsapp.ts` (sends any mix of PDFs, photos and videos; reads `GET /numbers` instead of `/status`), `modules/receipts/`, `packages/shared/src/receipts.ts` (`WhatsappNumber`, `from`, `numbers`; `service` stays for today's screen), `backend/scripts/e2e-api.ts`, one front-end test fixture.
+
+### Tests
+- Backend 611, front-end 505, shared 40 pass; typecheck and lint clean.
+
+### Not verified, and things to know
+- Tested against a stand-in, not the real Whatix. If the installed Whatix has no `/numbers` yet, the window shows no WhatsApp state, and sending from the default number still works.
+- The browser tests were not run; they run with the screens.

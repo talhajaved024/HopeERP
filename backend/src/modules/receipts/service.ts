@@ -12,7 +12,7 @@ import type {
 } from "@hope/shared";
 import { getEnv } from "../../config/env";
 import { maskPhone } from "../../lib/logger";
-import { getWhatsappSender, whatsappNotConfigured } from "../../lib/whatsapp";
+import { assertNumberOffered, getWhatsappSender, whatsappNotConfigured } from "../../lib/whatsapp";
 import { audit } from "../../db/tx";
 import { HttpProblem } from "../../lib/problem";
 import { formatDocumentMoney } from "./document";
@@ -61,6 +61,7 @@ function toReceipt(row: ReceiptRow, scope: RecordScope): Receipt {
     donorHasEmail: row.donorEmailEnc !== null,
     donorHasPhone: row.donorPhoneEnc !== null,
     whatsappSentAt: row.whatsappSentAt ? toIso(row.whatsappSentAt) : null,
+    whatsappFrom: row.whatsappFrom,
     issuedOn: row.issuedOn,
     amount: row.amount,
     currency: row.currency,
@@ -235,7 +236,8 @@ export async function whatsappPreview(id: string, scope: RecordScope): Promise<R
   const row = await mustFind(id);
   const number = whatsappNumber(openField(row.donorPhoneEnc));
   const masked = !ownsDonor(row.donorCreatedBy, scope);
-  const sender = getWhatsappSender();
+  const numbers = (await getWhatsappSender()?.numbers()) ?? null;
+  const main = numbers?.find((n) => n.isDefault);
   return {
     to: number ? displayPhone(number, masked) : null,
     masked,
@@ -243,7 +245,8 @@ export async function whatsappPreview(id: string, scope: RecordScope): Promise<R
     fileName: `${row.receiptNo}.pdf`,
     lastSentAt: row.whatsappSentAt ? toIso(row.whatsappSentAt) : null,
     blocker: whatsappBlocker(row, number),
-    service: sender ? await sender.status() : null,
+    numbers,
+    service: main ? { ready: main.ready, peopleRemaining: main.peopleRemaining, resetAt: main.resetAt ?? "" } : null,
   };
 }
 
@@ -260,19 +263,20 @@ export async function sendWhatsapp(
   if (!row.pdfReady) throw conflict("The receipt PDF is still being generated");
   const sender = getWhatsappSender();
   if (!sender) throw whatsappNotConfigured();
+  await assertNumberOffered(sender, body.from);
 
   const pdf = await getStorage().get(row.storageKey);
-  const result = await sender.sendDocument({
+  const result = await sender.send({
+    from: body.from,
     to: number,
-    caption: body.caption,
-    pdf,
-    fileName: `${row.receiptNo}.pdf`,
+    text: body.caption,
+    attachments: [{ type: "document", mimetype: "application/pdf", filename: `${row.receiptNo}.pdf`, data: pdf }],
     idempotencyKey: `hope-receipt-${body.sendId}`,
   });
 
   const shown = displayPhone(number, !ownsDonor(row.donorCreatedBy, scope));
   const sentAt = await withAuditTx(actor, async (tx) => {
-    const at = await repo.markWhatsappSent(tx, row.id);
+    const at = await repo.markWhatsappSent(tx, row.id, body.from ?? null);
     await audit(tx, {
       action: "RECEIPT_WHATSAPP_SENT",
       actorId: actor.id,
@@ -280,7 +284,7 @@ export async function sendWhatsapp(
       tableName: "receipts",
       recordId: row.id,
       // Never the full number: the audit log is read by people who may not see contacts.
-      data: { receiptNo: row.receiptNo, to: maskPhone(number), messageId: result.id, status: result.status, replayed: result.replayed },
+      data: { receiptNo: row.receiptNo, from: body.from ?? null, to: maskPhone(number), messageId: result.id, status: result.status, replayed: result.replayed },
     });
     return at;
   });

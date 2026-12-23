@@ -37,6 +37,7 @@ const receiptColumns = {
   // The row is inserted with an empty hash; the worker fills it in once the PDF is stored.
   pdfReady: sql<boolean>`octet_length(${receipts.sha256}) > 0`,
   whatsappSentAt: receipts.whatsappSentAt,
+  whatsappFrom: receipts.whatsappFrom,
   createdAt: receipts.createdAt,
 };
 
@@ -150,10 +151,10 @@ export async function markEmailed(ex: Executor, id: string): Promise<void> {
 }
 
 /** Records a send WhatsApp accepted (the status is about email and is left alone). */
-export async function markWhatsappSent(ex: Executor, id: string): Promise<string> {
+export async function markWhatsappSent(ex: Executor, id: string, from: string | null): Promise<string> {
   const [row] = await ex
     .update(receipts)
-    .set({ whatsappSentAt: sql`now()` })
+    .set({ whatsappSentAt: sql`now()`, whatsappFrom: from })
     .where(eq(receipts.id, id))
     .returning({ sentAt: receipts.whatsappSentAt });
   if (!row?.sentAt) throw new Error("Receipt WhatsApp send could not be recorded");

@@ -36,6 +36,7 @@ const row: Receipt = {
   donorHasEmail: true,
   donorHasPhone: true,
   whatsappSentAt: null,
+  whatsappFrom: null,
   issuedOn: "2026-12-16",
   amount: "125.00",
   currency: "PKR",
@@ -51,6 +52,10 @@ const preview: ReceiptWhatsappPreview = {
   fileName: row.receiptNo + ".pdf",
   lastSentAt: null,
   blocker: null,
+  numbers: [
+    { id: "Hope_club_ads", name: "Hope club ads", isDefault: true, ready: true, peopleRemaining: 88, resetAt: at },
+    { id: "HOPE_OPERATIONS", name: "HOPE OPERATIONS", isDefault: false, ready: true, peopleRemaining: 150, resetAt: null },
+  ],
   service: { ready: true, peopleRemaining: 88, resetAt: at },
 };
 const base = "https://portal.test/bff/receipts";

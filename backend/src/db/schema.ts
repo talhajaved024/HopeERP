@@ -183,37 +183,6 @@ export const donorAccessCodesInApp = app.table("donor_access_codes", {
 	check("donor_access_codes_code_hash_check", sql`octet_length(code_hash) = 32`),
 ]);
 
-export const receiptsInApp = app.table("receipts", {
-	id: uuid().defaultRandom().primaryKey().notNull(),
-	receiptNo: text("receipt_no").notNull(),
-	donationId: uuid("donation_id").notNull(),
-	issuedOn: date("issued_on").default(sql`CURRENT_DATE`).notNull(),
-	amount: moneyAmount("amount").notNull(),
-	currency: currencyCode("currency").notNull(),
-	status: receiptStatusInApp().default('issued').notNull(),
-	storageKey: text("storage_key").notNull(),
-	sha256: bytea("sha256").notNull(),
-	voidedReason: text("voided_reason"),
-	issuedBy: uuid("issued_by"),
-	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
-	whatsappSentAt: timestamp("whatsapp_sent_at", { withTimezone: true, mode: 'string' }),
-}, (table) => [
-	index("receipts_list_idx").using("btree", table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("uuid_ops")),
-	uniqueIndex("receipts_one_active_per_donation").using("btree", table.donationId.asc().nullsLast().op("uuid_ops")).where(sql`(status <> 'voided'::app.receipt_status)`),
-	foreignKey({
-			columns: [table.donationId],
-			foreignColumns: [donationsInApp.id],
-			name: "receipts_donation_id_fkey"
-		}).onDelete("restrict"),
-	foreignKey({
-			columns: [table.issuedBy],
-			foreignColumns: [usersInApp.id],
-			name: "receipts_issued_by_fkey"
-		}),
-	unique("receipts_receipt_no_key").on(table.receiptNo),
-	check("receipts_check", sql`(status <> 'voided'::app.receipt_status) OR (voided_reason IS NOT NULL)`),
-]);
-
 export const completionReportsInApp = app.table("completion_reports", {
 	id: uuid().defaultRandom().primaryKey().notNull(),
 	projectId: uuid("project_id").notNull(),
@@ -359,6 +328,39 @@ export const beneficiariesInApp = app.table("beneficiaries", {
 		}).onDelete("cascade"),
 	check("beneficiaries_family_count_check", sql`family_count > 0`),
 	check("beneficiaries_people_count_check", sql`people_count > 0`),
+]);
+
+export const receiptsInApp = app.table("receipts", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	receiptNo: text("receipt_no").notNull(),
+	donationId: uuid("donation_id").notNull(),
+	issuedOn: date("issued_on").default(sql`CURRENT_DATE`).notNull(),
+	amount: moneyAmount("amount").notNull(),
+	currency: currencyCode("currency").notNull(),
+	status: receiptStatusInApp().default('issued').notNull(),
+	storageKey: text("storage_key").notNull(),
+	sha256: bytea("sha256").notNull(),
+	voidedReason: text("voided_reason"),
+	issuedBy: uuid("issued_by"),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	whatsappSentAt: timestamp("whatsapp_sent_at", { withTimezone: true, mode: 'string' }),
+	whatsappFrom: text("whatsapp_from"),
+}, (table) => [
+	index("receipts_list_idx").using("btree", table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("uuid_ops")),
+	uniqueIndex("receipts_one_active_per_donation").using("btree", table.donationId.asc().nullsLast().op("uuid_ops")).where(sql`(status <> 'voided'::app.receipt_status)`),
+	foreignKey({
+			columns: [table.donationId],
+			foreignColumns: [donationsInApp.id],
+			name: "receipts_donation_id_fkey"
+		}).onDelete("restrict"),
+	foreignKey({
+			columns: [table.issuedBy],
+			foreignColumns: [usersInApp.id],
+			name: "receipts_issued_by_fkey"
+		}),
+	unique("receipts_receipt_no_key").on(table.receiptNo),
+	check("receipts_check", sql`(status <> 'voided'::app.receipt_status) OR (voided_reason IS NOT NULL)`),
+	check("receipts_whatsapp_from_check", sql`(length(whatsapp_from) >= 1) AND (length(whatsapp_from) <= 100)`),
 ]);
 
 export const auditLogInApp = app.table("audit_log", {

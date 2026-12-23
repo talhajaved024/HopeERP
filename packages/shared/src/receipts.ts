@@ -44,6 +44,8 @@ export interface Receipt {
   donorHasPhone: boolean;
   /** The last time the receipt was sent on WhatsApp (accepted by WhatsApp), or null. */
   whatsappSentAt: string | null;
+  /** The WhatsApp number it was last sent from (WhatsappNumber.id); null when not sent, or sent from the default number. */
+  whatsappFrom: string | null;
   issuedOn: string;
   amount: string;
   currency: string;
@@ -76,16 +78,43 @@ export interface ReceiptEmailQueued {
 // Errors of the POST (problem slugs), and what the window should do:
 //  - 409 conflict: the receipt is voided, or its PDF is still being generated.
 //  - 422 whatsapp-no-phone: the donor has no usable phone number on file (edit the donor first).
+//  - 422 validation-failed on `from`: that number is no longer offered. Load the preview again.
 //  - 422 whatsapp-rejected: the WhatsApp service refused the number or the message; detail says why.
 //  - 503 whatsapp-not-configured: WhatsApp sending is not set up (or its key is refused). Tell an admin.
-//  - 503 whatsapp-not-connected: the club's WhatsApp number is offline. Try later (Retry-After).
-//  - 429 whatsapp-limit: today's sending limit is reached. Retry-After says when.
+//  - 503 whatsapp-not-connected: the chosen number is offline, or the list of numbers can't be read. Try later (Retry-After).
+//  - 429 whatsapp-limit: the chosen number's sending limit is reached. Retry-After says when.
 //  - 409 whatsapp-in-progress: this very send is still going out. Ask again with the SAME sendId.
 //  - 504 whatsapp-timeout: no answer in time. Trying again with the SAME sendId is safe: it is never
 //    sent twice.
 //  - 502 whatsapp-failed: nothing was sent. Sending again needs a NEW sendId.
 //  - 502 whatsapp-unconfirmed: it may or may not have arrived. Ask the donor before sending again
 //    (with a NEW sendId).
+//
+// Sending from another number (`from`) after an error needs a NEW sendId, and only after
+// whatsapp-failed, -limit, -not-connected or -rejected (nothing was sent). After a timeout or
+// "unconfirmed" the donor may already have the message. A retry keeps the same `from` and `sendId`.
+
+/** One of the club's WhatsApp numbers that messages can be sent from. */
+export interface WhatsappNumber {
+  /** Sent back unchanged as `from`: "HOPE_OPERATIONS". */
+  id: string;
+  /** For people: "HOPE OPERATIONS". */
+  name: string;
+  /** Preselect this one. */
+  isDefault: boolean;
+  /** False while the number is disconnected: show it as "not connected" and don't let it be chosen. */
+  ready: boolean;
+  /**
+   * How many more different people it can message before resetAt (WhatsApp's daily limit). At 0 it can
+   * still message people it messaged in the last 24 hours, so warn rather than block.
+   */
+  peopleRemaining: number;
+  /** When the count next goes down; null when nobody was messaged in the last 24 hours. */
+  resetAt: string | null;
+}
+
+/** `from`: which of the club's numbers sends. Never typed in: always an id from the list. */
+export const whatsappFromSchema = z.string().min(1).max(100);
 
 /** WhatsApp's limit for a file's caption. */
 export const WHATSAPP_CAPTION_MAX = 1024;
@@ -102,6 +131,8 @@ export const receiptWhatsappSendSchema = z.object({
     .trim()
     .max(WHATSAPP_CAPTION_MAX, `Keep the message under ${WHATSAPP_CAPTION_MAX} characters`)
     .default(""),
+  /** The number to send from (WhatsappNumber.id). Left out: the default number. */
+  from: whatsappFromSchema.optional(),
 });
 export type ReceiptWhatsappSend = z.infer<typeof receiptWhatsappSendSchema>;
 export type ReceiptWhatsappSendInput = z.input<typeof receiptWhatsappSendSchema>;
@@ -124,9 +155,11 @@ export interface ReceiptWhatsappPreview {
   lastSentAt: string | null;
   blocker: ReceiptWhatsappBlocker | null;
   /**
-   * The WhatsApp service's own state, asked live. Null when it is not configured or did not
-   * answer: sending may still work.
+   * The numbers to choose from in "Send from", asked live. Null when WhatsApp is not configured or the
+   * service did not answer: say so and disable Send, don't guess a number.
    */
+  numbers: WhatsappNumber[] | null;
+  /** @deprecated Use `numbers`. The state of the default number, for windows without the choice. */
   service: {
     /** False while the club's WhatsApp number is disconnected. */
     ready: boolean;

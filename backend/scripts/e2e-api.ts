@@ -134,23 +134,33 @@ setMailer({
 writeFileSync(WHATSAPP_OUTBOX_FILE, "");
 const whatsappSent = new Map<string, string>();
 setWhatsappSender({
-  async sendDocument(message) {
+  async send(message) {
     const fake = (status: number, body: object, headers: Record<string, string> = {}) =>
       new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
-    if (message.caption.includes("e2e:limit")) throw await problemFromWhatix(fake(429, { error: "Limit" }, { "retry-after": "120" }));
-    if (message.caption.includes("e2e:offline")) throw await problemFromWhatix(fake(503, { error: "Not connected" }, { "retry-after": "60" }));
-    if (message.caption.includes("e2e:failed")) throw await problemFromWhatix(fake(502, { status: "failed" }));
+    if (message.text.includes("e2e:limit")) throw await problemFromWhatix(fake(429, { error: "Limit" }, { "retry-after": "120" }));
+    if (message.text.includes("e2e:offline")) throw await problemFromWhatix(fake(503, { error: "Not connected" }, { "retry-after": "60" }));
+    if (message.text.includes("e2e:failed")) throw await problemFromWhatix(fake(502, { status: "failed" }));
     const earlier = whatsappSent.get(message.idempotencyKey);
     if (earlier) return { id: earlier, status: "sent", replayed: true };
     const id = `e2e-${randomBytes(6).toString("hex")}`;
     whatsappSent.set(message.idempotencyKey, id);
     appendFileSync(
       WHATSAPP_OUTBOX_FILE,
-      JSON.stringify({ to: message.to, caption: message.caption, fileName: message.fileName, idempotencyKey: message.idempotencyKey }) + "\n",
+      JSON.stringify({
+        from: message.from ?? null,
+        to: message.to,
+        caption: message.text,
+        fileName: message.attachments[0]?.type === "document" ? message.attachments[0].filename : null,
+        idempotencyKey: message.idempotencyKey,
+      }) + "\n",
     );
     return { id, status: "sent", replayed: false };
   },
-  status: async () => ({ ready: true, peopleRemaining: 88, resetAt: new Date(Date.now() + 86_400_000).toISOString() }),
+  numbers: async () => [
+    { id: "Hope_club_ads", name: "Hope club ads", isDefault: true, ready: true, peopleRemaining: 88, resetAt: new Date(Date.now() + 86_400_000).toISOString() },
+    { id: "HOPE_OPERATIONS", name: "HOPE OPERATIONS", isDefault: false, ready: true, peopleRemaining: 150, resetAt: null },
+    { id: "E2E_OFFLINE", name: "E2E offline number", isDefault: false, ready: false, peopleRemaining: 150, resetAt: null },
+  ],
 });
 
 const password = `e2e ${randomBytes(12).toString("base64url")} pass`;

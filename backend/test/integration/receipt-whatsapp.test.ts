@@ -10,7 +10,7 @@ import { setStorage, type ObjectStorage } from "../../src/lib/storage";
 import {
   problemFromWhatix,
   setWhatsappSender,
-  type WhatsappDocument,
+  type WhatsappMessage,
   type WhatsappSender,
 } from "../../src/lib/whatsapp";
 import { Client, clientFor, query, slug, uniquePhone } from "../helpers";
@@ -34,11 +34,11 @@ const storage: ObjectStorage = {
 };
 
 /** What the fake service received, and what it answers next. */
-const sent: WhatsappDocument[] = [];
+const sent: WhatsappMessage[] = [];
 let nextFailure: Response | null = null;
 const firstIds = new Map<string, string>();
 const fakeSender: WhatsappSender = {
-  async sendDocument(message) {
+  async send(message) {
     if (nextFailure) {
       const failure = nextFailure;
       nextFailure = null;
@@ -51,7 +51,10 @@ const fakeSender: WhatsappSender = {
     firstIds.set(message.idempotencyKey, id);
     return { id, status: "sent", replayed: false };
   },
-  status: async () => ({ ready: true, peopleRemaining: 88, resetAt: "2026-12-17T09:15:00.000Z" }),
+  numbers: async () => [
+    { id: "Hope_club_ads", name: "Hope club ads", isDefault: true, ready: true, peopleRemaining: 88, resetAt: "2026-12-17T09:15:00.000Z" },
+    { id: "HOPE_OPERATIONS", name: "HOPE OPERATIONS", isDefault: false, ready: true, peopleRemaining: 150, resetAt: null },
+  ],
 };
 
 const whatix = (status: number, body: object, headers: Record<string, string> = {}) =>
@@ -122,6 +125,7 @@ describe("GET /v1/receipts/:id/whatsapp", () => {
       lastSentAt: null,
       blocker: null,
       service: { ready: true, peopleRemaining: 88 },
+      numbers: [{ id: "Hope_club_ads", isDefault: true }, { id: "HOPE_OPERATIONS", isDefault: false, resetAt: null }],
     });
     expect(preview.caption).toContain("WhatsApp Donor");
     expect(preview.caption).toContain("PKR 2,500.00");
@@ -156,6 +160,7 @@ describe("GET /v1/receipts/:id/whatsapp", () => {
     setWhatsappSender(null);
     expect((await finance.get(`/v1/receipts/${issued.receiptId}/whatsapp`)).body).toMatchObject({
       blocker: "not-configured",
+      numbers: null,
       service: null,
     });
 
@@ -178,9 +183,12 @@ describe("POST /v1/receipts/:id/whatsapp", () => {
     expect(sent).toHaveLength(1);
     const message = sent[0]!;
     expect(message.to).toBe(digitsOf(donor.phone!));
-    expect(message.caption).toBe("Thank you!");
-    expect(message.fileName).toBe(`${receipt.receiptNo}.pdf`);
-    expect(message.pdf.subarray(0, 4).toString()).toBe("%PDF");
+    expect(message.from).toBeUndefined(); // no choice made: the service's default number
+    expect(message.text).toBe("Thank you!");
+    expect(message.attachments).toHaveLength(1);
+    const file = message.attachments[0]!;
+    expect(file).toMatchObject({ type: "document", filename: `${receipt.receiptNo}.pdf` });
+    expect(file.data.subarray(0, 4).toString()).toBe("%PDF");
     expect(message.idempotencyKey).toBe(`hope-receipt-${sendId}`);
 
     const after = (await finance.get(`/v1/receipts/${receipt.receiptId}`)).body;
@@ -202,6 +210,36 @@ describe("POST /v1/receipts/:id/whatsapp", () => {
     expect((await finance.post(`/v1/receipts/${receipt.receiptId}/whatsapp`, body)).status).toBe(200);
     expect((await finance.post(`/v1/receipts/${receipt.receiptId}/whatsapp`, body)).status).toBe(200);
     expect(sent).toHaveLength(1);
+  });
+
+  it("sends from the chosen number and keeps it on the receipt and in the audit log", async () => {
+    const receipt = await readyReceipt(finance, await createDonor(finance));
+    const url = `/v1/receipts/${receipt.receiptId}`;
+    expect((await finance.get(url)).body.whatsappFrom).toBeNull();
+    const res = await finance.post(`${url}/whatsapp`, { sendId: randomUUID(), caption: "", from: "HOPE_OPERATIONS" });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(sent[0]!.from).toBe("HOPE_OPERATIONS");
+    expect((await finance.get(url)).body.whatsappFrom).toBe("HOPE_OPERATIONS");
+    const [entry] = await query<{ new_data: Record<string, unknown> }>(
+      "SELECT new_data FROM audit_log WHERE action = 'RECEIPT_WHATSAPP_SENT' AND record_id = $1",
+      [receipt.receiptId],
+    );
+    expect(entry?.new_data.from).toBe("HOPE_OPERATIONS");
+  });
+
+  it("sends nothing from a number that isn't offered, or while the list can't be read", async () => {
+    const receipt = await readyReceipt(finance, await createDonor(finance));
+    const send = (from: string) => finance.post(`/v1/receipts/${receipt.receiptId}/whatsapp`, { sendId: randomUUID(), caption: "", from });
+    const unknown = await send("SOMEONE_ELSE");
+    expect(unknown.status).toBe(422);
+    expect(JSON.stringify(unknown.body)).toContain("from");
+    expect((await send("")).status).toBe(422);
+
+    setWhatsappSender({ ...fakeSender, numbers: async () => null });
+    const unread = await send("HOPE_OPERATIONS");
+    expect(unread.status).toBe(503);
+    expect(slug(unread)).toBe("whatsapp-not-connected");
+    expect(sent).toHaveLength(0);
   });
 
   it("refuses: 409 pending PDF or voided, 422 whatsapp-no-phone, 503 whatsapp-not-configured, 422 bad body", async () => {
