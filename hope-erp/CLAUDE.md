@@ -12,7 +12,7 @@ You are building it from the specs in `docs/`. Read the relevant spec **before**
 > | `apps/api` | `backend/` (`@hope/api`) |
 > | `apps/portal` | `front-end/` (`@hope/portal`) |
 > | `packages/shared` | `packages/shared/` (root) |
-> | `db/migrations` | `hope-erp/db/migrations/` (`0001`–`0067`) |
+> | `db/migrations` | `hope-erp/db/migrations/` (`0001`–`0068`) |
 > | api :8080, portal :3000 | api **:8180**, portal **:3200** |
 > | MinIO | Versity Gateway on :9000 (same S3 API) |
 > | PostgreSQL from compose | the local PostgreSQL 17 service; tests use a throwaway `postgres:18` container |

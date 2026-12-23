@@ -8,6 +8,7 @@ import { purgeSecurityEvents } from "../modules/security/monitor";
 import { purgeNotifications } from "../modules/notifications/service";
 import { purgeAbandonedUploads } from "../lib/quarantine-sweep";
 import { analyseImport, commitImport, type ImportJob } from "../modules/imports/service";
+import { sendWaiting } from "../modules/project-messages/sender";
 import { generateReceiptPdf, type ReceiptJob } from "../modules/receipts/service";
 import { generateReportPdf, type ReportJob } from "../modules/reports/service";
 import { emailProcessor } from "./email.worker";
@@ -54,6 +55,7 @@ export function registerAllProcessors(): void {
     data.target === "donation" ? processDonationMedia(data) : data.target === "project" ? processUpload(data, ctx) : processOldImageJob(data, ctx),
   );
   registerProcessor<UploadJob, UploadJobResult>("videos", processUpload);
+  registerProcessor("whatsapp", sendWaiting);
   registerProcessor<ReportJob, { projectId: string; reportNo: string }>("reports", async (data, ctx) => {
     await ctx.progress(10);
     const result = await generateReportPdf(data);

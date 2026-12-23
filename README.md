@@ -305,6 +305,17 @@ series, `VN-000001` onwards.
 - **Videos** from any phone (MP4, MOV, WebM; up to 300 MB and 15 minutes) are converted to a smaller MP4. Up to about four
   minutes it is made to fit WhatsApp's 16 MB. The original file is not kept, and neither is the place it was filmed.
 
+### WhatsApp to a project's donors (since 23 Dec 2026, migration `0068`)
+
+- Staff with `projects:message` send approved photos and videos (up to 10 at a time, each marked Before, During or After),
+  or the donors' copy of the completion report, from any of the club's WhatsApp numbers.
+- **To whom:** donors with a donation allocated to the project. Managers reach all of them; a project manager only donors
+  that a project manager added.
+- **In the background:** one donor after another, about 15 a minute at most. When a number reaches its daily limit (150
+  people) or is disconnected, the rest wait and go out by themselves, for up to 7 days. Staff see every donor's state and
+  can stop the rest.
+- **Never twice:** it is asked again only with the same key, and the service sends once per key.
+
 ## Donor portal
 
 Donors have their own accounts and their own area, separate from staff.

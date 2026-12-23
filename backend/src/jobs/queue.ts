@@ -11,7 +11,7 @@ import { withoutBoundValues } from "../lib/safe-error";
  * process (`src/worker.ts`). Without it (tests, minimal local development) they run in this
  * process right after the request, with the same processors.
  */
-export const QUEUES = ["receipts", "email", "images", "videos", "reports", "maintenance", "imports"] as const;
+export const QUEUES = ["receipts", "email", "images", "videos", "whatsapp", "reports", "maintenance", "imports"] as const;
 export type QueueName = (typeof QUEUES)[number];
 
 export interface JobContext {
@@ -41,8 +41,8 @@ export interface OwnedJobStatus extends JobStatus {
 
 /** Runs of a job before it is given up. */
 export const JOB_ATTEMPTS = 5;
-/** Converting one video already keeps two processor cores busy, so they are taken one at a time. */
-const CONCURRENCY: Partial<Record<QueueName, number>> = { videos: 1 };
+/** Converting one video already keeps two processor cores busy, so they are taken one at a time. The WhatsApp service asks for the same. */
+const CONCURRENCY: Partial<Record<QueueName, number>> = { videos: 1, whatsapp: 1 };
 const PUBLIC_FAILURE = "The job could not be completed";
 
 const processors = new Map<QueueName, Processor>();

@@ -37,6 +37,7 @@ import { receiptsRouter } from "./modules/receipts/routes";
 import { usersRouter } from "./modules/users/routes";
 import { rolesRouter } from "./modules/roles/routes";
 import { mediaReviewRouter } from "./modules/media-review/routes";
+import { projectMessagesRouter } from "./modules/project-messages/routes";
 import { vendorPortalRouter } from "./modules/vendor-portal/routes";
 import { vendorsRouter } from "./modules/vendors/routes";
 
@@ -107,6 +108,7 @@ export function buildV1Router(): Router {
   business.use("/", beneficiariesRouter);
   business.use("/", imagesRouter);
   business.use("/", mediaReviewRouter);
+  business.use("/", projectMessagesRouter);
   business.use("/", donationMediaRouter);
   business.use("/", donationProofsRouter);
   business.use("/", reportsRouter);

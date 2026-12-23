@@ -248,6 +248,13 @@ are in `project-serials.md`.
 **Vendors.** A name and phone number are enough to start; CNIC images, picture and bank details can follow. Only the
 super admin and Manager Operations open vendor records. A vendor is switched off, never deleted.
 
+**Vendor access and review.** On the vendor's page, give a sign-in code and pass it on with the Vendor ID. What vendors and staff
+send for a project waits under Review until a manager approves it. A rejection needs a reason, which the sender reads.
+A forgotten password means a new code.
+
+**WhatsApp to a project's donors.** From the project page. A send that waits says why: a number's daily limit, or a
+disconnected number (reconnect it in Whatix). "Not sure it arrived" means: ask the donor before sending again.
+
 **Donors' own portal.** Donors register themselves, or staff who may edit the donor open it → Portal access →
 Give setup code. The code is shown once and works for 7 days. When someone registers with a phone number that is already on a donor record, the
 request waits under Donors → Portal requests until staff confirm it is the same person.

@@ -79,6 +79,12 @@ try {
 } catch (err) {
   logger.warn({ err }, "could not schedule the abandoned-upload sweep");
 }
+// WhatsApp messages to project donors that had to wait (a limit, a disconnected number) are tried again.
+try {
+  await scheduleRepeating("whatsapp", "send-waiting", 60_000, {});
+} catch (err) {
+  logger.warn({ err }, "could not schedule the waiting WhatsApp messages");
+}
 // Submissions rejected more than 90 days ago are deleted, with their payment proof.
 try {
   await scheduleRepeating("maintenance", "purge-submissions", 6 * 60 * 60_000, { task: "purge-submissions" });

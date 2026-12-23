@@ -1,6 +1,6 @@
 # 03 — Database specification (PostgreSQL)
 
-> Source of truth for the schema is `db/migrations/*.sql` (`0001_init.sql` to `0067`). This file explains it.
+> Source of truth for the schema is `db/migrations/*.sql` (`0001_init.sql` to `0068`). This file explains it.
 > Sections 1–9 describe the initial schema (`0001`); **section 10 lists everything later migrations changed**, and wins where the two differ.
 > The initial migration has been executed and tested on PostgreSQL 16; it uses no features newer than 16, so it runs on 16–19.
 > Production target: **PostgreSQL 18**.
@@ -122,7 +122,7 @@ Keyset pagination for donation lists orders by `(donation_date DESC, id DESC)`. 
 4. Dry-run report (create / merge / reject counts) shown in the portal.
 5. Commit in a single transaction with `app.user_id` set and audit action tagged `IMPORT`.
 
-## 10. Changes after `0001` (migrations `0002`–`0067`)
+## 10. Changes after `0001` (migrations `0002`–`0068`)
 
 Index migrations marked *concurrent* hold one `CREATE INDEX CONCURRENTLY` statement and start with `-- migrate:no-transaction`.
 
@@ -177,6 +177,7 @@ Index migrations marked *concurrent* hold one `CREATE INDEX CONCURRENTLY` statem
 | `0065` receipt WhatsApp number | `receipts.whatsapp_from`: the sending service's id of the number a receipt last went out from; NULL is the default number. |
 | `0066` Assistant Manager and shared scope | `roles.data_scope` may be `role` (records of anyone with the same role): project managers. Manager Operations becomes `all`. Role `assistant_manager`; `users.assistant_since` and the generated `users.effective_role`; check `users_assistant_is_appointed` (never an account's own role). Permission `settings:manage`. |
 | `0067` vendor portal and review | `vendor_accounts` (key: the vendor), `vendor_sessions`, `vendor_access_codes`. `project_uploads`: photos and videos in review; its id becomes the id in `project_images` or the new `project_videos`. `family_submissions`: contact encrypted, `beneficiary_id` once approved. No row triggers on these except `project_videos`: the API writes named audit entries. Permission `media:review`; notification kinds `media_submitted`, `families_submitted`; labels `review_status`. |
+| `0068` project messages | `project_messages` (one send), `project_message_files` (its photos and videos; both ids NULL once deleted from the project), `project_message_recipients` (one WhatsApp message per donor: the work list of the sender). Permission `projects:message`; labels `message_status`. |
 
 Corrections to the sections above:
 

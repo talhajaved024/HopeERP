@@ -1479,6 +1479,64 @@ export const projectUploadsInApp = app.table("project_uploads", {
 	check("project_uploads_status_check", sql`status = ANY (ARRAY['processing'::text, 'pending'::text, 'approved'::text, 'rejected'::text, 'failed'::text])`),
 ]);
 
+export const projectMessagesInApp = app.table("project_messages", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	projectId: uuid("project_id").notNull(),
+	idempotencyKey: uuid("idempotency_key").notNull(),
+	kind: text().notNull(),
+	message: text().notNull(),
+	whatsappFrom: text("whatsapp_from").notNull(),
+	reportNo: text("report_no"),
+	createdBy: uuid("created_by").notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("project_messages_created_by_idx").using("btree", table.createdBy.asc().nullsLast().op("uuid_ops")),
+	index("project_messages_project_idx").using("btree", table.projectId.asc().nullsLast().op("uuid_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")),
+	foreignKey({
+			columns: [table.createdBy],
+			foreignColumns: [usersInApp.id],
+			name: "project_messages_created_by_fkey"
+		}),
+	foreignKey({
+			columns: [table.projectId],
+			foreignColumns: [projectsInApp.id],
+			name: "project_messages_project_id_fkey"
+		}).onDelete("cascade"),
+	unique("project_messages_idempotency_key_key").on(table.idempotencyKey),
+	check("project_messages_check", sql`(kind = 'report'::text) = (report_no IS NOT NULL)`),
+	check("project_messages_kind_check", sql`kind = ANY (ARRAY['media'::text, 'report'::text])`),
+	check("project_messages_message_check", sql`length(message) <= 1000`),
+	check("project_messages_whatsapp_from_check", sql`(length(whatsapp_from) >= 1) AND (length(whatsapp_from) <= 100)`),
+]);
+
+export const projectMessageRecipientsInApp = app.table("project_message_recipients", {
+	id: uuid().defaultRandom().primaryKey().notNull(),
+	messageId: uuid("message_id").notNull(),
+	donorId: uuid("donor_id").notNull(),
+	status: text().default('waiting').notNull(),
+	detail: text(),
+	attempts: smallint().default(0).notNull(),
+	nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	serviceId: text("service_id"),
+	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+}, (table) => [
+	index("project_message_recipients_donor_idx").using("btree", table.donorId.asc().nullsLast().op("uuid_ops")),
+	index("project_message_recipients_due_idx").using("btree", table.nextAttemptAt.asc().nullsLast().op("timestamptz_ops")).where(sql`(status = ANY (ARRAY['waiting'::text, 'sending'::text]))`),
+	foreignKey({
+			columns: [table.donorId],
+			foreignColumns: [donorsInApp.id],
+			name: "project_message_recipients_donor_id_fkey"
+		}),
+	foreignKey({
+			columns: [table.messageId],
+			foreignColumns: [projectMessagesInApp.id],
+			name: "project_message_recipients_message_id_fkey"
+		}).onDelete("cascade"),
+	unique("project_message_recipients_message_id_donor_id_key").on(table.messageId, table.donorId),
+	check("project_message_recipients_detail_check", sql`length(detail) <= 500`),
+	check("project_message_recipients_status_check", sql`status = ANY (ARRAY['waiting'::text, 'sending'::text, 'sent'::text, 'partial'::text, 'unconfirmed'::text, 'failed'::text, 'cancelled'::text])`),
+]);
+
 export const rolePermissionsInApp = app.table("role_permissions", {
 	roleCode: text("role_code").notNull(),
 	permission: text().notNull(),
@@ -1554,6 +1612,34 @@ export const announcementReadsInApp = app.table("announcement_reads", {
 	primaryKey({ columns: [table.announcementId, table.accountId], name: "announcement_reads_pkey"}),
 ]);
 
+export const projectMessageFilesInApp = app.table("project_message_files", {
+	messageId: uuid("message_id").notNull(),
+	position: smallint().notNull(),
+	imageId: uuid("image_id"),
+	videoId: uuid("video_id"),
+}, (table) => [
+	index("project_message_files_image_idx").using("btree", table.imageId.asc().nullsLast().op("uuid_ops")),
+	index("project_message_files_video_idx").using("btree", table.videoId.asc().nullsLast().op("uuid_ops")),
+	foreignKey({
+			columns: [table.imageId],
+			foreignColumns: [projectImagesInApp.id],
+			name: "project_message_files_image_id_fkey"
+		}).onDelete("set null"),
+	foreignKey({
+			columns: [table.messageId],
+			foreignColumns: [projectMessagesInApp.id],
+			name: "project_message_files_message_id_fkey"
+		}).onDelete("cascade"),
+	foreignKey({
+			columns: [table.videoId],
+			foreignColumns: [projectVideosInApp.id],
+			name: "project_message_files_video_id_fkey"
+		}).onDelete("set null"),
+	primaryKey({ columns: [table.messageId, table.position], name: "project_message_files_pkey"}),
+	check("project_message_files_check", sql`(image_id IS NULL) OR (video_id IS NULL)`),
+	check("project_message_files_position_check", sql`("position" >= 0) AND ("position" <= 9)`),
+]);
+
 export const statusLabelsInApp = app.table("status_labels", {
 	kind: text().notNull(),
 	code: text().notNull(),
@@ -1563,7 +1649,7 @@ export const statusLabelsInApp = app.table("status_labels", {
 }, (table) => [
 	primaryKey({ columns: [table.kind, table.code], name: "status_labels_pkey"}),
 	check("status_labels_code_check", sql`code ~ '^[a-z][a-z0-9_]{1,39}$'::text`),
-	check("status_labels_kind_check", sql`kind = ANY (ARRAY['payment_status'::text, 'project_status'::text, 'receipt_status'::text, 'image_stage'::text, 'import_status'::text, 'activity'::text, 'audit_table'::text, 'audit_action'::text, 'timeline_event'::text, 'security_event'::text, 'anomaly_kind'::text, 'anomaly_severity'::text, 'gender'::text, 'payment_mode'::text, 'data_scope'::text, 'portal_access'::text, 'donor_link_status'::text, 'donor_journey_step'::text, 'submission_status'::text, 'review_status'::text])`),
+	check("status_labels_kind_check", sql`kind = ANY (ARRAY['payment_status'::text, 'project_status'::text, 'receipt_status'::text, 'image_stage'::text, 'import_status'::text, 'activity'::text, 'audit_table'::text, 'audit_action'::text, 'timeline_event'::text, 'security_event'::text, 'anomaly_kind'::text, 'anomaly_severity'::text, 'gender'::text, 'payment_mode'::text, 'data_scope'::text, 'portal_access'::text, 'donor_link_status'::text, 'donor_journey_step'::text, 'submission_status'::text, 'review_status'::text, 'message_status'::text])`),
 	check("status_labels_label_check", sql`(length(label) >= 1) AND (length(label) <= 60)`),
 	check("status_labels_tone_check", sql`tone = ANY (ARRAY['neutral'::text, 'primary'::text, 'info'::text, 'success'::text, 'warning'::text, 'danger'::text])`),
 ]);

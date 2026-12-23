@@ -110,6 +110,8 @@ export const PERMISSIONS = [
   "vendors:manage",
   /** Approve or reject project photos, videos and vendors' families before anyone else sees them. */
   "media:review",
+  /** Send a project's photos, videos and completion report to its donors on WhatsApp. */
+  "projects:message",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -171,6 +173,9 @@ export const WHATSAPP_VIDEO_MAX_BYTES = 16_000_000;
 /** Photos and videos sent for review, and families: see `project-uploads.ts`. */
 export const REVIEW_STATUSES = ["processing", "pending", "approved", "rejected", "failed"] as const;
 export type ReviewStatus = (typeof REVIEW_STATUSES)[number];
+/** One donor's message of a project send: see `project-messages.ts`. */
+export const MESSAGE_STATUSES = ["waiting", "sending", "sent", "partial", "unconfirmed", "failed", "cancelled"] as const;
+export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 /** Rejected photos, videos and families are deleted after this many days, like donation submissions. */
 export const REVIEW_RETENTION_DAYS = 90;
 /** Profile pictures: uploads must be smaller than this; the stored square size. */

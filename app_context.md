@@ -3083,3 +3083,29 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **One change on the server is needed** for videos over 110 MB: see "Larger uploads" in `deployment-hostinger.md`.
 - A film from a real phone, and one of several minutes, were not tried. The converter's own two tests are skipped on this PC (no FFmpeg) and run on GitHub.
 - The browser tests were not run; they run with the screens.
+
+## 2026-12-23 — Project photos, videos and reports to donors on WhatsApp (API); handoffs FE-018 to FE-020
+
+**Implemented by Claude Code**, from the owner's decisions of the same day.
+
+### Behaviour
+- Staff choose up to 10 approved photos and videos of a project, or its completion report, the donors, and one of the club's numbers. Each file says Before, During or After.
+- **Managers** reach every donor with a donation allocated to the project; **project managers** only donors that a project manager added.
+- Messages go out in the background, one donor after another. When a number's daily limit is reached, or it is disconnected, the rest wait and go out by themselves for up to 7 days. Every donor's state can be followed, and the rest can be stopped.
+- A donor never gets the same send twice, also after a restart or a lost connection. Two records with the same phone number get one message.
+- Before each message the donor, the allocation and the files are read again: a photo deleted meanwhile is not sent.
+- Donors get the report copy without other donors' names.
+
+### Files
+- Migration `0068_project_messages.sql`, applied to the development database.
+- `backend/src/modules/project-messages/`, the `whatsapp` queue, `packages/shared/src/project-messages.ts`, `scripts/e2e-api.ts` (outbox shows the files), one front-end test fixture. Docs: README, 02, 03, build plan, runbook.
+- Handoffs `FE-018-vendor-portal.md`, `FE-019-media-review.md`, `FE-020-whatsapp-to-project-donors.md`.
+
+### Tests
+- New `project-messages.test.ts` (12). Backend 662, front-end 505, shared 40 pass; typecheck and lint clean.
+
+### Not verified, and things to know
+- Tested against a stand-in. Nothing was sent through the real Whatix; try one project with your own number as the donor first.
+- Messages that waited for the daily limit go out when the limit allows, which can be at an unusual hour.
+- **Google Drive backup** is not built: it waits for the owner's choice of account.
+- The browser tests were not run; they run with the screens.

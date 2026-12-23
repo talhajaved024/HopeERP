@@ -175,6 +175,7 @@ Check **permissions**, never role names, in routes.
 | `roles:manage` | | | | | |
 | `vendors:manage` | ✔ | ✔ | | | |
 | `media:review` | ✔ | ✔ | | | |
+| `projects:message` | ✔ | ✔ | | ✔ | |
 
 The `admin` role is labelled **Manager Operations** since migration 0043 (its code is unchanged).
 
@@ -335,6 +336,17 @@ Routes added since this table was written (all exist in `backend/src`):
 | POST | `/project-uploads/approve` · `/reject` | media:review | up to 50, all or none (409 when one is no longer waiting); a stage or caption can be corrected; a rejection needs a note |
 | POST | `/family-submissions/:id/approve` · `/reject` | media:review | approving creates the beneficiary |
 | GET / PATCH / DELETE | `/projects/:id/videos[/:videoId]` | projects:read / :write / + records:remove | approved videos |
+
+**WhatsApp to a project's donors** (migration 0068; module `project-messages`; permission `projects:message`).
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/projects/:id/whatsapp` | donors in reach (`donorsOwned` rule for project managers), numbers, report, suggested texts |
+| POST | `/projects/:id/whatsapp` | `Idempotency-Key`; saves the send and one recipient per donor, answers 201 |
+| GET | `/projects/:id/whatsapp/messages` · `/project-messages/:id` | progress |
+| POST | `/project-messages/:id/cancel` | the sender, or a role that sees all records; 409 otherwise |
+
+`sender.ts` runs on the `whatsapp` queue (one at a time; every minute, and after each POST) and takes due rows of `project_message_recipients` with `SKIP LOCKED`. The recipient's id is Whatix's Idempotency-Key and never changes. Limit (429) and disconnected (503): waits. No answer: asked again with the same key, 5 times, then `unconfirmed`. `failed`, `partial` and `unconfirmed` are final. Just before each send it reads the donor, the allocation and the files again.
 
 Notifications `media_submitted` and `families_submitted`: one per project for a series sent within an hour.
 

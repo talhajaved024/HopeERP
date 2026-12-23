@@ -99,6 +99,15 @@ export const TEST_LOOKUPS: Lookups = {
       { code: "accepted", label: "Accepted", tone: "success" },
       { code: "rejected", label: "Rejected", tone: "danger" },
     ],
+    message_status: [
+      { code: "waiting", label: "Waiting", tone: "neutral" },
+      { code: "sending", label: "Sending", tone: "info" },
+      { code: "sent", label: "Sent", tone: "success" },
+      { code: "partial", label: "Partly sent", tone: "warning" },
+      { code: "unconfirmed", label: "Not sure it arrived", tone: "warning" },
+      { code: "failed", label: "Not sent", tone: "danger" },
+      { code: "cancelled", label: "Cancelled", tone: "neutral" },
+    ],
     review_status: [
       { code: "processing", label: "Being prepared", tone: "neutral" },
       { code: "pending", label: "Waiting for review", tone: "warning" },

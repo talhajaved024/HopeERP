@@ -27,7 +27,7 @@ const USERS_FILE = path.resolve(import.meta.dirname, "../../front-end/e2e/.auth/
  * test can follow a link from it (staff invitation, password reset). Emptied at start-up.
  */
 const OUTBOX_FILE = path.resolve(import.meta.dirname, "../../front-end/e2e/.auth/outbox.jsonl");
-/** Every WhatsApp message the stack "sends": one JSON line each ({to, caption, fileName, idempotencyKey}). */
+/** Every WhatsApp message the stack "sends": one JSON line each ({from, to, caption, fileName, files, idempotencyKey}). */
 const WHATSAPP_OUTBOX_FILE = path.resolve(import.meta.dirname, "../../front-end/e2e/.auth/whatsapp-outbox.jsonl");
 
 const docker = (args: string[]) =>
@@ -162,6 +162,7 @@ setWhatsappSender({
         to: message.to,
         caption: message.text,
         fileName: message.attachments[0]?.type === "document" ? message.attachments[0].filename : null,
+        files: message.attachments.map((a) => ({ type: a.type, caption: "caption" in a ? (a.caption ?? null) : null })),
         idempotencyKey: message.idempotencyKey,
       }) + "\n",
     );

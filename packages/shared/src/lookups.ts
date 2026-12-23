@@ -67,6 +67,7 @@ export const STATUS_KINDS = [
   /** A form a donor sent through a staff member's link: waiting, accepted or rejected. */
   "submission_status",
   "review_status",
+  "message_status",
 ] as const;
 export type StatusKind = (typeof STATUS_KINDS)[number];
 
