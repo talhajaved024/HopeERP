@@ -3187,8 +3187,9 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - The owner doesn't want plain browser controls in the portal. The UI library is Radix (`radix-ui`) with our own kit in `front-end/src/components/ui`, but dropdowns, dates, checkboxes, radios, sliders, progress bars and number fields still used the browser's.
 - Counted: 42 dropdowns and 15 date fields, plus the smaller ones listed in the handoff.
 - **This reverses an earlier choice** of the native dropdown (made for the content security policy, form handling and phones). The handoff says how each is still met.
-- Radix has no calendar. The handoff proposes `react-day-picker` (MIT) as the only new library, **waiting for the owner's OK**.
+- Radix has no calendar. The handoff proposes `react-day-picker` (MIT) as the only new library, **approved by the owner the same day**, on condition that the security policy is not weakened.
 - **Order:** FE-019, then FE-021, then FE-020, so FE-020 is built with the new controls.
+- **Checked in Chromium under the production security policy** (a small test page outside the repository): Radix controls, the searchable list and the calendar work with nothing blocked, as long as Radix Select gets the page nonce. No known vulnerabilities (`npm audit`). Not checked in Safari or Firefox.
 
 ### Files
 - `team/handoffs/FE-021-ui-kit-controls.md` (new), `FE-020-whatsapp-to-project-donors.md` (depends on FE-021), `team/handoffs/README.md`.

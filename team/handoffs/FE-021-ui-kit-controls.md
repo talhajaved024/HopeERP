@@ -7,7 +7,7 @@
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "I see a lot of static html components used in the application which I don't like at all. We need to use the UI components for lookups, calendars and other static html components … from our UI that we are following" |
 | **Backend** | No API, database or shared contract change |
-| **Depends on** | FE-019 accepted and committed. The owner's OK for `react-day-picker` (§2). FE-020 comes **after** this one and uses these controls |
+| **Depends on** | FE-019 accepted and committed. FE-020 comes **after** this one and uses these controls |
 | **Size** | L |
 
 ## 1. Goal
@@ -21,9 +21,13 @@ in both themes, and works the same in every browser. Staff, donor, vendor, publi
 - **Radix stays our UI library**, with our own kit in `components/ui`. No second library, no copied theme.
 - This **replaces the earlier choice** of a native `<select>` (the comment in `components/ui/select.tsx`). Its three reasons
   still have to be answered: CSP, React Hook Form and phones (§4).
-- **Calendar:** Radix has none. Use `react-day-picker` (MIT), pinned to an exact version, as the only new direct dependency,
-  **once the owner has said yes**. Style it with our tokens through `classNames`; don't import its stylesheet. If the owner says no, stop
-  and ask Claude.
+- **Calendar:** Radix has none. Add `react-day-picker`, exact version **10.0.3** (MIT; brings `date-fns` and `@date-fns/tz`). **Approved by the owner on
+  2026-12-23.** It is the only new direct dependency. Style it with our tokens through `classNames`; don't import its stylesheet.
+- **Security comes first (owner: "we cannot compromise on security").** The CSP is not relaxed for any control: no `'unsafe-inline'` for style elements, no new origin.
+  If a library can't work under it, stop and tell Claude, who will choose another.
+- **Checked by Claude, 2026-12-23,** in Chromium under the policy `lib/csp.ts` builds for production: Radix Select, Popover, Checkbox, Switch, RadioGroup, Slider,
+  Progress, Collapsible, cmdk and `react-day-picker` all work with nothing blocked **when Select's viewport has the nonce** and `__webpack_nonce__` is set, as
+  `app/providers.tsx` already does. Without them the browser blocks Radix Select's styles. The calendar needs no exception and is about 21 kB gzipped by itself. `npm audit`: 0 findings.
 - **Dates can still be typed.** Finance types many dates a day; a calendar alone would slow them down.
 - **Only the controls change.** Same fields, order, defaults, wording, permissions, URL parameters and request bodies.
 
