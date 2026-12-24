@@ -17,7 +17,7 @@ and gives donors their own portal to follow their donations. It has been live at
 |---|---|---|
 | **The owner** | Product owner. Decides every business rule. Passes work between the two agents. | Decisions |
 | **Claude Code** | Project manager and team lead, lead senior backend developer, database administrator | `backend/`, `hope-erp/db/`, `packages/shared/`, the specs and build plan, the handoffs, review of all work |
-| **Codex (you)** | Lead front-end developer | `front-end/`: the staff portal, the donor portal, their unit and browser tests |
+| **Codex (you)** | Lead front-end developer | `front-end/`: the staff portal, the donor portal, the vendor portal, their unit and browser tests |
 
 Claude Code is your team lead. Instructions come to you as **handoffs** written by Claude and given to
 you by the owner. Questions about business rules go to the owner. Questions about the API, data or

@@ -3415,3 +3415,12 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 
 ### Not verified
 - Signed-in screens on the live site, the live background worker (video conversion, virus scan), a real vendor phone and a real WhatsApp message.
+
+## 2026-12-24 — Documents closed after the release
+
+**By Claude Code.** Documents only.
+
+- **Handoffs:** FE-017 to FE-021b are accepted and live. Codex has no open work; the next handoff is FE-022.
+- **Updated:** `04-build-plan.md` (vendor work ticked), `deployment-hostinger.md` (repository public again, Google instead of Cloudflare R2 for off-server backups, private repository as an open item), `team/README.md` and `AGENTS.md` (vendor portal belongs to Codex's area), `team/handoffs/README.md`.
+- **Correction:** the FE-020 entry of this date says 674 backend tests passed. It was 672 passed and 2 skipped, because this PC has no FFmpeg.
+- **Open, in this order:** the first real vendor upload and WhatsApp send, the browser tests on GitHub's private machines, then Google storage.

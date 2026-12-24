@@ -16,7 +16,7 @@ first.
 
 | Setting | HOPE Club ERP |
 |---|---|
-| Repository | `https://github.com/talhajaved024/HopeERP` (private since 23 Dec 2026; the server reads it with its own key, [appendix A](#appendix-a-private-repository-read-only-deploy-key)) |
+| Repository | `https://github.com/talhajaved024/HopeERP` (private from 23 to 24 Dec 2026, public again since 24 Dec until the browser tests pass on GitHub's private machines; the server reads it with its own key either way, [appendix A](#appendix-a-private-repository-read-only-deploy-key)) |
 | Deployed branch | `production`, moved by CI only |
 | Host folder and Compose project | `/opt/hope-erp`, `hope-erp` |
 | Settings file | `/opt/hope-erp/.env` (root only, mode 600; never in Git or chat) |
@@ -411,7 +411,10 @@ Outline:
 ## Open items
 
 - **Off-server copies.** Backups share the VPS disk, so losing the disk loses everything. Next step: a nightly copy of
-  `files/` and `backups/` to Cloudflare R2 or another machine.
+  `files/` and `backups/` to Google storage (the owner's choice, 23 Dec 2026; Cloud Storage or Drive still to be decided).
+- **Private repository again.** On 24 Dec 2026 the browser tests failed on GitHub's machines for private repositories and
+  passed for the same commit once it was public. Find the cause, then repeat steps 4 and 5 of
+  [appendix A](#appendix-a-private-repository-read-only-deploy-key).
 - **GitHub branch rules** for `main` and `production`: block force-push and deletion.
 - **A rehearsed restore.** Run [Rebuild on a new server](#rebuild-on-a-new-server-from-backups) once on a spare server.
 
@@ -473,6 +476,7 @@ fi
 To go back (only while the repository is public):
 `git -C /opt/hope-erp/repo remote set-url origin https://github.com/talhajaved024/HopeERP.git`
 
-**GitHub's checks on a private repository.** A free account includes $12 of computing a month, about 2,000 minutes at
+**GitHub's checks on a private repository.** They run on smaller machines (2 processors), where the browser tests failed
+on 24 Dec 2026 (see [Open items](#open-items)). A free account includes $12 of computing a month, about 2,000 minutes at
 $0.006. A push used about 24 minutes in December 2026, and may use up to twice that on the smaller machines. When the
 allowance is used up and no payment method is set, checks stop, and so do deployments, until the next month.

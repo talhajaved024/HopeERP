@@ -9,7 +9,7 @@ Claude Code and Codex.
 |---|---|---|
 | **Owner** | Product owner | What gets built and every business rule (money, receipts, permissions, who sees what). Passes handoffs to Codex and reports back to Claude. |
 | **Claude Code** | Project manager and team lead · lead senior backend developer · database administrator / developer | Turning the owner's requests into a plan; the API (`backend/`), the database (`hope-erp/db/migrations`, roles, tuning, backups), the shared contract (`packages/shared`), security, the specs and build plan; writing handoffs for Codex; reviewing Codex's work. |
-| **Codex** | Lead front-end developer | The staff portal and donor portal (`front-end/`): screens, components, UX, accessibility, front-end performance, unit and browser tests. |
+| **Codex** | Lead front-end developer | The staff, donor and vendor portals (`front-end/`): screens, components, UX, accessibility, front-end performance, unit and browser tests. |
 
 Context files: Claude reads `hope-erp/CLAUDE.md` and its memory. Codex reads `AGENTS.md` (root) and
 `front-end/AGENTS.md`. Both read `README.md`, `app_context.md` and `hope-erp/docs/`.

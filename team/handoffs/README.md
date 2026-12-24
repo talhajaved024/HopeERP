@@ -37,3 +37,5 @@ status of its own row to **In progress**, **Blocked** or **Done, in review**.
 | [FE-020](FE-020-whatsapp-to-project-donors.md) | A project's photos, videos and completion report to its donors on WhatsApp | Accepted | 2026-12-23 | 2026-12-24 | 2026-12-24 |
 | [FE-021](FE-021-ui-kit-controls.md) | Our own dropdowns, calendars, checkboxes and other controls everywhere (after FE-019, before FE-020) | Accepted | 2026-12-23 | 2026-12-23 | 2026-12-24 |
 | [FE-021b](FE-021b-date-editing.md) | Editing part of a date (before FE-020) | Accepted | 2026-12-23 | 2026-12-23 | 2026-12-24 |
+
+**24 Dec 2026:** every handoff up to FE-021b is accepted and live (`6e05229`). None is open. The next number is **FE-022**.
