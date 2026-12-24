@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./test";
 import { donorSignIn, identityFixtures } from "./helpers";
 
 test("a setup code creates a password for signing in by Donor ID", async ({ page }) => {

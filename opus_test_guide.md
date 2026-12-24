@@ -160,13 +160,14 @@ Still open from the static audit (`security-audit-report.md`): L5 (an attacker c
 ```bash
 cd front-end
 cp next-env.d.ts /tmp-or-scratchpad/next-env.bak.d.ts
-NEXT_DIST_DIR=.next/e2e npx playwright test
+npx playwright test
 cp /tmp-or-scratchpad/next-env.bak.d.ts next-env.d.ts
 ```
 
-- `NEXT_DIST_DIR=.next/e2e` gives the test portal its own build folder, so it runs beside the owner's `next dev`. Without it, stop `npm run dev` first.
+- Since 24 Dec 2026 the suite builds the portal and serves it as on the live site, in its own folder (`.next/e2e`), so it runs beside the owner's `next dev`. Before, a dev server built each page during the test.
+- GitHub's machines have 2 processors. Before a release, run the suite on a clean copy with `CI=1` and two processors (PowerShell: `(Get-Process -Id $PID).ProcessorAffinity = 3`).
 - Next rewrites `next-env.d.ts` to point at the test folder. Put the original back afterwards.
-- Expect 49 tests in 9 files (22 Dec 2026; there were 26 on 29 Nov), about 7–9 minutes. After the last fix, run the whole set once more in one go: on 29 Nov the final fix was only re-run on its own. One file at a time: `npx playwright test e2e/03-screens.spec.ts -g "keyboard"`.
+- Expect 53 tests in 9 files (24 Dec 2026), about 10 minutes. After the last fix, run the whole set once more in one go: on 29 Nov the final fix was only re-run on its own. One file at a time: `npx playwright test e2e/03-screens.spec.ts -g "keyboard"`.
 - The files run in order and share one database. In `02-workflow.spec.ts` a failure skips the rest of that file, and `03-screens` then fails for lack of data. **Fix the first failure and rerun before reading the others.**
 
 Traps met so far:

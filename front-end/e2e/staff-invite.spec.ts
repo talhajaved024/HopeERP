@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
-import { finishMfaSetup, openUserMenu, signIn, user } from "./helpers";
+import { expect } from "@playwright/test";
+import { test } from "./test";
+import { PACE, finishMfaSetup, openUserMenu, signIn, user } from "./helpers";
 import { invitationPath } from "./invitation";
 
 test.use({ trace: "off" });
@@ -9,7 +10,7 @@ test("Manager Operations invites a colleague who sets a password and enrolls wit
   page,
   browser,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(150_000 * PACE);
   const email = `staff-${randomUUID()}@hopeclub.test`;
   const name = "Invited Colleague";
   await signIn(page, "regular_admin");

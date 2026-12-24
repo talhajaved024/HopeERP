@@ -4,8 +4,9 @@ import { projectWhatsapp } from "./project-whatsapp";
 import { vendorImages } from "./vendor-images";
 import { randomUUID } from "node:crypto";
 import { invitationPath } from "./invitation";
-import { expect, test, type Page } from "@playwright/test";
-import { chooseOption, typeDate, vendorAccounts, accessibilityProblems, bffPost, donorAccount, donorSignIn, enterStaffPassword, expectAccessible, finishMfaSetup, signIn } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./test";
+import { PACE, chooseOption, typeDate, vendorAccounts, accessibilityProblems, bffPost, donorAccount, donorSignIn, enterStaffPassword, expectAccessible, finishMfaSetup, signIn } from "./helpers";
 
 /**
  * Accessibility sweep (build plan M7.4): every screen is scanned with axe for WCAG 2.2 A/AA,
@@ -49,7 +50,7 @@ test.afterAll(async () => {
 });
 
 test("donation form, staff review, acceptance and a returning donor", async ({ browser }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(240_000 * PACE);
   const pm = await (await browser.newContext({ viewport: { width: 1280, height: 720 } })).newPage();
   const visitor = await (await browser.newContext({ viewport: { width: 360, height: 800 } })).newPage();
   const donor = "Marwa Qasim";
@@ -184,7 +185,7 @@ test("donation form, staff review, acceptance and a returning donor", async ({ b
 });
 
 test("donor portal submission, staff decision and refreshed donations", async ({ browser }, info) => {
-  test.setTimeout(220_000);
+  test.setTimeout(220_000 * PACE);
   const donor = await (await browser.newContext()).newPage();
   const account = donorAccount();
   const press = (name: string) => donor.getByRole("button", { name, exact: true }).press("Enter");
@@ -282,9 +283,9 @@ test("donor portal submission, staff decision and refreshed donations", async ({
 });
 
 test("kit lists and calendars fit both widths and keep the date filters", async ({}, info) => {
-  test.setTimeout(180_000);
+  test.setTimeout(180_000 * PACE);
   const size = page.viewportSize();
-  page.setDefaultTimeout(15_000);
+  page.setDefaultTimeout(15_000 * PACE);
   try {
     await page.goto("/admin/audit?from=2024-02-01&to=2024-02-29");
     const from = page.getByRole("textbox", { name: "From", exact: true });
@@ -354,7 +355,7 @@ test("the login screen is accessible", async ({ browser }) => {
 
 for (const theme of ["light", "dark"] as const) {
   test(`every signed-in screen passes axe in the ${theme} theme`, async () => {
-    test.setTimeout(300_000);
+    test.setTimeout(300_000 * PACE);
     await page.emulateMedia({ colorScheme: theme });
     // Scan every screen before failing, so one run lists everything there is to fix.
     const problems: string[] = [];
@@ -362,7 +363,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.goto(screen.path);
       await expect(page.getByRole("heading", { level: 1, name: screen.heading }), screen.path).toBeVisible();
       // Let streamed widgets, lazy charts and the map settle before scanning.
-      await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => undefined);
+      await page.waitForLoadState("networkidle", { timeout: 10_000 * PACE }).catch(() => undefined);
       await expect(page.locator("[aria-busy='true']")).toHaveCount(0);
       problems.push(...(await accessibilityProblems(page, `${screen.path} (${theme})`)));
     }
@@ -402,11 +403,11 @@ test("the WhatsApp receipt window passes axe on desktop and phone", async ({}, i
 });
 
 test("vendor portal on a phone, setup, access, uploads and families, staff review and project videos", async ({ browser }, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(240_000 * PACE);
   const { vendor, vendorSetup } = vendorAccounts();
   // Keep the signed-in staff page open in the same browser for access management.
   const phone = await page.context().newPage();
-  phone.setDefaultTimeout(15_000);
+  phone.setDefaultTimeout(15_000 * PACE);
   const button = (name: string) => phone.getByRole("button", { name, exact: true });
   const signInVendor = async (code: string, password: string) => {
     await phone.getByLabel("Vendor ID").fill("vn " + Number(code.slice(3)));
@@ -488,7 +489,7 @@ test("vendor portal on a phone, setup, access, uploads and families, staff revie
     await scan("files");
     await button("Send 5 files").click();
     await expect(phone.getByText("Before the work")).toBeVisible();
-    await expect(phone.getByText("Waiting for approval")).toHaveCount(5, { timeout: 60_000 });
+    await expect(phone.getByText("Waiting for approval")).toHaveCount(5, { timeout: 60_000 * PACE });
     await phone.getByRole("button", { name: /Open video/ }).click();
     await expect(phone.locator("video")).toBeVisible();
     await phone.keyboard.press("Escape");
@@ -517,13 +518,13 @@ test("vendor portal on a phone, setup, access, uploads and families, staff revie
 });
 
 test("project WhatsApp sends selected files and a report and stops waiting messages", async ({}, info) => {
-  test.setTimeout(240_000);
+  test.setTimeout(240_000 * PACE);
   // The preceding review flow approved these files and allocated the seeded donor's gift.
   await projectWhatsapp(page, vendorAccounts().vendor.projectId, info);
 });
 
 test("vendor list, record and dialogs work at both widths in both themes", async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(180_000 * PACE);
   const size = page.viewportSize();
   await vendorImages(page);
   try {
@@ -571,7 +572,7 @@ test("vendor list, record and dialogs work at both widths in both themes", async
 });
 
 test("project groups and Edit type are accessible on desktop and phone", async () => {
-  test.setTimeout(120_000);
+  test.setTimeout(120_000 * PACE);
   const size = page.viewportSize();
   try {
     await page.goto("/admin/lookups?tab=project_types");
@@ -648,7 +649,7 @@ test("the edit conflict and reloaded fields are accessible in both themes and wi
 });
 
 test("payment proof upload, viewer, card and removal at both widths in both themes", async ({}, info) => {
-  test.setTimeout(150_000);
+  test.setTimeout(150_000 * PACE);
   const size = page.viewportSize();
   async function scan(label: string) {
     for (const theme of ["light", "dark"] as const) {
@@ -740,7 +741,7 @@ test("the duplicate warning is keyboard accessible in both themes and widths", a
 });
 
 test("donation project choices and the serial picker are accessible", async () => {
-  test.setTimeout(120_000);
+  test.setTimeout(120_000 * PACE);
   const size = page.viewportSize();
   try {
     await page.goto("/donations?new=true");
@@ -778,7 +779,7 @@ test("donation project choices and the serial picker are accessible", async () =
 });
 
 test("donation, payment and allocation edits are accessible", async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(180_000 * PACE);
   const size = page.viewportSize();
   async function scan(title: string) {
     const dialog = page.getByRole("dialog", { name: title });
@@ -825,7 +826,7 @@ async function openDashboardForShortcuts() {
 }
 
 test("record pages and dialogs are accessible too", async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(180_000 * PACE);
   await page.emulateMedia({ colorScheme: "light" });
 
   await page.goto("/donors");
@@ -876,7 +877,7 @@ test("the main screens work from the keyboard alone", async () => {
 });
 
 test("the invite sheet, invitation states and both MFA screens pass axe in both themes", async ({ browser }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(150_000 * PACE);
   const email = `scan-${randomUUID()}@hopeclub.test`;
   const context = await browser.newContext({ reducedMotion: "reduce" });
   const visitor = await context.newPage();

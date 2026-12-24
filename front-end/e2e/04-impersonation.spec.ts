@@ -1,5 +1,6 @@
-import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
-import { chooseOption, expectAccessible, impersonate, openUserMenu, signIn, type Role } from "./helpers";
+import { expect, type Browser, type Page, type TestInfo } from "@playwright/test";
+import { test } from "./test";
+import { PACE, chooseOption, expectAccessible, impersonate, openUserMenu, signIn, type Role } from "./helpers";
 
 async function expectRoleOption(page: Page, name: string, count: 0 | 1) {
   await page.getByRole("combobox", { name: "Filter by role" }).click();
@@ -152,7 +153,7 @@ test("Manager Operations can view a portal read only by default and loses access
 });
 
 test("Manager Operations appoints an assistant who can manage settings but not staff, then ends the appointment", async ({ page }, info) => {
-  test.setTimeout(150_000);
+  test.setTimeout(150_000 * PACE);
   await manager.goto("/admin/users");
   const row = manager.getByRole("row").filter({ hasText: "E2E viewer" });
   const badge = row.getByText("Assistant Manager", { exact: true });

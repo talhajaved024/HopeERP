@@ -4,6 +4,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, type Locator } from "@playwright/test";
 import { generate } from "otplib";
 
+/** Every wait is this many times longer on GitHub's slower machines. Keep equal to PACE in playwright.config.ts. */
+export const PACE = process.env.CI ? 3 : 1;
+
 /** `admin` is the designated super user; `regular_admin` is an administrator who is not. */
 export type Role = "admin" | "finance" | "project_manager" | "viewer" | "regular_admin";
 

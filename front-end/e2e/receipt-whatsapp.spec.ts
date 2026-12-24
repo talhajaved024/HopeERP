@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
-import { chooseOption, bffPost, signIn } from "./helpers";
+import { expect } from "@playwright/test";
+import { test } from "./test";
+import { PACE, chooseOption, bffPost, signIn } from "./helpers";
 
 test("finance sends an issued PDF from the ready toast and sees a limit on resend", async ({ page }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(150_000 * PACE);
   await signIn(page, "finance");
   const fullName = "WhatsApp Receipt Donor";
   const donor = await bffPost(page, "/donors", { fullName, phone: "0300 7654321" });
@@ -36,7 +37,7 @@ test("finance sends an issued PDF from the ready toast and sees a limit on resen
   await issue.getByRole("button", { name: "Issue receipt" }).click();
   const { receiptId, receiptNo } = await (await issued).json();
   await expect(issue).toBeHidden();
-  await page.getByRole("button", { name: "Send on WhatsApp", exact: true }).click({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Send on WhatsApp", exact: true }).click({ timeout: 60_000 * PACE });
 
   const dialog = page.getByRole("dialog", { name: "Send receipt on WhatsApp" });
   const message = dialog.getByRole("textbox", { name: "Message" });

@@ -111,12 +111,13 @@ A front-end-only refinement of a shared schema is fine inside `front-end/`, for 
 
   ```powershell
   Copy-Item next-env.d.ts $env:TEMP\next-env.bak.d.ts
-  $env:NEXT_DIST_DIR = ".next/e2e"; npx playwright test        # or: npx playwright test e2e/03-screens.spec.ts
+  npx playwright test                                          # or: npx playwright test e2e/03-screens.spec.ts
   Copy-Item $env:TEMP\next-env.bak.d.ts next-env.d.ts          # Next rewrites this file; always put it back
-  Remove-Item Env:NEXT_DIST_DIR
   ```
 
-  Docker Desktop must be running. The suite takes about 7–9 minutes. Files run in order and share one
+  Docker Desktop must be running. The suite builds the portal first (into `.next/e2e`, so the dev server keeps
+  its own files) and takes about 10 minutes. To run it as GitHub does, set `$env:CI = "1"` and give the shell two processors:
+  `(Get-Process -Id $PID).ProcessorAffinity = 3`. Files run in order and share one
   database, so fix the **first** failure and run again before reading the later ones. Known traps
   (two sign-in sides, the 5-sign-ins-per-15-minutes limit, toasts fading during a scan, pressing keys before a page is ready) are in
   `opus_test_guide.md` §4.

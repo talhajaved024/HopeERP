@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { expect, type Page, type TestInfo, type Locator } from "@playwright/test";
-import { bffPost, chooseOption, expectAccessible } from "./helpers";
+import { PACE, bffPost, chooseOption, expectAccessible } from "./helpers";
 
 // Reuse the project manager's session from the approval flow.
 export async function checkProjectManagerScope(pm: Page, projectId: string, donationDate: string) {
@@ -43,7 +43,7 @@ function outbox() {
 
 export async function projectWhatsapp(page: Page, id: string, info: TestInfo) {
   const size = page.viewportSize();
-  page.setDefaultTimeout(15_000);
+  page.setDefaultTimeout(15_000 * PACE);
   const card = page.getByRole("region", { name: "WhatsApp to donors" });
   const sheet = page.getByRole("dialog", { name: "Send photos and videos" });
   async function scan(label: string, target: Locator) {
@@ -89,8 +89,8 @@ export async function projectWhatsapp(page: Page, id: string, info: TestInfo) {
     await expect(confirm).toHaveAccessibleName("Send 3 photos and videos to 1 donor from HOPE OPERATIONS?");
     await confirm.getByRole("button", { name: "Send", exact: true }).click();
     await expect(sheet).toBeHidden();
-    await expect(card.getByText("Sent", { exact: true })).toBeVisible({ timeout: 45_000 });
-    await expect(card.getByText("1 sent", { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(card.getByText("Sent", { exact: true })).toBeVisible({ timeout: 45_000 * PACE });
+    await expect(card.getByText("1 sent", { exact: true })).toBeVisible({ timeout: 20_000 * PACE });
     expect(outbox()).toEqual([
       expect.objectContaining({
         from: "HOPE_OPERATIONS",
@@ -112,7 +112,7 @@ export async function projectWhatsapp(page: Page, id: string, info: TestInfo) {
     await sheet.getByLabel("Message", { exact: true }).fill("e2e:limit");
     await sheet.getByRole("button", { name: "Review send" }).click();
     await confirm.getByRole("button", { name: "Send", exact: true }).click();
-    await expect(card.getByText(/has reached its limit/)).toBeVisible({ timeout: 45_000 });
+    await expect(card.getByText(/has reached its limit/)).toBeVisible({ timeout: 45_000 * PACE });
     await card.getByRole("button", { name: "Stop the rest" }).click();
     await confirm.getByRole("button", { name: "Stop the rest" }).click();
     await expect(card.getByText("Cancelled", { exact: true })).toBeVisible();
@@ -131,7 +131,7 @@ export async function projectWhatsapp(page: Page, id: string, info: TestInfo) {
     expect(report.status()).toBe(202);
     await page.reload();
     const sendReport = card.getByRole("button", { name: "Send completion report" });
-    await expect(sendReport).toBeEnabled({ timeout: 45_000 });
+    await expect(sendReport).toBeEnabled({ timeout: 45_000 * PACE });
     await sendReport.click();
     const reportSheet = page.getByRole("dialog", { name: "Send completion report" });
     await expect(reportSheet.getByText(/without other donors' names/)).toBeVisible();
@@ -151,7 +151,7 @@ export async function projectWhatsapp(page: Page, id: string, info: TestInfo) {
     const failedKey = await firstKey;
     expect(failedKey).toBeTruthy();
     const again = card.getByRole("button", { name: "Send again to these 1" });
-    await expect(again).toBeVisible({ timeout: 45_000 });
+    await expect(again).toBeVisible({ timeout: 45_000 * PACE });
     await again.click();
     await expect(reportSheet.getByRole("checkbox", { name: /E2E Donor/ })).toBeChecked();
     await expect(reportSheet.getByRole("checkbox", { name: /Field supporter/ })).not.toBeChecked();
@@ -163,7 +163,7 @@ export async function projectWhatsapp(page: Page, id: string, info: TestInfo) {
     const sentKey = await newKey;
     expect(sentKey).toBeTruthy();
     expect(sentKey).not.toBe(failedKey);
-    await expect(card.getByText("Sent", { exact: true })).toBeVisible({ timeout: 45_000 });
+    await expect(card.getByText("Sent", { exact: true })).toBeVisible({ timeout: 45_000 * PACE });
     expect(outbox()).toHaveLength(2);
     expect(outbox()[1]).toMatchObject({
       from: "Hope_club_ads",

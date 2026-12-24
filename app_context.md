@@ -3375,3 +3375,25 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **An earlier browser run today failed** at the test described above; the WhatsApp test then failed at sign-in and 10 tests did not run. The full run after the fix passed.
 - **Not checked:** a real WhatsApp message, a real phone, Safari, Firefox and screen readers.
 - Next: the release checks.
+
+## 2026-12-24 — Browser tests made reliable on GitHub's machines
+
+**By Claude Code.** GitHub refused the push of `eef92be`: 3 of 53 browser tests failed and 10 did not run. The live site stayed on `983c9a5`. The app itself is unchanged by this entry.
+
+### Causes
+- **Photo review:** Claude's change of the same day expected a certain next file. Files upload side by side, so their order varies.
+- **Viewer sign-in:** a development server built each page during the test. On GitHub's 2 processors (the repository is private since 23 Dec) the first dashboard most likely took longer than the 15 seconds allowed. A two-processor run here spent 7.6 seconds on it.
+- **WhatsApp:** a knock-on. After a failure the suite signs the administrator in again, a sixth time in 15 minutes; the app allows five.
+- A two-processor run here also showed clicks being lost because the page's script had not started yet (donor "Sign out").
+
+### Changes, tests only
+- `front-end/playwright.config.ts`: the suite builds the portal and serves it as on the live site, always in `.next/e2e`.
+- `front-end/e2e/test.ts` (new): no page can be clicked before React has taken over. Every spec imports `test` from it.
+- `PACE`: on GitHub every time limit is three times as long. What is checked is the same.
+- `media-review.ts` accepts any next file. `AGENTS.md`, `front-end/AGENTS.md`, `opus_test_guide.md` and `README.md` describe this.
+
+### Tests
+- On a clean copy without a cache: 53 of 53 with two processors (9.1 minutes) and 53 of 53 with one. A temporary test with delayed scripts passed with the guard and lost the click without it.
+
+### Not verified
+- GitHub's own machines: the next push shows that.

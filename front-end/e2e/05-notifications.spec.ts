@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
-import { bffPost, expectAccessible, impersonate, signIn } from "./helpers";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./test";
+import { PACE, bffPost, expectAccessible, impersonate, signIn } from "./helpers";
 
 // Both checks require the same super-admin session. Leave a sign-in free for a worker restart.
 let superAdmin: Page;
@@ -33,7 +34,7 @@ test("a super admin hears about new donors live, without reloading", async ({ pa
 
   // Pushed over the event stream through the portal's BFF; the list is then re-read.
   const row = panel.getByRole("button", { name: new RegExp(name) });
-  await expect(row).toBeVisible({ timeout: 15_000 });
+  await expect(row).toBeVisible({ timeout: 15_000 * PACE });
   await expect(row).toContainText("New donor");
   await expect(row).toContainText("by E2E finance");
   await expect(bell(page)).toHaveAccessibleName(/unread/);

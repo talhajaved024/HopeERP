@@ -1,7 +1,8 @@
 import { vendorImages } from "./vendor-images";
 import { randomUUID } from "node:crypto";
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { chooseOption, bffPost, expectAccessible, signIn } from "./helpers";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { test } from "./test";
+import { PACE, chooseOption, bffPost, expectAccessible, signIn } from "./helpers";
 
 /**
  * The main journey (docs/01-frontend.md §9), each step done by the role that owns it:
@@ -292,7 +293,7 @@ test("Manager Operations adds a vendor with a picture and both CNIC images", asy
 });
 
 test("a project manager creates a project, records a donation, corrects payment details and issues a receipt", async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(180_000 * PACE);
   pm = await (await browser.newContext()).newPage();
   await signIn(pm, "project_manager");
   const vendorRequests: string[] = [];

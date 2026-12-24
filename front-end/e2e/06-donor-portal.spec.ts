@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { bffPost, donorAccount, donorSignIn, expectAccessible, identityFixtures, signIn } from "./helpers";
+import { expect, type Browser, type Page } from "@playwright/test";
+import { test } from "./test";
+import { PACE, bffPost, donorAccount, donorSignIn, expectAccessible, identityFixtures, signIn } from "./helpers";
 
 /**
  * Donor portal: the sign-in page's Staff / Donor switch, a donor's own area, and the wall
@@ -208,7 +209,7 @@ test("registering shows what to do next, and a wrong password is refused with on
 // Keep the scan and confirmation together. Confirming permanently links donorNeedsPhone,
 // so the phone and waiting screens are only available before that step.
 test("donor setup, phone and waiting screens pass axe in both themes", async ({ browser }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(180_000 * PACE);
   const { donorNeedsPhone: account, donorLinkTarget } = identityFixtures();
   const context = await browser.newContext({ reducedMotion: "reduce" });
   const donor = await context.newPage();

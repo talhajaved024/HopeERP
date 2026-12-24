@@ -496,7 +496,7 @@ npm run test:e2e          # Docker Desktop must be running. With `npm run dev` r
 ```
 
 Starts a disposable API with its own PostgreSQL container and seeded test users (one per role),
-plus a portal dev server on ports 8190 / 3190, then drives a real browser through sign-in with
+plus the built portal on ports 8190 / 3190, then drives a real browser through sign-in with
 an authenticator code, donor → donation → payments → receipt → project → allocation → import,
 and scans every screen for accessibility problems. Your development database is never touched.
 The generated test credentials live in `front-end/e2e/.auth/` (git-ignored).

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Page, type TestInfo } from "@playwright/test";
-import { chooseOption, bffPost, donorAccount, donorSignIn, expectAccessible, signIn } from "./helpers";
+import { PACE, chooseOption, bffPost, donorAccount, donorSignIn, expectAccessible, signIn } from "./helpers";
 import { vendorImages } from "./vendor-images";
 import { checkProjectManagerScope } from "./project-whatsapp";
 
@@ -47,9 +47,9 @@ async function play(page: Page) {
 export async function reviewInBrowser(browser: Browser, manager: Page, vendor: Page, projectId: string, info: TestInfo) {
   const pm = await (await browser.newContext()).newPage();
   const donor = await (await browser.newContext()).newPage();
-  manager.setDefaultTimeout(15_000);
-  pm.setDefaultTimeout(15_000);
-  donor.setDefaultTimeout(15_000);
+  manager.setDefaultTimeout(15_000 * PACE);
+  pm.setDefaultTimeout(15_000 * PACE);
+  donor.setDefaultTimeout(15_000 * PACE);
   const size = manager.viewportSize();
   const project = "/projects/" + projectId;
   const clip = await videoFixture(manager);
@@ -94,10 +94,10 @@ export async function reviewInBrowser(browser: Browser, manager: Page, vendor: P
     await pm.goto(project);
     await expect(pm.getByText("No approved photos or videos yet")).toBeVisible();
     await send(pm, "Work completed");
-    await expect(pm.getByText("Waiting for review", { exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(pm.getByText("Waiting for review", { exact: true })).toBeVisible({ timeout: 30_000 * PACE });
     await expect(pm.getByText(/An After photo is waiting/)).toBeVisible();
     await send(pm, "Blurry photo");
-    await expect(pm.getByText("Waiting for review", { exact: true })).toHaveCount(2, { timeout: 30_000 });
+    await expect(pm.getByText("Waiting for review", { exact: true })).toHaveCount(2, { timeout: 30_000 * PACE });
     await expect(button(pm, "View Work completed")).toHaveCount(0);
 
     await vendorImages(manager);
@@ -128,8 +128,8 @@ export async function reviewInBrowser(browser: Browser, manager: Page, vendor: P
     await chooseOption(manager.getByLabel("Stage", { exact: true }), "during");
     await manager.getByLabel("Caption").fill("Checked work");
     await manager.getByRole("dialog").press("a");
-    // Escape is ignored while the decision is being saved: wait for the next file, which has no caption.
-    await expect(manager.getByLabel("Caption")).toHaveValue("");
+    // Escape is ignored while the decision is being saved: wait for the next file (any: they were uploaded side by side).
+    await expect(manager.getByLabel("Caption")).not.toHaveValue("Checked work");
     await expect(manager.getByRole("dialog").getByRole("button", { name: "Approve" })).toBeEnabled();
     await manager.keyboard.press("Escape");
     await expect(open).toHaveCount(0);
@@ -167,7 +167,7 @@ export async function reviewInBrowser(browser: Browser, manager: Page, vendor: P
     await manager.goto(project);
     await expect(button(manager, "After")).toBeVisible();
     await send(manager, "Manager photo");
-    await expect(button(manager, "View Manager photo")).toBeVisible({ timeout: 30_000 });
+    await expect(button(manager, "View Manager photo")).toBeVisible({ timeout: 30_000 * PACE });
 
     const account = donorAccount();
     const date = new Date().toISOString().slice(0, 10);

@@ -198,7 +198,10 @@ Naming: kebab-case files, PascalCase components, camelCase JSON fields, `import 
   `expectAccessible`, `bffPost`). Seeded roles: `admin` (super admin), `regular_admin` (Manager
   Operations), `finance`, `project_manager`, `viewer`. Each account may sign in at most 5
   times per 15 minutes. How to run beside the dev server: root `AGENTS.md` §6.
-- **Wait before you press.** After a full page load (every link inside a view of another user's portal, `goto`, `reload`),
+- **Import `test` from `./test`**, not from `@playwright/test`. It keeps every page from being clicked until React has
+  taken over the server's HTML. The suite runs the built portal, as on the live site. GitHub's machines are slow: multiply
+  every time limit of your own by `PACE` (`e2e/helpers.ts`), and never rely on the order of files uploaded side by side.
+- **Wait before you press a key** (the guard above covers clicks only). After a full page load (every link inside a view of another user's portal, `goto`, `reload`),
   buttons and shortcuts are visible before they work. Wait for the page's first request, as `shellReady` does in
   `e2e/04-impersonation.spec.ts`.
 - **Time limits.** Unit tests have 20 s, and `findBy…`/`waitFor` 5 s, because the whole suite shares the processor. Don't
