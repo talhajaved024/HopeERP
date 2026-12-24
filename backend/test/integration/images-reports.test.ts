@@ -105,7 +105,7 @@ describe("image upload", () => {
       widthPx: 2560,
       heightPx: 1707,
     });
-    const base = `projects/${project.id}/${image!.id}`;
+    const base = /\/projects\/[0-9a-f-]+\/[0-9a-f-]+(?=\/400\.webp)/.exec(image!.urls.thumb)![0].slice(1);
     expect(image!.urls.thumb).toContain(`${base}/400.webp?expires=300`);
     expect(image!.urls.full).toContain(`${base}/2560.webp?expires=300`);
 

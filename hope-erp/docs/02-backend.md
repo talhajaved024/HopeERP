@@ -327,9 +327,9 @@ Routes added since this table was written (all exist in `backend/src`):
 | DELETE | `/vendors/:id/portal-access` | vendors:manage | cancels the code, closes the account, signs the vendor out |
 | POST | `/vendor-portal/auth/login`, `/auth/setup/check`, `/auth/setup`, `/auth/refresh`, `/auth/logout` | public | cookies `__Host-hope_vat`, `_vrt`, `_vcsrf`. One 401 for every refused sign-in; one 422 for every refused code; 5 tries |
 | GET | `/vendor-portal/me`, `/projects`, `/projects/:id` | vendor | only projects with this `vendor_id`; anything else is 404 |
-| POST | `/vendor-portal/projects/:id/uploads/presign` · `/uploads` | vendor | presign 300 an hour; 409 `project-closed` for a cancelled project |
+| POST | `/vendor-portal/projects/:id/uploads/presign` · `/uploads` | vendor | 409 `project-closed` for a cancelled project. Limits per vendor (429): 300 links an hour, 5 GB of links in 24 hours, 400 sent an hour (families included). Full (422 with the reason): 500 waiting for review, or 20 videos being prepared |
 | DELETE | `/vendor-portal/uploads/:id`, `/families/:id` | vendor | own, and not decided yet; else 409 |
-| POST | `/vendor-portal/projects/:id/families` | vendor | `Idempotency-Key`; 201, or 200 when repeated |
+| POST | `/vendor-portal/projects/:id/families` | vendor | `Idempotency-Key`; 201, or 200 when repeated; 422 with 500 waiting |
 | POST / GET | `/projects/:id/uploads/presign` · `/projects/:id/uploads` | projects:write | staff upload, photo or video; GET lists the caller's own that aren't approved. `/images/presign` and `/images/confirm` still work, for photos |
 | DELETE | `/project-uploads/:id` | projects:write | own, not decided yet |
 | GET | `/project-uploads?status=&projectId=` · `/family-submissions?…` | media:review | `pending` unless asked otherwise |
@@ -346,7 +346,7 @@ Routes added since this table was written (all exist in `backend/src`):
 | GET | `/projects/:id/whatsapp/messages` · `/project-messages/:id` | progress |
 | POST | `/project-messages/:id/cancel` | the sender, or a role that sees all records; 409 otherwise |
 
-`sender.ts` runs on the `whatsapp` queue (one at a time; every minute, and after each POST) and takes due rows of `project_message_recipients` with `SKIP LOCKED`. The recipient's id is Whatix's Idempotency-Key and never changes. Limit (429) and disconnected (503): waits. No answer: asked again with the same key, 5 times, then `unconfirmed`. `failed`, `partial` and `unconfirmed` are final. Just before each send it reads the donor, the allocation and the files again.
+`sender.ts` runs on the `whatsapp` queue (one at a time; every minute, and after each POST) and takes due rows of `project_message_recipients` with `SKIP LOCKED`. The recipient's id is Whatix's Idempotency-Key and never changes. Limit (429) and disconnected (503): waits. No answer: asked again with the same key, 5 times, then `unconfirmed`. `failed`, `partial` and `unconfirmed` are final. Just before each send it reads the donor, the allocation and the files again. Deactivating an account stops what it queued.
 
 Notifications `media_submitted` and `families_submitted`: one per project for a series sent within an hour.
 
@@ -501,11 +501,13 @@ Receipt fields (from existing HOPE Club receipt): receipt no, issue date, donor 
 Fields: project code/title/type, address, Google Maps link, latitude/longitude, deployment area, representative, installation/completion dates, families served, donor name(s), before/after images, summary.
 
 ### Image upload
-presign (validate mime and size, 5-min expiry, `quarantine/` prefix) → client PUT → confirm → worker: magic-byte check, `sharp` re-encode (strips metadata), WebP variants 400/1200/2560 px under `projects/<id>/`.
+presign (validate mime and size, 5-min expiry, `quarantine/` prefix) → client PUT → confirm → worker: magic-byte check, `sharp` re-encode (strips metadata), WebP variants 400/1200/2560 px under `projects/<id>/<random folder>/`.
 
 Since migration `0067` project photos and videos are first a `project_uploads` row: `processing` → `pending` (or `failed`, with the reason) → `approved` or `rejected`. Approving inserts the `project_images` or `project_videos` row with the same id and files. Every reader (staff, donor portal, completion report) uses those two tables only, so nothing unapproved can be read by them.
 
-Videos have their own queue, `videos`, one at a time. `lib/video.ts` runs FFmpeg (in the worker image) on a local copy: container recognised by content, `file` protocol only, 15 minutes at most, H.264 MP4 without metadata, plus a still picture. Without FFmpeg (a developer's PC) a video ends as `failed` with that reason; photos work.
+The upload's id is made by the server; `source_key` (migration `0069`) is the address the browser uploaded to, and makes a repeated report one upload. The upload link works for a while, so a file that is withdrawn and sent again gets a new id: a decision never reaches a file the reviewer didn't see. Every worker run stores its files in a folder of its own.
+
+Videos have their own queue, `videos`, one at a time. `lib/video.ts` runs FFmpeg (in the worker image) on a local copy: container recognised by content, `file` protocol only, 15 minutes at most, H.264 MP4 without metadata, plus a still picture. Over 4096 x 2304 pixels is refused, the film is cut at the length the file states, FFmpeg gets no settings or keys from the worker, and the live worker has at most 4 GB of memory. Without FFmpeg (a developer's PC) a video ends as `failed` with that reason; photos work.
 
 ## 10. Security checklist (OWASP Top 10 2025)
 

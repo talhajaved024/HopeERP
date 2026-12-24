@@ -324,22 +324,45 @@ export async function getMessage(id: string, reader: Reader): Promise<ProjectMes
   };
 }
 
+/** Stops what has not gone out yet. One that got no answer from the service may have arrived. */
+const stopWaiting = (tx: Executor, messages: SQL) =>
+  tx
+    .update(r)
+    .set({
+      status: sql`CASE WHEN ${r.attempts} = 0 THEN 'cancelled' ELSE 'unconfirmed' END`,
+      detail: sql`CASE WHEN ${r.attempts} = 0 THEN NULL ELSE 'Stopped, but it may have arrived. Ask the donor.' END`,
+      updatedAt: sql`now()`,
+    })
+    .where(and(messages, eq(r.status, "waiting")))
+    .returning({ messageId: r.messageId });
+
+/**
+ * When an account is deactivated, nothing it queued goes out any more: whoever used it may not have been its owner.
+ * Runs inside the transaction that deactivates the account.
+ */
+export async function stopMessagesOf(tx: Executor, userId: string, actor: Actor & { id: string }): Promise<void> {
+  const stopped = await stopWaiting(tx, inArray(r.messageId, tx.select({ id: m.id }).from(m).where(eq(m.createdBy, userId))));
+  const counts = new Map<string, number>();
+  for (const { messageId } of stopped) counts.set(messageId, (counts.get(messageId) ?? 0) + 1);
+  for (const [recordId, donorsNotMessaged] of counts) {
+    await audit(tx, {
+      action: "PROJECT_MESSAGE_CANCELLED",
+      actorId: actor.id,
+      ip: actor.ip,
+      tableName: "project_messages",
+      recordId,
+      data: { donorsNotMessaged, accountDeactivated: userId },
+    });
+  }
+}
+
 export async function cancelMessage(id: string, actor: Actor & { id: string }, reader: Reader): Promise<ProjectMessageDetail> {
   const [row] = await db.select().from(m).where(eq(m.id, id));
   // Whoever may not stop it can still read it, so this says so rather than "not found".
   if (!row) throw notFound("Message");
   if (!isOwned(reader.scope, row.createdBy)) throw conflict("Only the person who sent this, or a manager, can stop it");
   await withAuditTx(actor, async (tx) => {
-    const stopped = await tx
-      .update(r)
-      // One that got no answer from the service may have arrived.
-      .set({
-        status: sql`CASE WHEN ${r.attempts} = 0 THEN 'cancelled' ELSE 'unconfirmed' END`,
-        detail: sql`CASE WHEN ${r.attempts} = 0 THEN NULL ELSE 'Stopped, but it may have arrived. Ask the donor.' END`,
-        updatedAt: sql`now()`,
-      })
-      .where(and(eq(r.messageId, id), eq(r.status, "waiting")))
-      .returning({ id: r.id });
+    const stopped = await stopWaiting(tx, eq(r.messageId, id));
     if (stopped.length === 0) return;
     await audit(tx, {
       action: "PROJECT_MESSAGE_CANCELLED",

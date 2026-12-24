@@ -185,9 +185,11 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       valkey: { condition: service_healthy }
-    # Chromium (receipt and report PDFs) needs a writable home and shared memory.
-    tmpfs: ["/tmp", "/home/pwuser:uid=1001,gid=1001"]
+    # Chromium (receipt and report PDFs) needs a writable home and shared memory. Videos are converted in /tmp, which is
+    # memory too: the limits keep a hostile file from taking what the database needs. Reaching one fails that video only.
+    tmpfs: ["/tmp:size=1500m", "/home/pwuser:uid=1001,gid=1001"]
     shm_size: 512m
+    deploy: { resources: { limits: { memory: 4g } } }
     # Finishes the jobs in hand on SIGTERM; queued jobs wait in Valkey for the new worker.
     stop_grace_period: 60s
     networks: [internal, ingress]

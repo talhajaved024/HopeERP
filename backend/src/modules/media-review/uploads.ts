@@ -53,7 +53,7 @@ const POSTER_EDGE = 800;
 const CURSOR_SCOPE = "project-uploads";
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-const QUARANTINE_KEY = new RegExp(`^quarantine/project-uploads/(${UUID})/([sv]-${UUID})/(before|during|after)/(image|video)/(${UUID})$`);
+const QUARANTINE_KEY = new RegExp(`^quarantine/project-uploads/(${UUID})/([sv]-${UUID})/(before|during|after)/(image|video)/${UUID}$`);
 
 const u = projectUploads;
 type UploadRow = typeof projectUploads.$inferSelect;
@@ -73,7 +73,6 @@ export type UploadJobResult = { accepted: true; imageId: string } | { accepted: 
 
 export const fitsWhatsapp = (kind: string, bytes: number | null) => kind === "image" || (bytes ?? Infinity) <= WHATSAPP_VIDEO_MAX_BYTES;
 
-const videoBase = (projectId: string, id: string) => `projects/${projectId}/${id}`;
 /** Every stored file of an upload, photo or video. */
 export const filesOf = (row: { kind: string; storageKey: string | null; posterKey?: string | null }): string[] =>
   !row.storageKey ? [] : row.kind === "image" ? Object.values(variantKeys(row.storageKey)) : [row.storageKey, ...(row.posterKey ? [row.posterKey] : [])];
@@ -81,6 +80,15 @@ export const filesOf = (row: { kind: string; storageKey: string | null; posterKe
 export async function removeFiles(keys: string[]): Promise<void> {
   const storage = getStorage();
   await Promise.all(keys.map((key) => storage.remove(key).catch((err: unknown) => logger.warn({ err, key }, "could not remove a project file"))));
+}
+
+/** All of them, or none and the error. */
+async function storeFiles(files: { key: string; data: Buffer; type: string }[]): Promise<void> {
+  const results = await Promise.allSettled(files.map((file) => getStorage().put(file.key, file.data, file.type)));
+  const failed = results.find((r) => r.status === "rejected");
+  if (!failed) return;
+  await removeFiles(files.map((file) => file.key));
+  throw failed.reason;
 }
 
 export async function toUploadInReview(row: UploadRow): Promise<UploadInReview> {
@@ -122,7 +130,11 @@ export async function presignUpload(projectId: string, input: ProjectUploadPresi
   return { uploadUrl, key };
 }
 
-/** The browser reports a finished upload. Sending it twice makes one upload. */
+/**
+ * The browser reports a finished upload. Sending it twice makes one upload. Its id is made here, never taken from the
+ * key: the upload link keeps working for a while, so a file that is taken back and sent again may be another one, and
+ * a reviewer's decision must not reach it.
+ */
 export async function createUpload(
   projectId: string,
   input: ProjectUploadCreate,
@@ -134,25 +146,26 @@ export async function createUpload(
     throw validationFailed([{ path: "key", message: "This upload does not belong to this project" }]);
   }
   if (!(await projectsRepo.findById(db, projectId))) throw notFound("Project");
-  const id = match[5] as string;
   const kind = match[4] as "image" | "video";
   await withAuditTx(actor, (tx) =>
     tx
       .insert(u)
       .values({
-        id,
+        id: randomUUID(),
+        sourceKey: input.key,
         projectId,
         ...("staffId" in by ? { uploadedBy: by.staffId, autoApprove: by.reviews } : { vendorId: by.vendorId }),
         stage: match[3] as ImageStage,
         kind,
         caption: input.caption ?? null,
       })
-      .onConflictDoNothing(),
+      .onConflictDoNothing({ target: u.sourceKey }),
   );
-  const [row] = await db.select().from(u).where(eq(u.id, id));
+  // The key names the project and the uploader (checked above), so this is never someone else's.
+  const [row] = await db.select().from(u).where(eq(u.sourceKey, input.key));
   if (!row) throw notFound("Upload");
   // Queued again on a repeat: the first request may have saved the row and lost the queue. A second run finds nothing to do.
-  const jobId = await enqueue<UploadJob>(kind === "video" ? "videos" : "images", { target: "project", uploadId: id, key: input.key }, { ownerId: actor.id });
+  const jobId = await enqueue<UploadJob>(kind === "video" ? "videos" : "images", { target: "project", uploadId: row.id, key: input.key }, { ownerId: actor.id });
   return { upload: await toUploadInReview(row), jobId };
 }
 
@@ -192,6 +205,7 @@ export async function withdraw(id: string, by: Uploader, actor: Actor): Promise<
 
 /** A reason to show the uploader; the file will never become usable. */
 class UnusableFile extends Error {}
+/** Every run stores under a folder of its own: a second run of the same upload never touches the files of the first. */
 type Prepared = Pick<UploadRow, "storageKey" | "posterKey" | "mimeType" | "bytes" | "widthPx" | "heightPx" | "durationSeconds">;
 
 async function prepareImage(row: UploadRow, key: string): Promise<Prepared> {
@@ -204,9 +218,10 @@ async function prepareImage(row: UploadRow, key: string): Promise<Prepared> {
   const variants = await encodeVariants(original);
   const largest = variants?.at(-1);
   if (!variants || !largest) throw new UnusableFile("The image could not be read");
-  await Promise.all(variants.map((v) => storage.put(variantKey(row.projectId, row.id, v.width), v.data, "image/webp")));
+  const folder = randomUUID();
+  await storeFiles(variants.map((v) => ({ key: variantKey(row.projectId, folder, v.width), data: v.data, type: "image/webp" })));
   return {
-    storageKey: variantKey(row.projectId, row.id, VARIANTS.full),
+    storageKey: variantKey(row.projectId, folder, VARIANTS.full),
     posterKey: null,
     mimeType: "image/webp",
     bytes: largest.data.length,
@@ -236,7 +251,6 @@ async function download(key: string, file: string): Promise<void> {
 }
 
 async function prepareVideo(row: UploadRow, key: string): Promise<Prepared> {
-  const storage = getStorage();
   const dir = await mkdtemp(path.join(tmpdir(), "hope-video-"));
   try {
     const input = path.join(dir, "input");
@@ -249,10 +263,12 @@ async function prepareVideo(row: UploadRow, key: string): Promise<Prepared> {
 
     const made = await getVideoConverter().convert(input, container, dir);
     const video = path.join(dir, VIDEO_FILE);
-    const base = videoBase(row.projectId, row.id);
+    const base = `projects/${row.projectId}/${randomUUID()}`;
     const poster = await sharp(path.join(dir, POSTER_FILE)).resize({ width: POSTER_EDGE, height: POSTER_EDGE, fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
-    await storage.put(`${base}/video.mp4`, await readFile(video), "video/mp4");
-    await storage.put(`${base}/poster.webp`, poster, "image/webp");
+    await storeFiles([
+      { key: `${base}/video.mp4`, data: await readFile(video), type: "video/mp4" },
+      { key: `${base}/poster.webp`, data: poster, type: "image/webp" },
+    ]);
     return { storageKey: `${base}/video.mp4`, posterKey: `${base}/poster.webp`, mimeType: "video/mp4", bytes: (await stat(video)).size, ...made };
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -299,11 +315,8 @@ export async function processUpload(job: UploadJob, ctx?: Pick<JobContext, "atte
     else await announce(tx, ready);
     return true;
   });
-  // Withdrawn meanwhile. (Another run that finished first wrote the same keys, so those are looked up again.)
-  if (!kept) {
-    const [now] = await db.select({ id: u.id }).from(u).where(eq(u.id, row.id));
-    if (!now) await removeFiles(filesOf({ ...row, ...prepared }));
-  }
+  // Withdrawn meanwhile, or another run finished first: this run's files are nobody's.
+  if (!kept) await removeFiles(filesOf({ ...row, ...prepared }));
   await removeOriginal();
   return kept ? { accepted: true, imageId: row.id } : { accepted: false, reason: "The upload was withdrawn" };
 }

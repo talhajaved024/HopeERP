@@ -3312,3 +3312,33 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Known:** all 13 measured routes stay above the 170 kB JavaScript target, as before FE-021 (now 322 to 450 kB). A separate clean-up is suggested after the release.
 - **Not checked:** a real phone, Safari, Firefox and screen readers.
 - Next: FE-020.
+
+## 2026-12-24 — Security review of the vendor portal, uploads and WhatsApp sending
+
+**By Claude Code.** Nothing here was on the live site yet. An independent reviewer checked the vendor portal and uploads; every finding was confirmed in the code or with a failing test before it was fixed.
+
+### Behaviour
+- **A photo can't be swapped after the review (serious).** A vendor could take a photo back and send another one under the same id, so a reviewer with an open page approved the new file. Each upload now gets its own id from the server, and approving the old one is refused. One person's upload can no longer be reached by guessing its id either.
+- **A deactivated account sends nothing more.** WhatsApp messages it had queued are stopped. Before, they still went out.
+- **Limits for each vendor:** 5 GB of uploads in 24 hours, 400 items an hour, 500 photos and videos and 500 families waiting for review, 20 videos being prepared. Abandoned uploads are cleaned up faster (5,000 a run, was 500).
+- **Videos:** a picture larger than 4K is refused with the reason. A film longer than it claims is cut. The converter no longer sees the server's passwords and keys, and the live worker may use at most 4 GB of memory.
+- **Switching a vendor off** ends their sign-ins and unused code for good. After switching on again they sign in with their password.
+- **A password reset** also ends a sign-in or refresh that runs at the same moment.
+- **The password-spraying alarm** now counts Vendor IDs and Donor IDs. Before, it saw email addresses only.
+- A donor's name containing `$&` is sent as written.
+
+### Files
+- Migration `0069_upload_source.sql` (applied to the development database); `backend/src/db/schema.ts`.
+- `backend/src/modules/`: `media-review/uploads.ts`, `vendor-portal/{projects,service}.ts`, `vendors/{portal-access,service}.ts`, `project-messages/{service,sender}.ts`, `users/service.ts`, `security/monitor.ts`; `backend/src/lib/{video,quarantine-sweep}.ts`; `backend/src/middleware/rate-limit.ts`; `deploy/hostinger/compose.yaml`.
+- `README.md`, `hope-erp/docs/02-backend.md`, `hope-erp/docs/03-database.md`.
+
+### Tests
+- All 674 backend tests (51 files) and 40 shared tests pass; typechecks and lint pass. New tests: the swapped file, a chosen id, a double run, vendor limits, switching off, the reset race, the alarm, a deactivated sender, a donor's name.
+- Real FFmpeg with 4 GB of memory and a 1.5 GB `/tmp`: a 4K film converts, an 8K film is refused, a 120-second film that claims 3 seconds is cut at 5.
+- Storage of the live version (versitygw 1.11.0): refuses a file larger than its link was made for.
+
+### Not verified, and things to know
+- The browser suite has not been run by Claude on these changes. It runs with the review of FE-020.
+- The amounts above are Claude's choice, not the owner's.
+- **Accepted as they are:** Vendor IDs follow one another, so anyone can lock a vendor's account or use up a setup code with wrong tries; a manager gives a new code. A file link already opened works for up to an hour after access is removed.
+- When the daily 5 GB is reached, the portal says "Try again in ... seconds". Clearer words are a small front-end change for later.

@@ -25,6 +25,7 @@ import { forbidden, HttpProblem, notFound, validationFailed } from "../../lib/pr
 import type { EmailJob } from "../receipts/service";
 import { getCatalog, type Catalog } from "../lookups/catalog";
 import * as authRepo from "../auth/repository";
+import { stopMessagesOf } from "../project-messages/service";
 import { avatarUrl, publishAvatar, removeAvatar } from "./avatars";
 import * as repo from "./repository";
 import type { UserRow } from "./repository";
@@ -342,6 +343,7 @@ export async function updateUser(
       if (roleChanges || assistantChanges || (activeChanges && patch.isActive === false)) {
         await authRepo.revokeAllForUser(tx, id);
       }
+      if (activeChanges && patch.isActive === false) await stopMessagesOf(tx, id, actor);
       return row;
     });
   } catch (err) {

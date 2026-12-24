@@ -99,7 +99,7 @@ async function load(cache: FileCache, messageId: string, key: string, make: () =
 /** The text and files for one donor, or why it can't be sent any more. */
 async function compose(due: Due, donorName: string, cache: FileCache): Promise<{ text: string; attachments: WhatsappAttachment[] } | string> {
   const storage = getStorage();
-  const text = due.text.replaceAll("{name}", donorName);
+  const text = due.text.replaceAll("{name}", () => donorName);
   if (due.kind === "report") {
     const report = await donorReport(db, due.projectId);
     if (!report?.key) return "The completion report is no longer available";

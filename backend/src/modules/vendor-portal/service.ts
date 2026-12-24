@@ -55,6 +55,12 @@ interface VendorAccount extends VendorSession {
   lockedUntil: string | null;
 }
 
+/**
+ * Every transaction that starts or ends sessions holds the account's row first. A sign-in or refresh that runs
+ * beside a password reset then waits for it, and sees the new password and the ended sessions.
+ */
+export const lockAccount = (tx: Executor, vendorId: string) => tx.select({ id: vendorAccounts.vendorId }).from(vendorAccounts).where(eq(vendorAccounts.vendorId, vendorId)).for("update");
+
 /** The account, while the vendor is switched on and still has access. */
 async function openAccount(ex: Executor, where: { vendorCode: string } | { vendorId: string }): Promise<VendorAccount | undefined> {
   const [row] = await ex
@@ -126,14 +132,23 @@ export async function login(body: VendorLogin, ctx: ReqCtx): Promise<IssuedVendo
     });
     throw refused();
   }
-  return withAuditTx({ id: null, ip: ctx.ip }, (tx) => startSession(tx, account, ctx, "password"));
+  return withAuditTx({ id: null, ip: ctx.ip }, async (tx) => {
+    await lockAccount(tx, account.vendorId);
+    // Changed, or closed, since the password was compared.
+    if ((await openAccount(tx, { vendorId: account.vendorId }))?.passwordHash !== account.passwordHash) throw refused();
+    return startSession(tx, account, ctx, "password");
+  });
 }
 
 export async function rotateRefresh(rawToken: string | undefined, ctx: ReqCtx): Promise<IssuedVendorSession> {
   if (!rawToken) throw unauthorized();
   // Returned (not thrown) from the transaction, so revoking a reused family is committed first.
   const session = await withAuditTx({ id: null, ip: ctx.ip }, async (tx) => {
-    const [current] = await tx.select().from(vendorSessions).where(eq(vendorSessions.tokenHash, sha256(rawToken))).for("update");
+    const token = eq(vendorSessions.tokenHash, sha256(rawToken));
+    const [owner] = await tx.select({ vendorId: vendorSessions.vendorId }).from(vendorSessions).where(token);
+    if (!owner) return undefined;
+    await lockAccount(tx, owner.vendorId);
+    const [current] = await tx.select().from(vendorSessions).where(token).for("update");
     if (!current) return undefined;
     if (current.revokedAt !== null) {
       await revokeWhere(tx, vendorSessions.familyId, current.familyId);

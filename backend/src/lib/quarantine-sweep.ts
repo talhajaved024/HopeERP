@@ -17,7 +17,7 @@ import { getStorage, isStorageConfigured } from "./storage";
 export const QUARANTINE_PREFIX = "quarantine/";
 export const ABANDONED_AFTER_MS = 24 * 60 * 60_000;
 export const SWEEP_EVERY_MS = 6 * 60 * 60_000;
-const MAX_PER_RUN = 500;
+const MAX_PER_RUN = 5000;
 const CONCURRENCY = 8;
 
 export interface SweepResult {

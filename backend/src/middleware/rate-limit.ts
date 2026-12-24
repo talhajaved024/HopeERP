@@ -75,10 +75,10 @@ function createLimiter(keyPrefix: string, points: number, durationSeconds: numbe
   return limiter;
 }
 
-/** Consumes one point; throws 429 (with Retry-After) when the key is over its limit. */
-async function consume(limiter: RateLimiterAbstract, key: string): Promise<void> {
+/** Consumes one point (or `points`); throws 429 (with Retry-After) when the key is over its limit. */
+async function consume(limiter: RateLimiterAbstract, key: string, points = 1): Promise<void> {
   try {
-    await limiter.consume(key);
+    await limiter.consume(key, points);
   } catch (rejection) {
     if (rejection instanceof RateLimiterRes) throw rateLimited(rejection.msBeforeNext / 1000);
     throw rejection;
@@ -189,10 +189,24 @@ export async function limitDonationForm(what: keyof typeof formLimits, ip: strin
 
 let vendorUploads: RateLimiterAbstract | undefined;
 
-/** Upload links for a vendor: 300 an hour. More than a day's photos, too few to fill the server's disk quickly. */
-export async function limitVendorUpload(vendorId: string): Promise<void> {
+let vendorMegabytes: RateLimiterAbstract | undefined;
+let vendorSends: RateLimiterAbstract | undefined;
+
+/**
+ * Upload links for a vendor: 300 an hour, and 5 GB in 24 hours, whether or not the files are ever used. The database
+ * and the files share one disk, and storage refuses a file of another size than the link was made for.
+ */
+export async function limitVendorUpload(vendorId: string, bytes: number): Promise<void> {
   vendorUploads ??= createLimiter("vendor-upload", 300, 60 * 60);
+  vendorMegabytes ??= createLimiter("vendor-upload-mb", 5000, 24 * 60 * 60);
   await consume(vendorUploads, vendorId);
+  await consume(vendorMegabytes, vendorId, Math.ceil(bytes / 1_000_000));
+}
+
+/** Photos, videos and families a vendor sends for review: 400 an hour. */
+export async function limitVendorSend(vendorId: string): Promise<void> {
+  vendorSends ??= createLimiter("vendor-send", 400, 60 * 60);
+  await consume(vendorSends, vendorId);
 }
 
 /** Forgot/reset password: 10 per 15 min per IP. */

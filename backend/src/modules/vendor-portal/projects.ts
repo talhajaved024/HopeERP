@@ -1,9 +1,9 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { ImagePresigned, ProjectUploadCreate, ProjectUploadPresign, UploadInReview, VendorFamily, VendorProject, VendorProjectDetail } from "@hope/shared";
 import { db } from "../../db/client";
-import { projects } from "../../db/tables";
-import { notFound } from "../../lib/problem";
-import { limitVendorUpload } from "../../middleware/rate-limit";
+import { familySubmissions, projects, projectUploads } from "../../db/tables";
+import { notFound, validationFailed } from "../../lib/problem";
+import { limitVendorSend, limitVendorUpload } from "../../middleware/rate-limit";
 import { getCatalog } from "../lookups/catalog";
 import * as families from "../media-review/families";
 import * as uploads from "../media-review/uploads";
@@ -64,23 +64,47 @@ export async function getProject(vendorId: string, projectId: string): Promise<V
   return { ...project, media, families: own };
 }
 
+/** Videos are converted one at a time for everyone, so one vendor may not fill the queue. */
+const VIDEOS_PREPARING_MAX = 20;
+const WAITING_MAX = 500;
+// 422 with the reason: the portal shows it as it is.
+const full = (field: string, message: string) => validationFailed([{ path: field, message }]);
+const listFull = (field: string) => full(field, `${WAITING_MAX} are already waiting for review. Send more when HOPE Club has looked at them.`);
+
+async function assertRoom(vendorId: string, kind: "image" | "video"): Promise<void> {
+  const u = projectUploads;
+  const [now] = await db
+    .select({ waiting: sql<number>`count(*)::int`, videos: sql<number>`(count(*) FILTER (WHERE ${u.kind} = 'video' AND ${u.status} = 'processing'))::int` })
+    .from(u)
+    .where(and(eq(u.vendorId, vendorId), inArray(u.status, ["processing", "pending"])));
+  if (now && now.waiting >= WAITING_MAX) throw listFull("file");
+  if (kind === "video" && now && now.videos >= VIDEOS_PREPARING_MAX) throw full("file", `${VIDEOS_PREPARING_MAX} of your videos are still being prepared. Send more when they are done.`);
+}
+
 const actor = (ip: string | null) => ({ id: null, ip });
 
 export async function presign(vendorId: string, projectId: string, body: ProjectUploadPresign): Promise<ImagePresigned> {
-  await limitVendorUpload(vendorId);
   await open(vendorId, projectId);
+  await assertRoom(vendorId, body.mimeType.startsWith("video/") ? "video" : "image");
+  await limitVendorUpload(vendorId, body.bytes);
   return uploads.presignUpload(projectId, body, { vendorId });
 }
 
 export async function addUpload(vendorId: string, projectId: string, body: ProjectUploadCreate, ip: string | null): Promise<UploadInReview> {
+  await limitVendorSend(vendorId);
   await open(vendorId, projectId);
+  await assertRoom(vendorId, body.key.includes("/video/") ? "video" : "image");
   return (await uploads.createUpload(projectId, body, { vendorId }, actor(ip))).upload;
 }
 
 export const withdrawUpload = (vendorId: string, id: string, ip: string | null) => uploads.withdraw(id, { vendorId }, actor(ip));
 
 export async function addFamily(vendorId: string, projectId: string, body: VendorFamily, key: string, ip: string | null) {
-  return families.addFamily(await open(vendorId, projectId), vendorId, body, key, actor(ip));
+  await limitVendorSend(vendorId);
+  const project = await open(vendorId, projectId);
+  const waiting = await db.$count(familySubmissions, and(eq(familySubmissions.vendorId, vendorId), eq(familySubmissions.status, "pending")));
+  if (waiting >= WAITING_MAX) throw listFull("headOfFamily");
+  return families.addFamily(project, vendorId, body, key, actor(ip));
 }
 
 export const withdrawFamily = (vendorId: string, id: string, ip: string | null) => families.withdrawFamily(id, vendorId, actor(ip));

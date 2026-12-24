@@ -274,6 +274,39 @@ describe("when a message can't go out at once", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("stops when the account that queued it is deactivated, and stays stopped", async () => {
+    const { client: leaver, user } = await clientFor("project_manager");
+    const project = await newProject();
+    const [first, second] = [await donorFor(project.id, pm, "First Donor"), await donorFor(project.id, pm, "Second Donor")];
+    const image = await photo(project.id, "after");
+    const release = holdJobs();
+    const res = await post(leaver, project.id, { kind: "media", mediaIds: [image], donorIds: [first.id, second.id], from: "HOPE_OPERATIONS", text: "" });
+    const other = await post(pm, project.id, { kind: "media", mediaIds: [image], donorIds: [first.id], from: "HOPE_OPERATIONS", text: "From a colleague" });
+    // One donor's send had no answer before: it may have arrived.
+    await asOperator((db) => db.query("UPDATE app.project_message_recipients SET attempts = 1 WHERE message_id = $1 AND donor_id = $2", [res.body.id, second.id]));
+    expect((await manager.patch(`/v1/admin/users/${user.id}`, { isActive: false })).status).toBe(200);
+    release();
+    await drainJobs();
+    await retryNow();
+    expect(sent.map((s) => s.text)).toEqual(["From a colleague\n\nAfter"]);
+    expect((await read(other.body.id)).counts.sent).toBe(1);
+    expect((await read(res.body.id)).recipients.map((x) => [x.fullName, x.status])).toEqual([["First Donor", "cancelled"], ["Second Donor", "unconfirmed"]]);
+    const [entry] = await query<{ new_data: Record<string, unknown> }>("SELECT new_data FROM app.audit_log WHERE action = 'PROJECT_MESSAGE_CANCELLED' AND record_id = $1", [res.body.id]);
+    expect(entry?.new_data).toEqual({ donorsNotMessaged: 2, accountDeactivated: user.id });
+
+    expect((await manager.patch(`/v1/admin/users/${user.id}`, { isActive: true })).status).toBe(200);
+    await retryNow();
+    expect(sent).toHaveLength(1);
+  });
+
+  it("writes a donor's name as it is", async () => {
+    const project = await newProject();
+    const donor = await donorFor(project.id, pm, "Ali $& Sons");
+    await post(pm, project.id, { kind: "media", mediaIds: [await photo(project.id, "after")], donorIds: [donor.id], from: "HOPE_OPERATIONS", text: "Dear {name}" });
+    await drainJobs();
+    expect(sent.map((s) => s.text)).toEqual(["Dear Ali $& Sons\n\nAfter"]);
+  });
+
   it("does not send a photo deleted meanwhile, nor to a donor whose donation was moved away", async () => {
     const a = await ready();
     answers = [problem("limit", 429)];

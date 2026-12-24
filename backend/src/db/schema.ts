@@ -1437,10 +1437,11 @@ export const projectUploadsInApp = app.table("project_uploads", {
 	decidedAt: timestamp("decided_at", { withTimezone: true, mode: 'string' }),
 	decisionNote: text("decision_note"),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
+	sourceKey: text("source_key"),
 }, (table) => [
 	index("project_uploads_decided_by_idx").using("btree", table.decidedBy.asc().nullsLast().op("uuid_ops")),
 	index("project_uploads_list_idx").using("btree", table.status.asc().nullsLast().op("text_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops"), table.id.desc().nullsFirst().op("timestamptz_ops")),
-	index("project_uploads_project_idx").using("btree", table.projectId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("uuid_ops")),
+	index("project_uploads_project_idx").using("btree", table.projectId.asc().nullsLast().op("timestamptz_ops"), table.createdAt.desc().nullsFirst().op("timestamptz_ops")),
 	index("project_uploads_uploaded_by_idx").using("btree", table.uploadedBy.asc().nullsLast().op("uuid_ops")),
 	index("project_uploads_vendor_idx").using("btree", table.vendorId.asc().nullsLast().op("uuid_ops")),
 	foreignKey({
@@ -1464,6 +1465,7 @@ export const projectUploadsInApp = app.table("project_uploads", {
 			name: "project_uploads_vendor_id_fkey"
 		}),
 	unique("project_uploads_storage_key_key").on(table.storageKey),
+	unique("project_uploads_source_key_key").on(table.sourceKey),
 	check("project_uploads_bytes_check", sql`bytes > 0`),
 	check("project_uploads_caption_check", sql`length(caption) <= 500`),
 	check("project_uploads_check", sql`(vendor_id IS NULL) <> (uploaded_by IS NULL)`),
@@ -1476,6 +1478,7 @@ export const projectUploadsInApp = app.table("project_uploads", {
 	check("project_uploads_failure_check", sql`length(failure) <= 300`),
 	check("project_uploads_kind_check", sql`kind = ANY (ARRAY['image'::text, 'video'::text])`),
 	check("project_uploads_mime_type_check", sql`mime_type = ANY (ARRAY['image/webp'::text, 'video/mp4'::text])`),
+	check("project_uploads_source_key_check", sql`length(source_key) <= 300`),
 	check("project_uploads_status_check", sql`status = ANY (ARRAY['processing'::text, 'pending'::text, 'approved'::text, 'rejected'::text, 'failed'::text])`),
 ]);
 

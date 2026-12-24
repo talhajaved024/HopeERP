@@ -21,6 +21,7 @@ import { createdBefore, createOnce, type CreateRequest } from "../../lib/once";
 import { assertUnchanged, conflict, notFound, validationFailed } from "../../lib/problem";
 import { openField, phoneLookup } from "../donors/contacts";
 import { publishImage, removeImages, removeUploads, signImage } from "./images";
+import { endSignIns } from "./portal-access";
 
 const CURSOR_SCOPE = "vendors";
 
@@ -258,6 +259,7 @@ export async function updateVendor(id: string, patch: VendorUpdate, actor: Actor
           ...keys,
         })
         .where(eq(vendors.id, id));
+      if (patch.isActive === false) await endSignIns(tx, id);
       return IMAGE_FIELDS.flatMap(([field]) => (keys[field] !== undefined && current[field] ? [current[field]] : []));
     }),
   );

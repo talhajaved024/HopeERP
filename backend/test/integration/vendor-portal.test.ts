@@ -29,13 +29,14 @@ import { drainJobs, enqueue, holdJobs } from "../../src/jobs/queue";
 import { setStorage } from "../../src/lib/storage";
 import { setVideoConverter, UnusableVideoError } from "../../src/lib/video";
 import { purgeFamilies } from "../../src/modules/media-review/families";
-import { purgeUploads } from "../../src/modules/media-review/uploads";
+import { processUpload, purgeUploads } from "../../src/modules/media-review/uploads";
+import { flushSecurityEvents } from "../../src/modules/security/monitor";
 import { asOperator, Client, clientFor, fundProject, memoryStorage, query, slug, uniquePhone } from "../helpers";
 
 const { storage, objects } = memoryStorage();
 const P = "/v1/vendor-portal";
 const PASSWORD = "vendor passphrase 2026";
-const jpeg = () => sharp({ create: { width: 900, height: 600, channels: 3, background: "teal" } }).withExif({ IFD0: { Copyright: "PRIVATE-EXIF-MARKER" } }).jpeg().toBuffer();
+const jpeg = (background = "teal") => sharp({ create: { width: 900, height: 600, channels: 3, background } }).withExif({ IFD0: { Copyright: "PRIVATE-EXIF-MARKER" } }).jpeg().toBuffer();
 /** An iPhone's file: QuickTime, which a browser would not play. */
 const MOV = Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from("ftypqt  "), Buffer.alloc(64)]);
 
@@ -191,6 +192,54 @@ describe("a vendor's account", () => {
     expect((await other.get(`${P}/me`)).status).toBe(401);
   });
 
+  it("switching a vendor off ends their sign-ins for good, and cancels an unused code", async () => {
+    const mine = await newVendor();
+    const phone = await signInVendor(mine);
+    const { code } = await giveCode(mine.id);
+    const switchTo = async (isActive: boolean) => {
+      const { revision } = (await manager.get(`/v1/vendors/${mine.id}`)).body as Vendor;
+      expect((await manager.patch(`/v1/vendors/${mine.id}`, { isActive, expectedRevision: revision })).status).toBe(200);
+    };
+    await switchTo(false);
+    await switchTo(true);
+    expect((await phone.get(`${P}/me`)).status).toBe(401);
+    expect((await send(phone, "post", "/auth/refresh")).status).toBe(401);
+    expect((await new Client().post(`${P}/auth/setup/check`, { vendorCode: mine.vendorCode, code })).status).toBe(422);
+    // Their password still works.
+    expect((await new Client().post(`${P}/auth/login`, { vendorCode: mine.vendorCode, password: PASSWORD })).status).toBe(200);
+  });
+
+  it("a sign-in or refresh that runs beside a password reset doesn't outlive it", async () => {
+    const mine = await newVendor();
+    const phone = await signInVendor(mine);
+    await asOperator(async (db) => {
+      // What completing the setup does, held open while the others arrive.
+      await db.query("BEGIN");
+      await db.query("UPDATE app.vendor_accounts SET password_hash = 'replaced' WHERE vendor_id = $1", [mine.id]);
+      await db.query("UPDATE app.vendor_sessions SET revoked_at = now() WHERE vendor_id = $1 AND revoked_at IS NULL", [mine.id]);
+      const late = [new Client().post(`${P}/auth/login`, { vendorCode: mine.vendorCode, password: PASSWORD }), send(phone, "post", "/auth/refresh")];
+      const settled = Promise.all(late);
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await db.query("COMMIT");
+      expect((await settled).map((r) => r.status)).toEqual([401, 401]);
+    });
+    const live = await query("SELECT id FROM app.vendor_sessions WHERE vendor_id = $1 AND revoked_at IS NULL", [mine.id]);
+    expect(live).toEqual([]);
+  });
+
+  it("wrong passwords are recorded against the Vendor ID, so trying many IDs raises the alarm", async () => {
+    const attacker = new Client();
+    const other = new Client();
+    for (let i = 1; i <= 5; i++) {
+      await attacker.post(`${P}/auth/login`, { vendorCode: `vn 90000${i}`, password: "not the password" });
+      await other.post("/v1/donor-portal/auth/login", { identifier: `DN-90000${i}`, password: "not the password" });
+    }
+    await flushSecurityEvents();
+    for (const { ip } of [attacker, other]) {
+      expect(await query("SELECT kind, details->>'accounts' AS accounts FROM app.security_anomalies WHERE subject = $1 AND kind = 'password_spraying'", [ip])).toEqual([{ kind: "password_spraying", accounts: "5" }]);
+    }
+  });
+
   it("is a separate kind of session: not staff, not a donor, and needs its own CSRF token", async () => {
     for (const url of ["/v1/projects", "/v1/vendors", "/v1/auth/me", "/v1/donor-portal/me", "/v1/project-uploads"]) expect((await signedIn.get(url)).status, url).toBe(401);
     expect((await manager.get(`${P}/projects`)).status).toBe(401);
@@ -330,6 +379,8 @@ describe("photos and videos wait for Manager Operations", () => {
   });
 
   it("an upload withdrawn while it is prepared leaves nothing behind", async () => {
+    const stored = () => [...objects.keys()].filter((k) => k.startsWith(`projects/${project.id}/`));
+    const before = stored();
     const release = holdJobs();
     const presigned = (await send(signedIn, "post", `/projects/${project.id}/uploads/presign`, { mimeType: "image/jpeg", bytes: 10, stage: "before" })).body as ImagePresigned;
     await storage.put(presigned.key, await jpeg(), "image/jpeg");
@@ -337,7 +388,88 @@ describe("photos and videos wait for Manager Operations", () => {
     expect((await send(signedIn, "delete", `/uploads/${id}`)).status).toBe(204);
     release();
     await drainJobs();
-    expect([...objects.keys()].some((k) => k.includes(id))).toBe(false);
+    expect([...objects.keys()].some((k) => k === presigned.key)).toBe(false);
+    expect(stored()).toEqual(before);
+  });
+
+  it("a file swapped after the review never goes out under the reviewed one's id", async () => {
+    const file = await jpeg();
+    const { key } = (await send(signedIn, "post", `/projects/${project.id}/uploads/presign`, { mimeType: "image/jpeg", bytes: file.length, stage: "after" })).body as ImagePresigned;
+    const report = async () => ((await send(signedIn, "post", `/projects/${project.id}/uploads`, { key })).body as UploadInReview).id;
+    await storage.put(key, file, "image/jpeg");
+    const seen = await report();
+    await drainJobs();
+    // The link still works: another picture goes to the same address, the first is taken back and sent again.
+    await storage.put(key, await jpeg("red"), "image/jpeg");
+    expect((await send(signedIn, "delete", `/uploads/${seen}`)).status).toBe(204);
+    const swapped = await report();
+    await drainJobs();
+    expect(swapped).not.toBe(seen);
+    // The reviewer still has the first one on the screen.
+    expect((await manager.post("/v1/project-uploads/approve", { items: [{ id: seen }] })).status).toBe(404);
+    expect((await photos(viewer)).some((x) => x.id === seen || x.id === swapped)).toBe(false);
+  });
+
+  it("an upload's id can't be chosen, so nobody reaches someone else's through it", async () => {
+    const file = await jpeg();
+    const theirs = await upload(signedIn, project.id, file, { caption: "Private until approved" });
+    const { key } = (await pm.post(`/v1/projects/${project.id}/uploads/presign`, { mimeType: "image/jpeg", bytes: file.length, stage: "after" })).body as ImagePresigned;
+    const res = await pm.post(`/v1/projects/${project.id}/uploads`, { key: key.slice(0, -36) + theirs.id });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ status: "processing", caption: null, url: null });
+    expect(res.body.id).not.toBe(theirs.id);
+    await drainJobs();
+    expect((await waiting()).find((w) => w.id === theirs.id)).toMatchObject({ status: "pending", caption: "Private until approved" });
+  });
+
+  it("a second run of the same upload can't change the files a reviewer sees", async () => {
+    const mine = await newProject(vendor.id);
+    const file = await jpeg();
+    const { key } = (await send(signedIn, "post", `/projects/${mine.id}/uploads/presign`, { mimeType: "image/jpeg", bytes: file.length, stage: "after" })).body as ImagePresigned;
+    await storage.put(key, file, "image/jpeg");
+    const release = holdJobs();
+    const { id } = (await send(signedIn, "post", `/projects/${mine.id}/uploads`, { key })).body as UploadInReview;
+    const job = { target: "project" as const, uploadId: id, key };
+    const runs = Promise.allSettled([processUpload(job), processUpload(job), processUpload(job)]);
+    const results = await runs;
+    release();
+    await drainJobs();
+    expect(results.some((r) => r.status === "fulfilled" && r.value.accepted)).toBe(true);
+    const [row] = await query<{ storage_key: string }>("SELECT storage_key FROM app.project_uploads WHERE id = $1", [id]);
+    const folder = row?.storage_key.slice(0, row.storage_key.lastIndexOf("/"));
+    const stored = [...objects.keys()].filter((k) => k.startsWith(`projects/${mine.id}/`));
+    // One run's three sizes, and nothing left of the others.
+    expect(stored).toHaveLength(3);
+    expect(stored.every((k) => k.startsWith(`${folder}/`))).toBe(true);
+  });
+
+  it("one vendor can't fill the disk, the video queue or the reviewers' list", async () => {
+    const mine = await newVendor();
+    const client = await signInVendor(mine);
+    const { id } = await newProject(mine.id);
+    const presign = (mimeType: string, bytes: number) => send(client, "post", `/projects/${id}/uploads/presign`, { mimeType, bytes, stage: "before" });
+    const insert = (n: number, kind: string) =>
+      asOperator((db) => db.query("INSERT INTO app.project_uploads (id, project_id, vendor_id, stage, kind) SELECT gen_random_uuid(), $1, $2, 'before', $3 FROM generate_series(1, $4)", [id, mine.id, kind, n]));
+
+    await insert(20, "video");
+    const busy = await presign("video/mp4", 1000);
+    expect(busy.status, JSON.stringify(busy.body)).toBe(422);
+    expect(busy.body.errors[0].message).toContain("being prepared");
+    expect((await presign("image/jpeg", 1000)).status).toBe(201);
+    await insert(480, "image");
+    expect((await presign("image/jpeg", 1000)).status).toBe(422);
+    const madeUp = `quarantine/project-uploads/${id}/v-${mine.id}/before/image/${randomUUID()}`;
+    expect((await send(client, "post", `/projects/${id}/uploads`, { key: madeUp })).status).toBe(422);
+    await asOperator((db) => db.query("DELETE FROM app.project_uploads WHERE vendor_id = $1", [mine.id]));
+
+    // 5 GB a day, whether or not the files are ever used.
+    const big = [];
+    for (let i = 0; i < 16; i++) big.push((await presign("video/mp4", 300 * 1024 * 1024)).status);
+    expect(big.slice(0, 15).every((x) => x === 201)).toBe(true);
+    expect(big[15]).toBe(429);
+
+    await asOperator((db) => db.query("INSERT INTO app.family_submissions (project_id, vendor_id, idempotency_key, head_of_family) SELECT $1, $2, gen_random_uuid(), 'Family' FROM generate_series(1, 500)", [id, mine.id]));
+    expect((await send(client, "post", `/projects/${id}/families`, { headOfFamily: "One Too Many" }, { "Idempotency-Key": randomUUID() })).status).toBe(422);
   });
 
   it("staff uploads wait too, except those of someone who may approve", async () => {

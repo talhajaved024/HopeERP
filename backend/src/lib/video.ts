@@ -51,10 +51,17 @@ export function encodingFor(durationSeconds: number): { kbps: number; maxEdge: n
 
 const SAFE_INPUT = ["-protocol_whitelist", "file"];
 const CONVERT_TIMEOUT_MS = 20 * 60_000;
+/** A little over 4K (4096 x 2304). Memory for decoding grows with the picture, and the server also runs the database. */
+const MAX_PIXELS = 4096 * 2304;
 
 function run(command: string, args: string[], timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const child = spawn(command, args, {
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
+      // Not the worker's own environment: it holds the database password and the keys.
+      env: { PATH: process.env.PATH },
+    });
     try {
       // The server also answers people: conversion takes what they leave.
       if (child.pid) setPriority(child.pid, constants.priority.PRIORITY_BELOW_NORMAL);
@@ -99,9 +106,12 @@ export const ffmpegConverter: VideoConverter = {
   async convert(input, container, dir) {
     const source = await probe(input, container);
     const duration = Number(source.format?.duration);
-    if (!source.streams?.some((s) => s.codec_type === "video") || !Number.isFinite(duration) || duration <= 0)
+    const film = source.streams?.find((s) => s.codec_type === "video");
+    if (!film?.width || !film.height || !Number.isFinite(duration) || duration <= 0)
       throw new UnusableVideoError("The file has no video in it");
     if (duration > PROJECT_VIDEO_MAX_SECONDS) throw new UnusableVideoError(`Videos can be at most ${PROJECT_VIDEO_MAX_SECONDS / 60} minutes long`);
+
+    if (film.width * film.height > MAX_PIXELS) throw new UnusableVideoError("The picture is too large. Record the video in 4K or lower.");
 
     const { kbps, maxEdge } = encodingFor(duration);
     const video = path.join(dir, VIDEO_FILE);
@@ -114,6 +124,8 @@ export const ffmpegConverter: VideoConverter = {
         // One picture and one sound track; no subtitles, data, chapters, or metadata (phones store where it was filmed).
         "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1",
         "-vf", scale, "-fpsmax", "30",
+        // The length is only what the file says about itself: a longer film is cut there.
+        "-t", String(Math.min(duration * 1.05 + 2, PROJECT_VIDEO_MAX_SECONDS + 1)),
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-maxrate", `${kbps}k`, "-bufsize", `${kbps}k`, "-threads", "2",
         "-c:a", "aac", "-b:a", `${AUDIO_KBPS}k`, "-ac", "2", "-movflags", "+faststart", video,
       ],

@@ -154,7 +154,7 @@ rules turn events into anomalies (`app.security_anomalies`):
 | Anomaly | Rule (15-minute window) | Automatic block |
 |---|---|---|
 | Injection attempt | SQL/NoSQL/command/template/script injection or path traversal in the email, code, ticket or token field | at once, 1 h |
-| Password spraying | one address failing on 5+ accounts | 1 h |
+| Password spraying | one address failing on 5+ accounts (email addresses, Donor IDs or Vendor IDs) | 1 h |
 | Brute force | 20+ failed sign-ins or codes from one address | 15 min |
 | Request flooding | 100+ rate-limited requests from one address | 15 min |
 | Account attacked from many IPs | one account failing from 5+ addresses | no (the account lockout applies) |
@@ -289,10 +289,12 @@ series, `VN-000001` onwards.
 
 - **Signing in:** Vendor ID and a password, no email. A manager gives a one-time code from the vendor's page (7 days, 5
   tries); with it the vendor chooses a password. A forgotten password means a new code. Removing the access, or
-  switching the vendor off, signs them out at once.
+  switching the vendor off, signs them out at once. After switching on again they sign in with their password.
 - **What a vendor sees:** the projects given to them and what they sent for those. No donors, money, staff or other vendors.
 - **What a vendor sends:** photos and videos, each marked Before, During or After, and the families who benefit. They can
   take something back until it is reviewed, and see why it was rejected.
+- **Limits for each vendor:** 5 GB in 24 hours, 400 items an hour, 500 waiting for review, and 20 videos being prepared at a
+  time. The portal says when one is reached.
 
 ### Review by Manager Operations
 
@@ -302,7 +304,7 @@ series, `VN-000001` onwards.
   to it. Approved families count for the project, its completion report and the dashboard.
 - **Rejected** needs a reason, shown to the uploader. Deleted with its files after 90 days.
 - What a reviewer uploads is approved at once.
-- **Videos** from any phone (MP4, MOV, WebM; up to 300 MB and 15 minutes) are converted to a smaller MP4. Up to about four
+- **Videos** from any phone (MP4, MOV, WebM; up to 300 MB, 15 minutes and 4K) are converted to a smaller MP4. Up to about four
   minutes it is made to fit WhatsApp's 16 MB. The original file is not kept, and neither is the place it was filmed.
 
 ### WhatsApp to a project's donors (since 23 Dec 2026, migration `0068`)
@@ -314,6 +316,7 @@ series, `VN-000001` onwards.
 - **In the background:** one donor after another, about 15 a minute at most. When a number reaches its daily limit (150
   people) or is disconnected, the rest wait and go out by themselves, for up to 7 days. Staff see every donor's state and
   can stop the rest.
+- **An account that is switched off** sends nothing more: what it queued stops.
 - **Never twice:** it is asked again only with the same key, and the service sends once per key.
 
 ## Donor portal

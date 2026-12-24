@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { BlockList, isIP } from "node:net";
 import type { Request, RequestHandler, Response } from "express";
 import { sql } from "drizzle-orm";
+import { canonicalDonorCode, canonicalVendorCode } from "@hope/shared";
 import { getEnv } from "../../config/env";
 import { db } from "../../db/client";
 import { securityEvents } from "../../db/tables";
@@ -347,6 +348,16 @@ const AUTH_PATH = /^\/v1\/(?:(?:donor|vendor)-portal\/)?auth\//;
 const LOGIN_PATHS = new Set(["/v1/auth/login", "/v1/donor-portal/auth/login", "/v1/vendor-portal/auth/login"]);
 
 /**
+ * The account a sign-in was for: an email address, a Donor ID or a Vendor ID. IDs follow one another, so trying one
+ * password on many of them must count as many accounts. IDs in one spelling; anything else typed is not kept.
+ */
+function accountIn(body: Record<string, unknown> | undefined): string | null {
+  const text = (name: string) => (typeof body?.[name] === "string" ? body[name].trim() : "");
+  const identifier = text("identifier");
+  return text("email") || (identifier.includes("@") ? identifier : canonicalDonorCode(identifier)) || canonicalVendorCode(text("vendorCode"));
+}
+
+/**
  * First middleware after the health check: refuses blocked addresses, and classifies the
  * outcome of every request once its response has been sent (no added latency).
  */
@@ -363,14 +374,14 @@ export const securityGuard: RequestHandler = (req, res, next) => {
     const path = req.originalUrl.split("?")[0] ?? "";
     const marked = res.locals.securityKind as SecurityEventKind | undefined;
     const body = req.body as Record<string, unknown> | undefined;
-    const email = typeof body?.email === "string" ? body.email : null;
+    const account = accountIn(body);
     let kind: SecurityEventKind | undefined = marked;
     if (!kind && status === 429) kind = "rate_limited";
     else if (!kind && status === 401 && LOGIN_PATHS.has(path)) kind = "login_failed";
     else if (!kind && status === 401 && path === "/v1/auth/mfa") kind = "mfa_failed";
     else if (!kind && status === 422 && AUTH_PATH.test(path)) kind = "malformed";
     // An attack payload typed into the email field is not an account: it is not kept either.
-    const target = res.locals.securityProbeField === "email" ? null : email;
+    const target = ["email", "identifier"].includes(String(res.locals.securityProbeField)) ? null : account;
     if (kind) recordSecurityEvent({ kind, ...describe(req, res), target });
   });
   next();

@@ -8,7 +8,7 @@ import { conflict, notFound } from "../../lib/problem";
 import { newCode, staffName, visibleName } from "../donor-access/service";
 import { accessCodeLookup } from "../donors/contacts";
 import { getCatalog } from "../lookups/catalog";
-import { revokeAllSessions } from "../vendor-portal/service";
+import { lockAccount, revokeAllSessions } from "../vendor-portal/service";
 
 /** A vendor's sign-in, as managers handle it: give a one-time code, see whether it was used, take access away. */
 async function findVendor(ex: Executor, id: string) {
@@ -48,6 +48,16 @@ export async function getAccess(vendorId: string, role: string): Promise<VendorP
 }
 
 const cancelCodes = (tx: Executor, vendorId: string) => tx.update(vendorAccessCodes).set({ revokedAt: sql`now()` }).where(unused(vendorId));
+
+/**
+ * A vendor who is switched off: signed out everywhere, and an unused code no longer works, also when they are switched
+ * on again. Their password stays. Runs inside the transaction that switches them off.
+ */
+export async function endSignIns(tx: Executor, vendorId: string): Promise<void> {
+  await cancelCodes(tx, vendorId);
+  await lockAccount(tx, vendorId);
+  await revokeAllSessions(tx, vendorId);
+}
 
 /** A new code, shown once. It cancels an earlier one; the vendor's password keeps working until the code is used. */
 export function issueCode(vendorId: string, actor: Actor & { id: string }): Promise<VendorAccessCodeIssued> {
