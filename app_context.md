@@ -3424,3 +3424,12 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - **Updated:** `04-build-plan.md` (vendor work ticked), `deployment-hostinger.md` (repository public again, Google instead of Cloudflare R2 for off-server backups, private repository as an open item), `team/README.md` and `AGENTS.md` (vendor portal belongs to Codex's area), `team/handoffs/README.md`.
 - **Correction:** the FE-020 entry of this date says 674 backend tests passed. It was 672 passed and 2 skipped, because this PC has no FFmpeg.
 - **Open, in this order:** the first real vendor upload and WhatsApp send, the browser tests on GitHub's private machines, then Google storage.
+
+## 2026-12-24 — End of day: server confirmed, test recording lost
+
+**By Claude Code.** Notes only.
+
+- The owner confirmed on the server: `.update-status` says `live 6e05229…`, and the Nginx site file has the 310 MB upload limit.
+- The recording of the failed browser tests on `6e05229` is no longer on GitHub, most likely removed by the re-run. The cause stays unknown.
+- **Proposed, waiting for the owner:** print the page's message when a test sign-in is stuck, name recordings per attempt, use a second test donor. Then make the repository private and prove it with a push.
+- **Still to try on the live site:** one vendor's phone, video conversion, one real WhatsApp message.
