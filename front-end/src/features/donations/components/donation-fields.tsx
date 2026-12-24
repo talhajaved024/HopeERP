@@ -1,8 +1,9 @@
+import { SearchableSelect } from "@/components/ui/combobox";
+import type { ChoiceProps } from "@/components/ui/choices";
 import type { FieldErrors, UseFormRegisterReturn } from "react-hook-form";
 import type { Donation } from "@hope/shared";
 import { Field } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useLookups } from "@/components/shell/lookups-context";
 import type { useCampaigns } from "@/features/donations/hooks/use-donations";
@@ -20,11 +21,15 @@ type Fields = Pick<
 
 export function DonationFields({
   register,
+  source,
+  campaign,
   errors,
   campaigns,
   donation,
   latest,
 }: {
+  source: Pick<ChoiceProps, "name" | "ref" | "value" | "onBlur"> & { onChange: (value: string | null) => void };
+  campaign: Pick<ChoiceProps, "name" | "ref" | "value" | "onBlur"> & { onChange: (value: string | null) => void };
   register: (name: keyof Fields) => UseFormRegisterReturn;
   errors: FieldErrors<Fields>;
   campaigns: ReturnType<typeof useCampaigns>;
@@ -43,7 +48,11 @@ export function DonationFields({
           hint="Where the donation came from"
         >
           {(fieldControl) => (
-            <Select {...fieldControl} {...register("source")}>
+            <SearchableSelect
+              {...fieldControl}
+              {...source}
+              onChange={(value) => source.onChange(donation && !value ? null : value)}
+            >
               <option value="">Not recorded</option>
               {donation?.source && !donationSources.some((s) => s.code === donation.source) && (
                 <option value={donation.source}>{donation.sourceLabel ?? donation.source}</option>
@@ -53,7 +62,7 @@ export function DonationFields({
                   {source.label}
                 </option>
               ))}
-            </Select>
+            </SearchableSelect>
           )}
         </Field>
         <Field
@@ -145,20 +154,22 @@ export function DonationFields({
         }
       >
         {(fieldControl) => (
-          <Select {...fieldControl} disabled={campaigns.isPending} {...register("campaignId")}>
+          <SearchableSelect
+            {...fieldControl}
+            disabled={campaigns.isPending}
+            {...campaign}
+            onChange={(value) => campaign.onChange(donation && !value ? null : value)}
+          >
             <option value="">{campaigns.isPending ? "Loading campaigns…" : "No campaign"}</option>
-            {donation?.campaignId &&
-              !campaigns.data?.data.some((c) => c.id === donation.campaignId) && (
-                <option value={donation.campaignId}>
-                  {donation.campaignName ?? "Current campaign"}
-                </option>
-              )}
+            {donation?.campaignId && !campaigns.data?.data.some((c) => c.id === donation.campaignId) && (
+              <option value={donation.campaignId}>{donation.campaignName ?? "Current campaign"}</option>
+            )}
             {campaigns.data?.data.map((campaign) => (
               <option key={campaign.id} value={campaign.id}>
                 {campaign.name}
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
         )}
       </Field>
     </>

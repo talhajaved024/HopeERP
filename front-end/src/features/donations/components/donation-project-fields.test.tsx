@@ -1,4 +1,5 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { chooseOption, openChoices } from "@/test/controls";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -111,30 +112,30 @@ it("requires one of the chosen name's types, resets dependent fields and saves a
   );
   const { user, sent } = await show();
   expect(type()).toBeDisabled();
-  await user.selectOptions(name(), "water");
+  await chooseOption(user, name(), "water");
   expect(type()).toHaveValue("water_bottles");
   expect(picker()).toHaveTextContent("Decide later");
   await user.click(picker());
   await user.click(await screen.findByRole("option", { name: /FH00184/ }));
-  await user.selectOptions(name(), "aid");
+  await chooseOption(user, name(), "aid");
   expect(type()).toHaveValue("");
   expect(
-    within(type())
-      .getAllByRole("option")
+    (await openChoices(user, type()))
       .map((o) => o.textContent),
   ).toEqual(["Choose a type…", "Food", "Medicine"]);
+  await user.keyboard("{Escape}");
   expect(screen.queryByText(project.projectCode)).toBeNull();
   await user.click(next());
   expect(await screen.findByText("Choose a project type")).toBeVisible();
   expect(type()).toHaveFocus();
-  await user.selectOptions(type(), "food");
+  await chooseOption(user, type(), "food");
   expect(
     await screen.findByText("No open Aid, Food project yet. You can attach the donation later."),
   ).toBeVisible();
   expect(picker()).toHaveTextContent("Decide later");
-  await user.selectOptions(name(), "gaza");
+  await chooseOption(user, name(), "gaza");
   expect(type()).toBeDisabled();
-  expect(type()).toHaveDisplayValue("This project has no types");
+  expect(type()).toHaveTextContent("This project has no types");
   await user.click(next());
   await user.click(next());
   await user.click(save());
@@ -158,7 +159,7 @@ it("pages and searches matching open projects on the server and hides other curr
     }),
   );
   const { user } = await show();
-  await user.selectOptions(name(), "water");
+  await chooseOption(user, name(), "water");
   await user.click(picker());
   await user.click(await screen.findByRole("button", { name: "Load more projects" }));
   expect(await screen.findByRole("option", { name: /FH00184.*North.*200.00/ })).toBeVisible();
@@ -177,7 +178,7 @@ it("pages and searches matching open projects on the server and hides other curr
 
 it("records both codes without requesting projects when allocation is not allowed", async () => {
   const { user, sent } = await show(false);
-  await user.selectOptions(name(), "water");
+  await chooseOption(user, name(), "water");
   expect(type()).toHaveValue("water_bottles");
   expect(screen.queryByText("Which project")).toBeNull();
   await user.click(next());
@@ -212,7 +213,7 @@ it("returns to Donation with all three server errors on their fields and keeps t
       ),
     ),
   );
-  await user.selectOptions(name(), "water");
+  await chooseOption(user, name(), "water");
   await user.click(picker());
   await user.click(await screen.findByRole("option", { name: /FH00184/ }));
   await user.type(screen.getByLabelText(/^Notes/), "Keep this");
@@ -247,7 +248,7 @@ it("checks the donation first and sends exactly the reviewed draft once on confi
         : HttpResponse.json({ recordNo: 43, donorName: "Ali", amount: "125.00", currency: "PKR" });
     }),
   );
-  await user.selectOptions(name(), "water");
+  await chooseOption(user, name(), "water");
   await user.type(screen.getByLabelText(/^Notes/), "Keep this");
   await user.click(next());
   await user.click(next());

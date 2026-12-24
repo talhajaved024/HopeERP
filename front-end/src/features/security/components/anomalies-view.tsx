@@ -523,10 +523,10 @@ export function AnomaliesView() {
               <Select
                 aria-label="Filter by status"
                 value={filters.status}
-                onChange={(event) =>
+                onChange={next =>
                   setFilters((f) => ({
                     ...f,
-                    status: event.target.value as AnomalyFilters["status"],
+                    status: next as AnomalyFilters["status"],
                   }))
                 }
               >
@@ -539,7 +539,7 @@ export function AnomaliesView() {
               <Select
                 aria-label="Filter by kind"
                 value={filters.kind}
-                onChange={(event) => setFilters((f) => ({ ...f, kind: event.target.value }))}
+                onChange={next => setFilters((f) => ({ ...f, kind: next }))}
               >
                 <option value="">All kinds</option>
                 {statuses("anomaly_kind").map((k) => (

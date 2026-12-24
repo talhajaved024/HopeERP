@@ -59,6 +59,25 @@ const eslintConfig = defineConfig([
     files: ["src/components/ui/toaster.tsx"],
     rules: { "no-restricted-imports": "off" },
   },
+  {
+    files: ["**/*.{jsx,tsx}"],
+    ignores: ["src/components/ui/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...Object.entries({ select: "Select or SearchableSelect", details: "Collapsible", progress: "Progress" })
+          .map(([tag, component]) => ({
+            selector: `JSXOpeningElement[name.name='${tag}']`,
+            message: `Use ${component} from components/ui.`,
+          })),
+        ...Object.entries({ date: "DatePicker", checkbox: "Checkbox or Switch", radio: "RadioGroup", range: "Slider", number: "NumberInput", search: "SearchInput" })
+          .map(([type, component]) => ({
+            selector: `JSXOpeningElement[name.name=/^(input|Input)$/] > JSXAttribute[name.name='type']:matches([value.value='${type}'],[value.expression.value='${type}'])`,
+            message: `Use ${component} from components/ui.`,
+          })),
+      ],
+    },
+  },
   globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "coverage/**"]),
 ]);
 

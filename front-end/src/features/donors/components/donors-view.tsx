@@ -1,5 +1,6 @@
 "use client";
 
+import { TextTooltip } from "@/components/ui/tooltip";
 import { useState } from "react";
 import Link from "@/components/shell/portal-link";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -22,7 +23,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
+import { SearchInput, Input } from "@/components/ui/input";
 import { PagerSkeleton } from "@/components/ui/skeleton";
 import { formatDate } from "@/lib/format";
 import { useDebouncedCallback } from "@/lib/hooks";
@@ -39,7 +40,7 @@ import { OwnRecordsHint } from "@/components/own-records-hint";
 
 /** Distinguish empty contacts from contacts outside the caller's scope. */
 function NoContact({ mine }: { mine: boolean }) {
-  return mine ? <>—</> : <span title="Your access does not include this donor’s contact details.">Hidden</span>;
+  return mine ? <>—</> : <TextTooltip label="Your access does not include this donor’s contact details.">Hidden</TextTooltip>;
 }
 
 function buildColumns(
@@ -220,10 +221,9 @@ export function DonorsView() {
               className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
               aria-hidden="true"
             />
-            <Input
-              type="search"
+            <SearchInput
               value={draft.q}
-              onChange={(event) => change({ q: event.target.value })}
+              onChange={next => change({ q: next })}
               // Email and phone are stored encrypted: they match only when typed in full.
               placeholder="Name, code, or a full email / phone number"
               aria-label="Search donors by name, code, or a full email address or phone number"

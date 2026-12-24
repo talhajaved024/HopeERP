@@ -1,3 +1,4 @@
+import { SignedVideo } from "@/features/project-uploads/signed-video";
 import { ImageIcon, Play } from "lucide-react";
 import type { UploadInReview } from "@hope/shared";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -11,7 +12,7 @@ export function duration(seconds: number) {
 export function MediaFrame({ item, title }: { item: Media; title: string }) {
   if (!item.url) return null;
   return item.kind === "video" ? (
-    <video key={item.url} controls playsInline preload="metadata" poster={item.thumbUrl ?? undefined}
+    <SignedVideo controls playsInline preload="metadata" poster={item.thumbUrl ?? undefined}
       src={item.url} aria-label={title} className="max-h-[55dvh] w-full rounded-input bg-black" />
   ) : (
     // eslint-disable-next-line @next/next/no-img-element -- private signed photo

@@ -188,7 +188,7 @@ Donor pages are rendered on the server (`lib/donor-auth.ts`); the browser posts 
 - The server reads the form options with the donor session. The form starts at Donation and reuses Payment and Review from `features/donation-form/gift-steps.tsx`. It needs no public link, phone or contact details. Proof upload authorisation and submission go through `/bff/donor-portal/` with the donor’s CSRF cookie. Both can renew an expired donor session once.
 - The open form keeps one idempotency key for retries. A duplicate reference takes the donor back to Reference No. A scanner outage shows the message at Payment proof and keeps the uploaded file. A refused file must be replaced. Other entered fields stay in the form.
 - After sending, **Back to my donations** loads the latest submissions. **Your submissions** appears above confirmed donations only when there are waiting or rejected payments. These cards show amount, project, reference, payment date and status. They have no links, proofs or staff notes. Only confirmed donations contribute to totals. On window focus the portal refreshes both lists so a staff decision moves an accepted entry into donations or shows **Not accepted** with contact guidance.
-- Date fields use the browser’s native calendar icon for each colour scheme, including the public and staff forms.
+- Public, donor and staff forms use the same day-first DatePicker and lazy calendar described in §8.
 
 ### Donation form and staff review as built (22 Dec 2026, FE-015)
 
@@ -320,7 +320,16 @@ const csp = [
 - Radix primitives; visible focus ring (`--ring`); targets ≥ 24×24 px; charts have a data-table alternative.
 - `next-intl`, English now; use logical CSS properties (`ms-`, `me-`, `ps-`) so Urdu RTL can be added.
 
+### Shared controls as built (23 Dec 2026, FE-021)
+
+- Short lists use Radix Select. Long lists use SearchableSelect, which filters the existing cmdk Combobox locally. Server searches still use Combobox. Both accept saved values before their options load. The kit represents empty choices internally and returns the original value, including `""`. React Hook Form connects through Controller or useController.
+- DatePicker displays day first. Type `23/12/2026` or `23 Dec 2026`, or open the Sunday-first calendar and choose a month, year and day. Today uses the person’s local day. Optional dates offer Clear. The picker shows invalid text and blocks submission. Forms, filter links and API bodies keep `YYYY-MM-DD`. On money grids, omitted dates still mean the current month in Karachi and `any` means no limit.
+- The first calendar open loads react-day-picker 10.0.3. Its adapter uses UTC for both directions and the kit’s theme tokens. The root provider passes the document nonce to Radix Select’s viewport. Client startup configures Zod to skip its dynamic code generation probe. Production CSP is unchanged.
+- Use Checkbox, Switch, RadioGroup, Slider, Progress, Collapsible, NumberInput, SearchInput and TextTooltip from `components/ui`. Project progress saves on release. Search includes a clear button. Hidden contacts and truncated names can be explained by focus or tap. ESLint guards against bringing native controls back outside the kit.
+- An open video keeps its original link across list refreshes. After a load failure it can use the renewed link. A decision in the Review viewer advances to the next waiting file and removes only the decided item from the grid selection.
+
 ## 9. Testing
+- **Shared controls (FE-021).** `src/test/controls.ts` and `e2e/helpers.ts` drive the kit. The browser suite opens each popup at 360 and 1280 px in light and dark themes. `perf/controls.spec.ts` checks the production nonce, CSP violations and calendar loading.
 - **Review and project media (FE-019).** Unit tests cover decision order, conflicts, permission boundaries, rejection reasons, gallery actions and thumbnail cleanup. `e2e/03-screens.spec.ts` and `e2e/media-review.ts` follow a vendor upload through staff review, project display and donor playback. The grid, viewer, family table and rejection dialog run through axe in both themes at 360 and 1280 px.
 - **Vendor portal (FE-018).** Unit tests cover all three sessions together, submit-only code checks, upload limits, cancellation, retries, decisions, family keys and access permissions. `e2e/03-screens.spec.ts` uses the seeded vendors to check setup, sign-in, renewal, access removal, sending and withdrawal. It scans the vendor pages at 360 and 1280 px in both themes.
 - **Staff access and receipt senders (FE-017).** Component tests cover appointment changes, settings navigation, all three scopes, contact wording, sender availability, errors and safe retries. `e2e/04-impersonation.spec.ts` exercises scope changes, appointment, sign-in, access and removal. `e2e/receipt-whatsapp.spec.ts` checks the selected sender against the test outbox. Axe scans cover the appointment and WhatsApp dialogs at 1280 and 360 px in both themes.

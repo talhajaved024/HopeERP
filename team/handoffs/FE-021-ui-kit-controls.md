@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-24), with [FE-021b](FE-021b-date-editing.md) |
 | **Written by** | Claude Code, 2026-12-23 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "I see a lot of static html components used in the application which I don't like at all. We need to use the UI components for lookups, calendars and other static html components … from our UI that we are following" |
@@ -139,37 +139,105 @@ Kit → money forms (donation, payment, receipt, allocation) → projects, donor
 
 ## Codex report
 
-*Filled in by Codex when the work is done. Set the status at the top to "Done, in review" (or
-"Blocked"), and update the row in `team/handoffs/README.md`.*
-
-**Date:** YYYY-MM-DD
+**Date:** 2026-12-23
 
 ### Summary
-What was built, in a few lines.
+- Built and tested the shared controls first, then migrated money entry, project and contact screens, users, filters and the other portals. Added the lint rule last. The only new direct dependency is `react-day-picker` 10.0.3.
+- Short lists use Radix Select. Long lists use the existing Combobox with local filtering or server search. Both keep empty and late values inside the kit. Date fields support day-first typing and an on-demand calendar.
+- A video keeps its original source and poster during refreshes. Review advances through waiting files in the displayed grid and preserves the rest of the selection.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
-| AC1 | Yes / No / Partly | test name, browser check, … |
+| AC1 | Yes | Lint passed. Probed prohibited JSX through ESLint on stdin and checked the replacement messages. Only the kit is excluded. |
+| AC2 | Yes | Searched the portal for native controls and checked the shared popups on Audit at both widths and in both themes. The screen suite covers the surrounding forms. |
+| AC3 | Yes | MSW request assertions in `donation-project-fields`, `project-manager`, `project-form-sheet` and `public-donation-form` cover the six flows, including omitted optional fields, nulls, duplicate confirmation, retries and changed fields only on edit. |
+| AC4 | Yes | `date-picker.test.tsx` uses TZ for Karachi, London and Los Angeles. It types dates, selects a leap day, rejects impossible or out-of-range text on Save and checks Clear. The calendar alone adapts text to UTC for DayPicker. |
+| AC5 | Yes | Audit opens with a dated URL, accepts a typed day, sets both limits to `any` and keeps them after navigation and Back. Partial input and external updates have unit coverage. |
+| AC6 | Yes | Both list controls are tested with options arriving late. Project and donation edits cover saved, retired and missing choices, including reloading after a conflict. |
+| AC7 | Yes | Keyboard tests cover choosing, clearing, expanding, focus and a held slider key. In New project and New donation, Escape closes the popup, restores trigger focus and leaves the sheet open. |
+| AC8 | Yes | Production Chromium test on Audit checked the CSP header, matched the injected viewport style nonce with the page nonce, opened both lists, the calendar and Month, and caught no console or securitypolicyviolation messages. |
+| AC9 | Yes | `03-screens.spec.ts` runs axe and checks horizontal bounds and focus for all 12 popup, theme and width combinations. |
+| AC10 | Yes | Route measurements below. The only DayPicker import is in the lazy calendar module. The production test observes the script request on first open. The build chunk containing DayPicker’s labelDayButton was absent from all 13 first-load script lists (PERF_DETAIL=1). The existing budget still fails. |
+| AC11 | Yes | `signed-video.test.tsx` checks playback position, element identity and fallback after errors. Review unit and browser tests cover advancing after decisions, closing at the end and preserving other selections. |
 
 ### Files changed
-- `front-end/src/…`
+Paths below group files by directory.
+
+- `app_context.md`, `hope-erp/docs/01-frontend.md`, `package-lock.json`, `team/handoffs/FE-021-ui-kit-controls.md`, `team/handoffs/README.md`
+- `front-end/` — `AGENTS.md`, `eslint.config.mjs`, `package.json`
+- `front-end/e2e/` — `02-workflow.spec.ts`, `03-screens.spec.ts`, `04-impersonation.spec.ts`, `helpers.ts`, `media-review.ts`, `receipt-whatsapp.spec.ts`
+- `front-end/perf/` — `controls.spec.ts`
+- `front-end/src/app/` — `providers.tsx`
+- `front-end/src/components/ui/` — `calendar.tsx`, `checkbox.tsx`, `choices.test.tsx`, `choices.ts`, `collapsible.tsx`, `combobox.tsx`, `controls.test.tsx`, `date-picker.test.tsx`, `date-picker.tsx`, `date-text.ts`, `input.tsx`, `nonce.ts`, `progress.tsx`, `radio-group.tsx`, `select.tsx`, `slider.tsx`, `switch.tsx`, `tooltip.tsx`
+- `front-end/src/components/` — `whatsapp-number-field.tsx`
+- `front-end/src/features/allocations/components/` — `split-dialog.tsx`
+- `front-end/src/features/announcements/components/` — `announcements-view.test.tsx`, `announcements-view.tsx`
+- `front-end/src/features/audit/components/` — `audit-view.tsx`
+- `front-end/src/features/auth/components/` — `mfa-flow.test.tsx`, `mfa-flow.tsx`
+- `front-end/src/features/` — `create-once.test.tsx`, `project-manager.test.tsx`
+- `front-end/src/features/dashboard/components/` — `dashboard-overview.tsx`
+- `front-end/src/features/donation-form/` — `gift-steps.tsx`, `public-donation-form.test.tsx`, `public-donation-form.tsx`
+- `front-end/src/features/donations/components/` — `donation-fields.tsx`, `donation-project-fields.test.tsx`, `donation-project-fields.tsx`, `donations-view.tsx`, `edit-donation-sheet.tsx`, `new-donation-sheet.tsx`
+- `front-end/src/features/donor-portal/components/` — `donor-donation-form.test.tsx`, `donor-donation-form.tsx`, `media-gallery.tsx`
+- `front-end/src/features/donors/components/` — `donor-form-sheet.tsx`, `donors-view.tsx`, `portal-access-card.test.tsx`, `portal-requests-view.tsx`
+- `front-end/src/features/imports/components/` — `import-view.tsx`
+- `front-end/src/features/lookups/components/` — `lookups-view.test.tsx`, `project-type-dialog.tsx`, `set-number.tsx`
+- `front-end/src/features/media-review/` — `decisions.tsx`, `media-grid.tsx`, `review-view.test.tsx`, `review-view.tsx`
+- `front-end/src/features/payment-proofs/` — `proof-upload.tsx`
+- `front-end/src/features/payments/components/` — `correct-payment-dialog.tsx`, `payments-view.tsx`, `record-payment-dialog.tsx`
+- `front-end/src/features/project-uploads/` — `preview.tsx`, `signed-video.test.tsx`, `signed-video.tsx`, `upload-picker.tsx`
+- `front-end/src/features/projects/components/` — `beneficiaries-card.tsx`, `gallery-card.tsx`, `project-detail-view.tsx`, `project-form-sheet.test.tsx`, `project-form-sheet.tsx`, `projects-view.tsx`
+- `front-end/src/features/receipts/components/` — `receipt-dialogs.tsx`, `receipt-whatsapp-dialog.test.tsx`, `receipts-view.tsx`
+- `front-end/src/features/reports/components/` — `reports-view.tsx`
+- `front-end/src/features/roles/components/` — `roles-view.test.tsx`, `roles-view.tsx`
+- `front-end/src/features/security/components/` — `anomalies-view.tsx`
+- `front-end/src/features/submissions/` — `submission-detail.tsx`
+- `front-end/src/features/users/components/` — `edit-user-sheet.test.tsx`, `edit-user-sheet.tsx`, `new-user-sheet.tsx`, `user-sessions-dialog.tsx`, `users-view.test.tsx`, `users-view.tsx`
+- `front-end/src/features/vendors/components/` — `vendors-view.tsx`, `vendors.test.tsx`
+- `front-end/src/` — `instrumentation-client.ts`
+- `front-end/src/styles/` — `globals.css`
+- `front-end/src/test/` — `controls.ts`
 
 ### Tests
-- Commands run and results (counts): typecheck, lint, `npm test -w front-end`, browser tests (which
-  files, pass/fail, or "not run" and why).
+- `npm run typecheck -w packages/shared`, `npm run typecheck -w front-end` and `npm run lint -w front-end` passed.
+- `npm test -w front-end -- --maxWorkers=6` passed all 581 tests in 73 files. Ran unit tests at each migration stage and repeated the full run after the last change.
+- `npx playwright test` in `front-end` passed 52/52 in 7.7 minutes with the disposable stack. All nine specs ran (`01-auth`, `02-workflow`, `03-screens`, `04-impersonation`, `05-notifications`, `06-donor-portal`, `donor-identity`, `receipt-whatsapp`, `staff-invite`). The tests share option and date helpers. A first run saw two dialogs during popup dismissal. The final tests wait for removal and assert focus as well as sheet visibility. A second run found that the role filter options now mount only when opened. The updated permission tests open the list and check a known option before asserting which roles are present or absent. A later run caught a stale Paid via error. The shared donation steps now revalidate an invalid controlled field on selection. Public form tests check Project type and Paid via clear their errors and verify method, amount, mode and payment date in the request.
+- `npm run test:perf` in `front-end` used a fresh production build before and after. The production controls test passed. The performance command exited 1 because all 13 routes exceeded the 170 kB JavaScript target both before and after. First-load JavaScript increased by 1.9–21.3 kB, most on Audit. Paint and layout shift passed on every route (highest LCP 372 ms, highest CLS 0.019).
+
+Initial JavaScript in kB as measured by the unchanged budget test, with caching disabled.
+
+| Route | Before | After | Change |
+|---|---:|---:|---:|
+| `/dashboard` | 438.0 | 449.6 | +11.6 |
+| `/donors` | 344.3 | 346.3 | +2.0 |
+| `/donations` | 346.3 | 358.9 | +12.6 |
+| `/payments` | 344.1 | 358.7 | +14.6 |
+| `/projects` | 351.2 | 360.4 | +9.2 |
+| `/vendors` | 340.0 | 350.4 | +10.4 |
+| `/allocations` | 320.5 | 333.2 | +12.7 |
+| `/receipts` | 345.3 | 355.7 | +10.4 |
+| `/reports` | 328.4 | 338.5 | +10.1 |
+| `/admin/users` | 345.6 | 356.0 | +10.4 |
+| `/admin/lookups` | 319.9 | 321.8 | +1.9 |
+| `/admin/audit` | 339.5 | 360.8 | +21.3 |
+| `/admin/import` | 317.8 | 323.6 | +5.8 |
 
 ### Checked in a browser
-Which screens, light/dark, desktop/phone. Or "not checked" and why.
+- Chromium with the disposable API. Inspected screenshots of the open table filter, action search and calendar on Audit across light and dark themes and 360 and 1280 px. Inspected all 12 combinations and ran automated checks for each. Production checks used the signed-in page with the original CSP.
+- Did not manually open every instance, test a physical phone, Safari, Firefox or a screen reader, or stream a live converted video across a real link rotation. Video refresh tests change signed links in place.
 
 ### Deviations from the handoff
-Anything built differently, and why.
+- The production check found an existing CSP violation from Zod probing dynamic code generation during startup. `instrumentation-client.ts` selects Zod’s interpreted path before schemas load. CSP, shared schemas and the API are unchanged.
+- The viewer follows its existing page of results, wrapping once to find a waiting file. When none remains there it closes. No change to bulk decisions or conflict reloads.
 
 ### Requests to Claude
-API, shared schema, seed data or permission changes needed. Say whether each one blocks you.
+None. No API, shared type, permission or seed change needed.
 
 ### Questions for the owner
-Business-rule questions that came up.
+None.
 
 ### Found along the way
-Defects or risks noticed outside this handoff (and which ones you fixed).
+- One development run emitted a React hydration warning during impersonation. The final clean run passed without that warning. I could not reproduce it.
+- All 13 routes already exceeded the 170 kB JavaScript budget before this work. Left the target and test intact.
+- Radix hides background layers from assistive technology while a list is open. Select temporarily marks those same layers inert and restores them on close so that keyboard focus returns correctly.

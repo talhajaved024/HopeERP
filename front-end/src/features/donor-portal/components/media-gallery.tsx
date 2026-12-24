@@ -1,5 +1,6 @@
 "use client";
 
+import { SignedVideo } from "@/features/project-uploads/signed-video";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import type { DonorMediaItem } from "@hope/shared";
@@ -90,8 +91,8 @@ export function MediaGallery({ items }: { items: DonorMediaItem[] }) {
                 <div className="grid place-items-center overflow-hidden rounded-input bg-black">
                   {current.kind === "video" ? (
                     // Field videos have no caption track; the title above says what the video shows.
-                    <video
-                      key={current.id}
+                    <SignedVideo
+                      key={current.source + current.id}
                       src={current.url}
                       poster={current.thumbUrl ?? undefined}
                       controls

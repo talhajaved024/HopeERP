@@ -1,8 +1,9 @@
 "use client";
 
+import { DatePicker } from "@/components/ui/date-picker";
 import { useDuplicateWarning } from "@/features/use-duplicate-warning";
 import { useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { paymentCreateSchema, type Donation, type Donor, type PaymentCreate } from "@hope/shared";
 import { Button } from "@/components/ui/button";
 import { CodeText } from "@/components/ui/code-text";
@@ -282,17 +283,27 @@ function RecordPaymentForm({ fixedDonation, onClose }: { fixedDonation: Donation
                 )}
               </Field>
               <Field label="Payment date" required error={errors.paymentDate?.message}>
-                {(fieldControl) => <Input {...fieldControl} type="date" max={today} {...register("paymentDate")} />}
+                {(fieldControl) => <Controller
+                  name="paymentDate"
+                  control={control}
+                  render={({ field }) => <DatePicker {...fieldControl} max={today} required {...field} />}
+                />}
               </Field>
               <Field label="Method" required error={errors.method?.message}>
                 {(fieldControl) => (
-                  <Select {...fieldControl} {...register("method")}>
-                    {paymentMethods.map((method) => (
-                      <option key={method.code} value={method.code}>
-                        {method.label}
-                      </option>
-                    ))}
-                  </Select>
+                  <Controller
+                    name="method"
+                    control={control}
+                    render={({ field }) => (
+                      <Select {...fieldControl} {...field}>
+                        {paymentMethods.map((method) => (
+                          <option key={method.code} value={method.code}>
+                            {method.label}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  />
                 )}
               </Field>
               <Field

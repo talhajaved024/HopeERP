@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { SearchableSelect } from "@/components/ui/combobox";
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Ban, FileCheck2 } from "lucide-react";
@@ -9,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { CodeText } from "@/components/ui/code-text";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FormAlert, type FieldControlProps } from "@/components/ui/form";
-import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toaster";
 import { applyProblemToForm, toastProblem } from "@/lib/form-errors";
@@ -68,12 +69,12 @@ function DonorPickerField({
           onDonationChange(null);
         }}
       />
-      <Select
+      <SearchableSelect
         aria-label="Donation"
         value={donationId}
-        onChange={(event) => {
-          setDonationId(event.target.value);
-          onDonationChange(candidates.find((d) => d.id === event.target.value) ?? null);
+        onChange={(next) => {
+          setDonationId(next)
+          onDonationChange(candidates.find((d) => d.id === next) ?? null)
         }}
         disabled={!donor || candidates.length === 0}
       >
@@ -88,10 +89,11 @@ function DonorPickerField({
         </option>
         {candidates.map((d) => (
           <option key={d.id} value={d.id}>
-            {formatDate(d.donationDate)} — {formatMoney(d.amountPaid, d.currency)} paid of {formatMoney(d.amount, d.currency)}
+            {formatDate(d.donationDate)} — {formatMoney(d.amountPaid, d.currency)} paid of{" "}
+            {formatMoney(d.amount, d.currency)}
           </option>
         ))}
-      </Select>
+      </SearchableSelect>
     </div>
   );
 }
@@ -163,12 +165,7 @@ function IssueForm({ fixedDonation, onClose }: { fixedDonation: Donation | null;
         ) : null}
 
         <label className="flex items-start gap-2.5 text-sm">
-          <input
-            type="checkbox"
-            checked={email}
-            onChange={(event) => setEmail(event.target.checked)}
-            className="mt-0.5 size-4 accent-primary"
-          />
+          <Checkbox checked={email} onCheckedChange={(next) => setEmail(next === true)} />
           <span>
             Email the PDF to the donor when it is ready
             <span className="block text-xs text-muted">Needs an email address on the donor&apos;s record.</span>

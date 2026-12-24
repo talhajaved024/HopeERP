@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Locator } from "@playwright/test";
 import { generate } from "otplib";
 
 /** `admin` is the designated super user; `regular_admin` is an administrator who is not. */
@@ -201,4 +201,22 @@ export async function donorSignIn(page: Page, identifier: string, password: stri
   await form.getByLabel("Password", { exact: true }).fill(password);
   await form.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/my$/);
+}
+
+/** Exercise the visible, portalled options. Both Select and Combobox expose the original value. */
+export async function chooseOption(trigger: Locator, choice: string | { index: number } | { label: string } | { includes: string }) {
+  await trigger.click();
+  const page = trigger.page();
+  const options = page.getByRole("listbox").getByRole("option");
+  const option = typeof choice === "string" ? options.and(page.locator("[data-option=" + JSON.stringify(choice) + "]"))
+    : "index" in choice ? options.nth(choice.index)
+    : "includes" in choice ? options.filter({ hasText: choice.includes })
+    : page.getByRole("option", { name: choice.label, exact: true });
+  await option.click();
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+}
+
+export async function typeDate(input: Locator, iso: string) {
+  const [year, month, day] = iso.split("-");
+  await input.fill([day, month, year].join("/"));
 }

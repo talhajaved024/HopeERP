@@ -1,9 +1,10 @@
 "use client";
 
+import { Switch } from "@/components/ui/switch";
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Info } from "lucide-react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { userUpdateSchema, type AdminUser, type UserRole, type UserUpdate } from "@hope/shared";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -180,13 +181,19 @@ function EditUserForm({ user, isSelf, onClose }: { user: AdminUser; isSelf: bool
             }
           >
             {(fieldControl) => (
-              <Select {...fieldControl} disabled={isSelf} {...register("role")}>
-                {roleOptions.map((option) => (
-                  <option key={option.code} value={option.code}>
-                    {option.label}
-                  </option>
-                ))}
-              </Select>
+              <Controller
+                name="role"
+                control={control}
+                render={({ field }) => (
+                  <Select {...fieldControl} disabled={isSelf} {...field}>
+                    {roleOptions.map((option) => (
+                      <option key={option.code} value={option.code}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              />
             )}
           </Field>
 
@@ -203,13 +210,18 @@ function EditUserForm({ user, isSelf, onClose }: { user: AdminUser; isSelf: bool
           >
             {(fieldControl) => (
               <label className="flex w-fit cursor-pointer items-center gap-2.5 text-sm has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
-                <input
-                  {...fieldControl}
-                  type="checkbox"
-                  role="switch"
-                  disabled={isSelf}
-                  className="size-4 accent-[var(--primary-solid)]"
-                  {...register("isActive")}
+                <Controller
+                  name="isActive"
+                  control={control}
+                  render={({ field: { value, onChange, ...field } }) => (
+                    <Switch
+                      {...fieldControl}
+                      {...field}
+                      disabled={isSelf}
+                      checked={value}
+                      onCheckedChange={onChange}
+                    />
+                  )}
                 />
                 <span>{isActive ? "Active" : "Inactive"}</span>
               </label>

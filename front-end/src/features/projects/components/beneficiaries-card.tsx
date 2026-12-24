@@ -19,7 +19,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+import { Input, NumberInput } from "@/components/ui/input";
 import { TableSkeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCaption, TableCell, TableContainer, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
@@ -97,10 +97,10 @@ function BeneficiaryForm({
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Families" required error={errors.familyCount?.message}>
-            {(control) => <Input {...control} type="number" inputMode="numeric" min={1} step={1} className="tabular" {...register("familyCount")} />}
+            {(control) => <NumberInput {...control} inputMode="numeric" min={1} step={1} className="tabular" {...register("familyCount")} />}
           </Field>
           <Field label="People" optional error={errors.peopleCount?.message}>
-            {(control) => <Input {...control} type="number" inputMode="numeric" min={1} step={1} className="tabular" {...register("peopleCount")} />}
+            {(control) => <NumberInput {...control} inputMode="numeric" min={1} step={1} className="tabular" {...register("peopleCount")} />}
           </Field>
         </div>
         <Field label="Contact" optional error={errors.contact?.message} hint="Stored encrypted. Only visible to staff who can edit projects.">

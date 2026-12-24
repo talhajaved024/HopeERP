@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "@/components/ui/date-picker";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Megaphone, Pencil, Plus, Undo2 } from "lucide-react";
@@ -124,7 +125,7 @@ function AnnouncementDialog({ announcement, audience, onClose }: { announcement?
             </Field>
             <Field label="Show until" optional error={errors.expiresOn} hint="The last day donors see it. Leave empty to show it until you withdraw it.">
               {(control) => (
-                <Input {...control} type="date" min={today()} className="sm:w-56" value={expiresOn} onChange={(event) => setExpiresOn(event.target.value)} />
+                <DatePicker {...control} min={today()} className="sm:w-56" value={expiresOn} onChange={next => setExpiresOn(next)} />
               )}
             </Field>
           </DialogBody>

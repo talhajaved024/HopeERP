@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "@/components/ui/date-picker";
 import { useState } from "react";
 import Link from "@/components/shell/portal-link";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -24,7 +25,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
 import { Money } from "@/components/ui/money";
 import { Select } from "@/components/ui/select";
 import { PagerSkeleton } from "@/components/ui/skeleton";
@@ -212,11 +212,11 @@ export function PaymentsView() {
           role="search"
           aria-label="Filter payments"
         >
-          <label className="flex w-full flex-col gap-1 text-xs font-medium text-muted sm:w-48">
-            Method
-            <Select
+          <div className="flex w-full flex-col gap-1 text-xs font-medium text-muted sm:w-48">
+            <label htmlFor="filter-method">Method</label>
+            <Select id="filter-method"
               value={filters.method}
-              onChange={(event) => void setParams({ method: event.target.value || null })}
+              onChange={next => void setParams({ method: next || null })}
             >
               <option value="">All methods</option>
               {paymentMethods.map((method) => (
@@ -225,25 +225,23 @@ export function PaymentsView() {
                 </option>
               ))}
             </Select>
-          </label>
-          <label className="flex flex-1 flex-col gap-1 text-xs font-medium text-muted sm:w-40 sm:flex-none">
-            From
-            <Input
-              type="date"
+          </div>
+          <div className="flex flex-1 flex-col gap-1 text-xs font-medium text-muted sm:w-40 sm:flex-none">
+            <label htmlFor="filter-from">From</label>
+            <DatePicker id="filter-from"
               value={filters.from}
               max={filters.to || undefined}
-              onChange={(event) => void setParams({ from: dateParam(event.target.value, month.from) })}
+              onChange={next => void setParams({ from: dateParam(next, month.from) })}
             />
-          </label>
-          <label className="flex flex-1 flex-col gap-1 text-xs font-medium text-muted sm:w-40 sm:flex-none">
-            To
-            <Input
-              type="date"
+          </div>
+          <div className="flex flex-1 flex-col gap-1 text-xs font-medium text-muted sm:w-40 sm:flex-none">
+            <label htmlFor="filter-to">To</label>
+            <DatePicker id="filter-to"
               value={filters.to}
               min={filters.from || undefined}
-              onChange={(event) => void setParams({ to: dateParam(event.target.value, month.to) })}
+              onChange={next => void setParams({ to: dateParam(next, month.to) })}
             />
-          </label>
+          </div>
           {filters.from || filters.to ? (
             <Button
               variant="ghost"

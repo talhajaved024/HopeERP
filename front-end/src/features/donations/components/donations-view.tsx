@@ -1,5 +1,7 @@
 "use client";
 
+import { DatePicker } from "@/components/ui/date-picker";
+import { SearchableSelect } from "@/components/ui/combobox";
 import { useState } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import Link, { usePortalNavigate } from "@/components/shell/portal-link";
@@ -25,7 +27,6 @@ import { Money } from "@/components/ui/money";
 import { PagerSkeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { PaymentMethodName, useLookups } from "@/components/shell/lookups-context";
-import { Select } from "@/components/ui/select";
 import { ANY_DATE, currentMonthRange, dateParam, resolveDateRange } from "@/lib/date-range";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -262,37 +263,38 @@ export function DonationsView() {
                 onChange={(event) => void setParams({ no: event.target.value.replace(/\D/g, "") || null })}
               />
             </label>
-            <label className="flex flex-1 flex-col gap-1 text-xs font-medium text-muted sm:w-48 sm:flex-none">
-              Source
-              <Select value={filters.source} onChange={(event) => void setParams({ source: event.target.value || null })}>
+            <div className="flex flex-1 flex-col gap-1 text-xs font-medium text-muted sm:w-48 sm:flex-none">
+              <label htmlFor="filter-source">Source</label>
+              <SearchableSelect id="filter-source"
+                value={filters.source}
+                onChange={(next) => void setParams({ source: next || null })}
+              >
                 <option value="">All sources</option>
                 {donationSources.map((source) => (
                   <option key={source.code} value={source.code}>
                     {source.label}
                   </option>
                 ))}
-              </Select>
-            </label>
-            <label className="flex flex-1 flex-col gap-1 text-xs font-medium text-muted sm:w-40 sm:flex-none">
-              From
-              <Input
-                type="date"
+              </SearchableSelect>
+            </div>
+            <div className="flex flex-1 flex-col gap-1 text-xs font-medium text-muted sm:w-40 sm:flex-none">
+              <label htmlFor="filter-from">From</label>
+              <DatePicker id="filter-from"
                 value={filters.from}
                 disabled={byNumber}
                 max={filters.to || undefined}
-                onChange={(event) => void setParams({ from: dateParam(event.target.value, month.from) })}
+                onChange={next => void setParams({ from: dateParam(next, month.from) })}
               />
-            </label>
-            <label className="flex flex-1 flex-col gap-1 text-xs font-medium text-muted sm:w-40 sm:flex-none">
-              To
-              <Input
-                type="date"
+            </div>
+            <div className="flex flex-1 flex-col gap-1 text-xs font-medium text-muted sm:w-40 sm:flex-none">
+              <label htmlFor="filter-to">To</label>
+              <DatePicker id="filter-to"
                 value={filters.to}
                 disabled={byNumber}
                 min={filters.from || undefined}
-                onChange={(event) => void setParams({ to: dateParam(event.target.value, month.to) })}
+                onChange={next => void setParams({ to: dateParam(next, month.to) })}
               />
-            </label>
+            </div>
             {!byNumber && (filters.from || filters.to) ? (
               <Button
                 variant="ghost"

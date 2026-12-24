@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { bffPost, signIn } from "./helpers";
+import { chooseOption, bffPost, signIn } from "./helpers";
 
 test("finance sends an issued PDF from the ready toast and sees a limit on resend", async ({ page }) => {
   test.setTimeout(150_000);
@@ -28,7 +28,7 @@ test("finance sends an issued PDF from the ready toast and sees a limit on resen
   await issue.getByRole("combobox").first().click();
   await page.getByPlaceholder("Search donors by name, code or full email").fill(fullName);
   await page.getByRole("option", { name: new RegExp(fullName) }).click();
-  await issue.getByLabel("Donation", { exact: true }).selectOption((await donation.json()).id);
+  await chooseOption(issue.getByLabel("Donation", { exact: true }), (await donation.json()).id);
   await expect(issue.getByText("Receipt amount")).toBeVisible();
   const issued = page.waitForResponse(
     (res) => res.url().endsWith("/bff/receipts") && res.request().method() === "POST",
@@ -43,9 +43,11 @@ test("finance sends an issued PDF from the ready toast and sees a limit on resen
   await expect(dialog.getByText("+92 300 7654321")).toBeVisible();
   await expect(dialog.getByText(receiptNo + ".pdf")).toBeVisible();
   const sender = dialog.getByRole("combobox", { name: "Send from" });
-  await expect(sender).toHaveValue("Hope_club_ads");
-  await expect(sender.getByRole("option", { name: /E2E offline number.*not connected/ })).toBeDisabled();
-  await sender.selectOption("HOPE_OPERATIONS");
+  await expect(sender).toHaveAttribute("value", "Hope_club_ads");
+  await sender.click();
+  await expect(page.getByRole("option", { name: /E2E offline number.*not connected/ })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await chooseOption(sender, "HOPE_OPERATIONS");
   const caption = "Thank you for your support. Here is your receipt.";
   await message.fill(caption);
   const outgoing = page.waitForRequest(
@@ -70,7 +72,7 @@ test("finance sends an issued PDF from the ready toast and sees a limit on resen
   await row.getByRole("button", { name: "Actions for " + receiptNo }).click();
   await page.getByRole("menuitem", { name: "Send on WhatsApp again" }).click();
   await expect(dialog.getByText(/Sending again sends another message/)).toBeVisible();
-  await expect(sender).toHaveValue("Hope_club_ads");
+  await expect(sender).toHaveAttribute("value", "Hope_club_ads");
   await message.fill("e2e:limit");
   await dialog.getByRole("button", { name: "Send on WhatsApp" }).click();
   await expect(dialog.getByText("Try again in 2 minutes.")).toBeVisible();

@@ -1,12 +1,14 @@
 "use client";
 
+import { RadioGroup, Radio } from "@/components/ui/radio-group";
+import { DatePicker } from "@/components/ui/date-picker";
 import { useDuplicateWarning } from "@/features/use-duplicate-warning";
 import { presignStaffProof, ProofUploadField, useProofUpload } from "@/features/payment-proofs/proof-upload";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { usePortalNavigate } from "@/components/shell/portal-link";
 import Decimal from "decimal.js";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { useForm, useWatch, type Path } from "react-hook-form";
+import { useController, Controller, useForm, useWatch, type Path } from "react-hook-form";
 import {
   DEFAULT_CURRENCY,
   donationCreateSchema,
@@ -165,13 +167,11 @@ function ReviewRow({ label, children }: { label: string; children: ReactNode }) 
 function PayOption({
   value,
   selected,
-  onSelect,
   title,
   description,
 }: {
   value: PayChoice;
   selected: boolean;
-  onSelect: (value: PayChoice) => void;
   title: string;
   description: string;
 }) {
@@ -182,14 +182,7 @@ function PayOption({
         selected ? "border-primary bg-primary/10" : "border-border hover:bg-muted",
       )}
     >
-      <input
-        type="radio"
-        name="payment-mode"
-        value={value}
-        checked={selected}
-        onChange={() => onSelect(value)}
-        className="mt-0.5 size-4 shrink-0 accent-[var(--primary-solid)]"
-      />
+      <Radio value={value} />
       <span>
         <span className="font-medium">{title}</span>
         <span className="block text-xs text-muted">{description}</span>
@@ -267,12 +260,14 @@ function NewDonationForm({
       ...(canRecordPayment ? { payment: { method: paymentMethods[0]?.code ?? "", amount: "", paymentDate: today, transactionRef: "" } } : {}),
     },
   });
+  const source = useController({ control, name: "source" });
+  const campaign = useController({ control, name: "campaignId" });
   const values = useWatch({ control });
   const proof = useProofUpload(presignStaffProof, (key) => {
     setValue("proofKey", key);
     clearErrors("proofKey");
   });
-  const typeRef = useRef<HTMLSelectElement>(null);
+  const typeRef = useRef<HTMLButtonElement>(null);
   const selection = useProjectChoice(values);
   const chooseProject = (next: Project | null) => {
     setProject(next);
@@ -455,7 +450,11 @@ function NewDonationForm({
               {initialDonor ? unpaidNotice : null}
               <div className="grid gap-4 sm:grid-cols-[1fr_1fr_6rem]">
                 <Field label="Date" required error={errors.donationDate?.message}>
-                  {(fieldControl) => <Input {...fieldControl} type="date" {...register("donationDate")} />}
+                  {(fieldControl) => <Controller
+                    name="donationDate"
+                    control={control}
+                    render={({ field }) => <DatePicker {...fieldControl} required {...field} />}
+                  />}
                 </Field>
                 <Field label="Amount" required error={errors.amount?.message}>
                   {(fieldControl) => (
@@ -492,37 +491,40 @@ function NewDonationForm({
                 />
               ) : null}
 
-              <DonationFields register={register} errors={errors} campaigns={campaigns} />
+              <DonationFields source={source.field} campaign={campaign.field} register={register} errors={errors} campaigns={campaigns} />
             </>
           ) : null}
 
           {step === 2 ? (
             canRecordPayment ? (
               <>
-                <fieldset className="flex flex-col gap-2">
-                  <legend className="mb-1.5 text-sm font-medium">Payment mode</legend>
+                <RadioGroup
+                  name="payment-mode"
+                  aria-label="Payment mode"
+                  className="flex flex-col gap-2"
+                  value={choice}
+                  onValueChange={(next) => choosePayment(next as PayChoice)}
+                >
+                  <p className="mb-1.5 text-sm font-medium">Payment mode</p>
                   <PayOption
                     value="full"
                     selected={choice === "full"}
-                    onSelect={choosePayment}
                     title="Full payment"
                     description={`The whole donation${parseMoney(values.amount) ? ` (${formatMoney(values.amount, currency)})` : ""} has been received.`}
                   />
                   <PayOption
                     value="installment"
                     selected={choice === "installment"}
-                    onSelect={choosePayment}
                     title="Installment"
                     description="Part of it has been received now. The rest stays outstanding until further payments are recorded."
                   />
                   <PayOption
                     value="none"
                     selected={choice === "none"}
-                    onSelect={choosePayment}
                     title="No payment yet"
                     description="Saved as a pledge. Payments can be recorded later."
                   />
-                </fieldset>
+                </RadioGroup>
                 {withPayment ? (
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field
@@ -543,17 +545,27 @@ function NewDonationForm({
                       )}
                     </Field>
                     <Field label="Date of payment" required error={errors.payment?.paymentDate?.message}>
-                      {(fieldControl) => <Input {...fieldControl} type="date" max={today} {...register("payment.paymentDate")} />}
+                      {(fieldControl) => <Controller
+                        name="payment.paymentDate"
+                        control={control}
+                        render={({ field }) => <DatePicker {...fieldControl} max={today} required {...field} />}
+                      />}
                     </Field>
                     <Field label="Paid via" required error={errors.payment?.method?.message}>
                       {(fieldControl) => (
-                        <Select {...fieldControl} {...register("payment.method")}>
-                          {paymentMethods.map((method) => (
-                            <option key={method.code} value={method.code}>
-                              {method.label}
-                            </option>
-                          ))}
-                        </Select>
+                        <Controller
+                          name="payment.method"
+                          control={control}
+                          render={({ field }) => (
+                            <Select {...fieldControl} {...field}>
+                              {paymentMethods.map((method) => (
+                                <option key={method.code} value={method.code}>
+                                  {method.label}
+                                </option>
+                              ))}
+                            </Select>
+                          )}
+                        />
                       )}
                     </Field>
                     <Field label="Transaction ID" optional error={errors.payment?.transactionRef?.message}>

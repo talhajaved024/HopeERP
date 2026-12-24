@@ -1,5 +1,6 @@
 "use client";
 
+import { Slider } from "@/components/ui/slider";
 import { useState, type ReactNode } from "react";
 import Decimal from "decimal.js";
 import Link from "@/components/shell/portal-link";
@@ -83,13 +84,13 @@ function ProgressControl({ project, canWrite }: { project: ProjectDetail; canWri
   const [draft, setDraft] = useState<number | null>(null);
   const value = draft ?? project.progressPct;
 
-  const commit = () => {
-    if (draft === null || draft === project.progressPct) {
+  const commit = (next: number) => {
+    if (next === project.progressPct) {
       setDraft(null);
       return;
     }
     update.mutate(
-      { progressPct: draft },
+      { progressPct: next },
       {
         onError: (error) => toastProblem(error, "Couldn't update the progress"),
         // Keep showing the new value until the refreshed project arrives.
@@ -101,25 +102,20 @@ function ProgressControl({ project, canWrite }: { project: ProjectDetail; canWri
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
-        <label htmlFor="project-progress" className="text-sm font-medium">
+        <label id="project-progress-label" className="text-sm font-medium">
           Progress
         </label>
         <span className="tabular text-sm font-semibold">{value}%</span>
       </div>
       {canWrite ? (
-        <input
-          id="project-progress"
-          type="range"
-          min={0}
-          max={100}
-          step={5}
+        <Slider
+          aria-labelledby="project-progress-label"
           value={value}
+          step={5}
           disabled={update.isPending}
-          onChange={(event) => setDraft(Number(event.target.value))}
-          onPointerUp={commit}
-          onKeyUp={commit}
-          onBlur={commit}
-          className="mt-2 w-full accent-primary"
+          onChange={setDraft}
+          onCommit={commit}
+          className="mt-2"
         />
       ) : (
         <div

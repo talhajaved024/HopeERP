@@ -1,10 +1,10 @@
 "use client";
 
+import { SearchableSelect } from "@/components/ui/combobox";
 import type { Ref } from "react";
 import { projectTypesFor, type Donation, type LookupOption } from "@hope/shared";
 import { useLookups } from "@/components/shell/lookups-context";
 import { Field } from "@/components/ui/form";
-import { Select } from "@/components/ui/select";
 
 interface Choice {
   projectNameCode?: string | null;
@@ -36,7 +36,7 @@ export function useProjectChoice(values: Choice, saved?: Donation) {
 }
 
 interface Props {
-  typeRef?: Ref<HTMLSelectElement>;
+  typeRef?: Ref<HTMLButtonElement>;
   latestName?: string;
   latestType?: string;
   choice: ReturnType<typeof useProjectChoice>;
@@ -58,14 +58,14 @@ export function DonationProjectFields({
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Project" latest={latestName} optional error={errors.projectNameCode?.message}>
         {(control) => (
-          <Select
+          <SearchableSelect
             {...control}
             value={name?.code ?? ""}
-            onChange={(event) => {
-              const code = event.target.value;
-              const selected = names.find((n) => n.code === code);
-              const children = selected && projectTypesFor(lookups, selected.label);
-              onChange(code, children?.length === 1 ? children[0]!.code : "");
+            onChange={(next) => {
+              const code = next
+              const selected = names.find((n) => n.code === code)
+              const children = selected && projectTypesFor(lookups, selected.label)
+              onChange(code, children?.length === 1 ? children[0]!.code : "")
             }}
           >
             <option value="">No project yet</option>
@@ -74,7 +74,7 @@ export function DonationProjectFields({
                 {n.label}
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
         )}
       </Field>
       <Field
@@ -84,26 +84,22 @@ export function DonationProjectFields({
         error={errors.projectTypeCode?.message}
       >
         {(control) => (
-          <Select
+          <SearchableSelect
             {...control}
             ref={typeRef}
             value={type?.code ?? ""}
             disabled={!types.length}
-            onChange={(event) => onChange(name?.code ?? "", event.target.value)}
+            onChange={(next) => onChange(name?.code ?? "", next)}
           >
             <option value="">
-              {!name
-                ? "Choose a project first"
-                : types.length
-                  ? "Choose a type…"
-                  : "This project has no types"}
+              {!name ? "Choose a project first" : types.length ? "Choose a type…" : "This project has no types"}
             </option>
             {types.map((t) => (
               <option key={t.code} value={t.code}>
                 {t.label}
               </option>
             ))}
-          </Select>
+          </SearchableSelect>
         )}
       </Field>
     </div>

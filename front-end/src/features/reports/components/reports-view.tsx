@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchableSelect } from "@/components/ui/combobox";
 import { useState } from "react";
 import { useReadOnly } from "@/components/shell/session-context";
 import Link from "@/components/shell/portal-link";
@@ -14,7 +15,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { CodeText } from "@/components/ui/code-text";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Field, FormAlert } from "@/components/ui/form";
-import { Select } from "@/components/ui/select";
 import { FormWithPreviewSkeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toaster";
@@ -202,9 +202,9 @@ export function ReportsView() {
           </div>
           {projects.length > 0 ? (
             <div className="w-full sm:w-80">
-              <Select
+              <SearchableSelect
                 value={selected?.id ?? ""}
-                onChange={(event) => void setProjectId(event.target.value || null)}
+                onChange={(next) => void setProjectId(next || null)}
                 aria-label="Project"
               >
                 <option value="">Choose a project…</option>
@@ -213,7 +213,7 @@ export function ReportsView() {
                     {project.projectCode} — {project.title}
                   </option>
                 ))}
-              </Select>
+              </SearchableSelect>
             </div>
           ) : null}
         </CardHeader>

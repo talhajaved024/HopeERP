@@ -171,7 +171,7 @@ function Steps({ lists, done }: { lists: DonationForm; done: (replay: boolean) =
         const field = fields[step].find((candidate) => candidate === name);
         if (field && getFieldState(field).invalid) void trigger(field);
       }}
-      className="space-y-5 [&_input:not([type=file])]:h-11 [&_input]:text-base [&_select]:h-11 [&_select]:text-base [&_textarea]:text-base"
+      className="space-y-5 [&_input:not([type=file])]:h-11 [&_input]:text-base [&_button[role=combobox]]:h-11 [&_button[role=combobox]]:text-base [&_textarea]:text-base"
     >
       <header className="space-y-2">
         <p className="text-sm font-medium text-primary-text">

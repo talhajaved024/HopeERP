@@ -36,19 +36,19 @@ async function decide(input: Decision) {
   }
 }
 
-export function useDecision(reset: () => void) {
+export function useDecision(reset: (decided?: string) => void) {
   const client = useQueryClient();
   const [rejecting, setRejecting] = useState<Decision>();
   const [conflict, setConflict] = useState("");
-  function clear() {
+  function clear(decided?: string) {
     setRejecting(undefined);
-    reset();
+    reset(decided);
   }
   const mutation = useMutation({
     mutationFn: decide,
     onMutate: () => setConflict(""),
     onSuccess: (_, decision) => {
-      clear();
+      clear("items" in decision && decision.items.length === 1 ? decision.items[0]?.id : undefined);
       toast.success(decision.note ? "Rejected" : "Approved");
     },
     onError: (error) => {

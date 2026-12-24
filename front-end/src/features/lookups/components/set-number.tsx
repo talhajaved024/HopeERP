@@ -14,7 +14,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+import { NumberInput } from "@/components/ui/input";
 import { schemaResolver } from "@/lib/form-resolver";
 import { applyProblemToForm, toastProblem } from "@/lib/form-errors";
 import { projectSeriesKey, updateProjectSeries } from "../api";
@@ -73,12 +73,11 @@ export function SetNumber({
               error={errors.lastNumber?.message}
             >
               {(control) => (
-                <Input
+                <NumberInput
                   {...control}
                   {...register("lastNumber", { valueAsNumber: true })}
                   required
                   autoFocus
-                  type="number"
                   min={0}
                   step={1}
                   inputMode="numeric"

@@ -1,5 +1,7 @@
 "use client";
 
+import { Progress } from "@/components/ui/progress";
+import { TextTooltip } from "@/components/ui/tooltip";
 import { useEffect, useRef, useState } from "react";
 import { FileText, Upload } from "lucide-react";
 import {
@@ -200,9 +202,9 @@ export function ProofUploadField({
                 <FileText className="size-6 shrink-0 text-primary-text" aria-hidden="true" />
               )}
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium" title={upload.file.name}>
+                <TextTooltip className="block max-w-full truncate font-medium" label={upload.file.name}>
                   {upload.file.name}
-                </p>
+                </TextTooltip>
                 {upload.status === "ready" && (
                   <p className="text-xs text-muted">Uploaded{upload.preview ? "" : " · PDF"}</p>
                 )}
@@ -213,9 +215,9 @@ export function ProofUploadField({
                         ? "Preparing file…"
                         : "Uploading… " + upload.percent + "%"}
                     </span>
-                    <progress
+                    <Progress
                       aria-label="Uploading payment proof"
-                      className="block h-2 w-full accent-primary"
+                      className="w-full"
                       max={100}
                       value={upload.percent}
                     />

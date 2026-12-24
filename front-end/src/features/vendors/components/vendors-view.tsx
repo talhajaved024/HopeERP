@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchInput } from "@/components/ui/input";
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -16,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CodeText } from "@/components/ui/code-text";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { PagerSkeleton } from "@/components/ui/skeleton";
 import { ToneBadge } from "@/components/ui/status-badge";
@@ -134,24 +134,23 @@ export function VendorsView() {
               aria-hidden="true"
               className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
             />
-            <Input
-              type="search"
+            <SearchInput
               aria-label="Search vendors by name or ID"
               placeholder="Search by name or vendor ID"
               maxLength={100}
               autoComplete="off"
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={next => setDraft(next)}
               className="ps-9"
             />
           </div>
           <Select
             aria-label="Vendor status"
             value={params.active ?? ""}
-            onChange={(e) =>
+            onChange={next =>
               void setParams({
                 active:
-                  e.target.value === "true" ? "true" : e.target.value === "false" ? "false" : null,
+                  next === "true" ? "true" : next === "false" ? "false" : null,
                 after: null,
               })
             }

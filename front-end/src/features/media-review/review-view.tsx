@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchableSelect } from "@/components/ui/combobox";
 import { type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useQueryStates } from "nuqs";
@@ -33,11 +34,15 @@ function ProjectFilter({ id, select }: { id?: string; select: (id: string) => vo
     <div className="min-w-0 flex-1">
       <Field label="Project">
         {control => (
-          <Select {...control} value={id ?? ""} onChange={event => select(event.target.value)}>
+          <SearchableSelect {...control} value={id ?? ""} onChange={(next) => select(next)}>
             <option value="">All projects</option>
-            {id && !rows.some(row => row.id === id) && <option value={id}>Selected project</option>}
-            {rows.map(row => <option key={row.id} value={row.id}>{row.projectCode} · {row.title}</option>)}
-          </Select>
+            {id && !rows.some((row) => row.id === id) && <option value={id}>Selected project</option>}
+            {rows.map((row) => (
+              <option key={row.id} value={row.id}>
+                {row.projectCode} · {row.title}
+              </option>
+            ))}
+          </SearchableSelect>
         )}
       </Field>
       {projects.hasNextPage && <Button variant="link" loading={projects.isFetchingNextPage} onClick={() => projects.fetchNextPage()}>Load more projects</Button>}
@@ -91,7 +96,7 @@ export function ReviewView() {
             <ProjectFilter id={filters.projectId} select={project => void setParams({ project, after: null })} />
             <Field label="Status">
               {control => (
-                <Select {...control} value={filters.status} onChange={event => void setParams({ status: event.target.value, after: null })}>
+                <Select {...control} value={filters.status} onChange={next => void setParams({ status: next, after: null })}>
                   {options.map(({ code, label }) => <option key={code} value={code}>{label}</option>)}
                   <option value="all">All</option>
                 </Select>

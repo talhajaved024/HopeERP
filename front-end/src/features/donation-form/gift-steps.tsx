@@ -1,6 +1,16 @@
 "use client";
 
-import { useFormContext, useFormState, useWatch } from "react-hook-form";
+import { SearchableSelect } from "@/components/ui/combobox";
+import { DatePicker } from "@/components/ui/date-picker";
+import {
+  Controller,
+  useFormContext,
+  useFormState,
+  useWatch,
+  type ControllerProps,
+  type FieldPath,
+  type FieldValues,
+} from "react-hook-form";
 import {
   DEFAULT_CURRENCY,
   projectTypesFor,
@@ -53,7 +63,7 @@ export function giftDefaults(): GiftFields {
 export function optionLabel(options: LookupOption[], code?: string) {
   return options.find((option) => option.code === code)?.label;
 }
-export function Options({ options }: { options: LookupOption[] }) {
+export function choiceOptions(options: LookupOption[]) {
   return options.map(({ code, label }) => (
     <option value={code} key={code}>
       {label}
@@ -94,6 +104,32 @@ export function useGiftSteps(lists: DonationForm) {
   return { checkDonation, checkPayment };
 }
 
+// Continue validates one step without submitting. A popup selection does not
+// bubble a native change to the form, so recheck an existing error here too.
+export function StepController<T extends FieldValues, Name extends FieldPath<T>>({
+  render,
+  ...props
+}: ControllerProps<T, Name>) {
+  const { getFieldState, trigger } = useFormContext<T>();
+  return (
+    <Controller
+      {...props}
+      render={(state) =>
+        render({
+          ...state,
+          field: {
+            ...state.field,
+            onChange: (next: string) => {
+              state.field.onChange(next);
+              if (getFieldState(state.field.name).invalid) void trigger(state.field.name);
+            },
+          },
+        })
+      }
+    />
+  );
+}
+
 export function DonationStep({ lists }: { lists: DonationForm }) {
   const { register, control, setValue, clearErrors } = useFormContext<GiftFields>();
   const { errors } = useFormState({ control });
@@ -126,27 +162,39 @@ export function DonationStep({ lists }: { lists: DonationForm }) {
       </div>
       <Field label="Project" optional error={errors.projectNameCode?.message}>
         {(c) => (
-          <Select
-            {...c}
-            {...register("projectNameCode", {
-              onChange: () => {
-                setValue("projectTypeCode", "");
-                clearErrors("projectTypeCode");
-              },
-            })}
-          >
-            <option value="">No preference</option>
-            <Options options={lists.projectNames} />
-          </Select>
+          <StepController
+            name="projectNameCode"
+            control={control}
+            render={({ field }) => (
+              <SearchableSelect
+                {...c}
+                {...field}
+                onChange={(value) => {
+                  field.onChange(value);
+                  setValue("projectTypeCode", "");
+                  clearErrors("projectTypeCode");
+                }}
+              >
+                <option value="">No preference</option>
+                {choiceOptions(lists.projectNames)}
+              </SearchableSelect>
+            )}
+          />
         )}
       </Field>
       {!!types.length && (
         <Field label="Project type" required error={errors.projectTypeCode?.message}>
           {(c) => (
-            <Select {...c} {...register("projectTypeCode")}>
-              <option value="">Choose a project type</option>
-              <Options options={types} />
-            </Select>
+            <StepController
+              name="projectTypeCode"
+              control={control}
+              render={({ field }) => (
+                <SearchableSelect {...c} {...field}>
+                  <option value="">Choose a project type</option>
+                  {choiceOptions(types)}
+                </SearchableSelect>
+              )}
+            />
           )}
         </Field>
       )}
@@ -176,28 +224,37 @@ export function PaymentStep({
     <>
       <Field label="Payment mode" required error={errors.paymentMode?.message}>
         {(c) => (
-          <Select
-            {...c}
-            {...register("paymentMode", {
-              onChange: (event) => {
-                setValue(
-                  "payment.amount",
-                  event.target.value === "full" ? getValues("amount") : "",
-                );
-                clearErrors("payment.amount");
-              },
-            })}
-          >
-            <Options options={lists.paymentModes} />
-          </Select>
+          <StepController
+            name="paymentMode"
+            control={control}
+            render={({ field }) => (
+              <Select
+                {...c}
+                {...field}
+                onChange={(value) => {
+                  field.onChange(value);
+                  setValue("payment.amount", value === "full" ? getValues("amount") : "");
+                  clearErrors("payment.amount");
+                }}
+              >
+                {choiceOptions(lists.paymentModes)}
+              </Select>
+            )}
+          />
         )}
       </Field>
       <Field label="Paid via" required error={errors.payment?.method?.message}>
         {(c) => (
-          <Select {...c} {...register("payment.method")}>
-            <option value="">Choose a payment method</option>
-            <Options options={lists.paymentMethods} />
-          </Select>
+          <StepController
+            name="payment.method"
+            control={control}
+            render={({ field }) => (
+              <Select {...c} {...field}>
+                <option value="">Choose a payment method</option>
+                {choiceOptions(lists.paymentMethods)}
+              </Select>
+            )}
+          />
         )}
       </Field>
       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
@@ -225,7 +282,13 @@ export function PaymentStep({
               : errors.payment?.paymentDate && "Enter a valid payment date."
           }
         >
-          {(c) => <Input {...c} type="date" {...register("payment.paymentDate")} />}
+          {(c) => (
+            <StepController
+              name="payment.paymentDate"
+              control={control}
+              render={({ field }) => <DatePicker {...c} required {...field} />}
+            />
+          )}
         </Field>
       </div>
       <Field
@@ -248,9 +311,7 @@ export function PaymentStep({
         proof={proof}
         required
         disabled={disabled}
-        error={
-          errors.proofKey && !proof.upload ? "Add your payment proof." : errors.proofKey?.message
-        }
+        error={errors.proofKey && !proof.upload ? "Add your payment proof." : errors.proofKey?.message}
       />
     </>
   );
@@ -284,28 +345,20 @@ export function ReviewStep({
       <dl className="divide-y divide-border text-sm">
         {children}
         <ReviewLine label="Amount">{formatMoney(values.amount, currency)}</ReviewLine>
-        <ReviewLine label="Project">
-          {optionLabel(lists.projectNames, values.projectNameCode)}
-        </ReviewLine>
+        <ReviewLine label="Project">{optionLabel(lists.projectNames, values.projectNameCode)}</ReviewLine>
         <ReviewLine label="Project type">
           {optionLabel(lists.projectTypes, values.projectTypeCode)}
         </ReviewLine>
         <ReviewLine label="Purpose">{values.purpose}</ReviewLine>
         <ReviewLine label="Given on behalf of">{values.beneficiaryName}</ReviewLine>
-        <ReviewLine label="Payment mode">
-          {optionLabel(lists.paymentModes, values.paymentMode)}
-        </ReviewLine>
-        <ReviewLine label="Paid via">
-          {optionLabel(lists.paymentMethods, payment.method)}
-        </ReviewLine>
+        <ReviewLine label="Payment mode">{optionLabel(lists.paymentModes, values.paymentMode)}</ReviewLine>
+        <ReviewLine label="Paid via">{optionLabel(lists.paymentMethods, payment.method)}</ReviewLine>
         <ReviewLine label="Amount paid">{formatMoney(payment.amount, currency)}</ReviewLine>
         <ReviewLine label="Payment date">{formatDate(payment.paymentDate)}</ReviewLine>
         <ReviewLine label="Reference No.">{payment.transactionRef}</ReviewLine>
         <ReviewLine label="Payment proof">{fileName}</ReviewLine>
       </dl>
-      <p className="text-sm text-muted">
-        Our team will check your payment before recording the donation.
-      </p>
+      <p className="text-sm text-muted">Our team will check your payment before recording the donation.</p>
     </>
   );
 }

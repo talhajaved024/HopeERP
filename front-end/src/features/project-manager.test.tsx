@@ -1,3 +1,4 @@
+import { chooseOption, openChoices, typeDate } from "@/test/controls";
 import type { ReactElement } from "react";
 import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -298,19 +299,23 @@ it("never offers the previous donor's payment while the chosen donor loads", asy
   await user.click(await screen.findByRole("option", { name: /Sana/ }));
   await waitFor(() => expect(select).toBeEnabled());
   expect(requested).toHaveBeenCalledExactlyOnceWith("d1");
-  await user.selectOptions(select, "gift");
+  await chooseOption(user, select, "gift");
   await user.click(picker);
   await user.click(await screen.findByRole("option", { name: /Noor/ }));
   try {
     await waitFor(() => expect(requested).toHaveBeenCalledWith("d2"));
     expect(select).toBeDisabled();
-    expect(select.querySelector('option[value="gift"]')).toBeNull();
+    expect(select).toHaveValue("");
+    expect(select).toHaveTextContent("Loading donations…");
     expect(screen.getByRole("button", { name: "Issue receipt" })).toBeDisabled();
   } finally {
     release();
   }
   await waitFor(() => expect(select).toBeEnabled());
-  await user.selectOptions(select, "other");
+  const available = await openChoices(user, select);
+  expect(available.map(row => row.dataset.option)).toEqual(["", "other"]);
+  await user.keyboard("{Escape}");
+  await chooseOption(user, select, "other");
   expect(screen.getByRole("button", { name: "Issue receipt" })).toBeEnabled();
 });
 
@@ -409,8 +414,8 @@ it("keeps switched-off project choices visible and out of unrelated edits", asyn
   get("/campaigns", empty);
   const sent = patches("/donations/gift");
   const user = show(<EditDonationSheet donation={retired} onClose={vi.fn()} />);
-  expect(screen.getByDisplayValue("Old name")).toBeVisible();
-  expect(screen.getByDisplayValue("Old type")).toBeVisible();
+  expect(screen.getByText("Old name")).toBeVisible();
+  expect(screen.getByText("Old type")).toBeVisible();
   expect(screen.getByText("This doesn't move money between projects.")).toBeVisible();
   await user.type(screen.getByLabelText(/^Notes/), "Thanks");
   await user.click(save());
@@ -427,7 +432,7 @@ it.each([
     get("/campaigns", empty);
     const sent = patches("/donations/gift");
     const user = show(<EditDonationSheet donation={retired} onClose={vi.fn()} />);
-    await user.selectOptions(screen.getByDisplayValue("Old name"), code!);
+    await chooseOption(user, screen.getByRole("combobox", { name: /^Project\s*Optional/ }), code!);
     await user.click(save());
     await waitFor(() => expect(sent).toHaveBeenCalledWith({ projectNameCode, projectTypeCode }));
   },
@@ -460,10 +465,9 @@ it("keeps a retired payment method visible and corrects payment details without 
   const method = screen.getByLabelText(/^Paid Via/);
   expect(method).toHaveValue("old_bank");
   expect(screen.queryByLabelText(/^Amount/)).toBeNull();
-  await user.selectOptions(method, "cash");
+  await chooseOption(user, method, "cash");
   await user.clear(screen.getByLabelText(/^Transaction ID/));
-  await user.clear(screen.getByLabelText(/^Date of payment/));
-  await user.type(screen.getByLabelText(/^Date of payment/), "2026-12-15");
+  await typeDate(user, screen.getByLabelText(/^Date of payment/), "2026-12-15");
   await user.click(save());
   await waitFor(() =>
     expect(sent).toHaveBeenCalledWith({
@@ -654,13 +658,13 @@ it("compares a retried donation with the loaded baseline and retains the chosen 
     <EditDonationSheet donation={{ ...donation, revision: 5 }} onClose={vi.fn()} />,
   );
   await user.type(screen.getByLabelText(/^Notes/), "Mine");
-  await user.selectOptions(screen.getByDisplayValue("No project yet"), "water");
+  await chooseOption(user, screen.getByRole("combobox", { name: /^Project\s*Optional/ }), "water");
   await user.click(save());
   await user.click(await loadLatest());
   expect(await screen.findByText("Now: Colleague")).toBeVisible();
   expect(screen.getByText("Now: Gaza")).toBeVisible();
   expect(screen.getByLabelText(/^Purpose/)).toHaveValue("Updated purpose");
-  expect(screen.getByDisplayValue("Water Bottles")).toBeVisible();
+  expect(screen.getByText("Water Bottles")).toBeVisible();
   await user.click(save());
   await waitFor(() =>
     expect(sent.mock.calls[1]?.[0]).toEqual({
@@ -688,7 +692,7 @@ it("focuses a missing Project Type before saving a donation edit", async () => {
       <EditDonationSheet donation={donation} onClose={vi.fn()} />
     </LookupsProvider>,
   );
-  await user.selectOptions(screen.getByDisplayValue("No project yet"), "water");
+  await chooseOption(user, screen.getByRole("combobox", { name: /^Project\s*Optional/ }), "water");
   await user.click(save());
   await screen.findByText("Choose a project type");
   expect(screen.getByRole("combobox", { name: "Project Type" })).toHaveFocus();

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Page, type TestInfo } from "@playwright/test";
-import { bffPost, donorAccount, donorSignIn, expectAccessible, signIn } from "./helpers";
+import { chooseOption, bffPost, donorAccount, donorSignIn, expectAccessible, signIn } from "./helpers";
 import { vendorImages } from "./vendor-images";
 
 // The disposable worker writes a text marker instead of encoded video. Give the storage
@@ -107,6 +107,9 @@ export async function reviewInBrowser(browser: Browser, manager: Page, vendor: P
     const rejection = manager.getByRole("dialog", { name: /Reject this file/ });
     await rejection.getByLabel("Reason").fill("Please take a clearer photo");
     await rejection.getByRole("button", { name: "Reject" }).click();
+    await expect(manager.getByLabel("Caption")).toHaveValue("Work completed");
+    await expect(manager.getByRole("dialog").getByRole("button", { name: "Approve" })).toBeEnabled();
+    await manager.keyboard.press("Escape");
     const notice = manager.locator("[data-sonner-toast]").filter({ hasText: "Rejected" });
     const dismiss = notice.getByRole("button", { name: "Close toast" });
     await expect(dismiss).toBeVisible();
@@ -121,9 +124,11 @@ export async function reviewInBrowser(browser: Browser, manager: Page, vendor: P
     await open.press("Enter");
     await expect(manager.getByRole("dialog")).toBeVisible();
     await scan("viewer");
-    await manager.getByLabel("Stage", { exact: true }).selectOption("during");
+    await chooseOption(manager.getByLabel("Stage", { exact: true }), "during");
     await manager.getByLabel("Caption").fill("Checked work");
     await manager.getByRole("dialog").press("a");
+    await expect(manager.getByRole("dialog").getByRole("button", { name: "Approve" })).toBeEnabled();
+    await manager.keyboard.press("Escape");
     await expect(open).toHaveCount(0);
     await manager.getByRole("checkbox", { name: /Site$/ }).check();
     await manager.getByRole("checkbox", { name: /Entrance$/ }).check();

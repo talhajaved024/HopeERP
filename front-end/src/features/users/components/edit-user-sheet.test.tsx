@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/controls";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,7 +85,7 @@ describe("EditUserSheet — another user", () => {
     updateUserMock.mockResolvedValueOnce({ ...OTHER, role: "finance" });
     const { user, onOpenChange } = setup(OTHER, false);
 
-    await user.selectOptions(screen.getByLabelText(/^Role/), "finance");
+    await chooseOption(user, screen.getByLabelText(/^Role/), "finance");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(await screen.findByRole("heading", { name: "Change role to Finance?" })).toBeInTheDocument();
@@ -99,7 +100,10 @@ describe("EditUserSheet — another user", () => {
 
   it("asks for confirmation before deactivating, and cancelling sends nothing", async () => {
     const { user } = setup({ ...OTHER, assistantSince: USER.createdAt }, false);
+    await user.click(screen.getByLabelText(/^Role/));
+    expect(await screen.findByRole("option", { name: "Viewer" })).toBeVisible();
     expect(screen.queryByRole("option", { name: "Assistant Manager" })).toBeNull();
+    await user.keyboard("{Escape}");
 
     await user.click(screen.getByRole("switch", { name: /Account status/ }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -129,7 +133,7 @@ describe("EditUserSheet — another user", () => {
       }),
     );
     const { user } = setup(OTHER, false);
-    await user.selectOptions(screen.getByLabelText(/^Role/), "project_manager");
+    await chooseOption(user, screen.getByLabelText(/^Role/), "project_manager");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await user.click(await screen.findByRole("button", { name: "Change role" }));
 

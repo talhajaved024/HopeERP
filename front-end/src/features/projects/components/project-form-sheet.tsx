@@ -1,11 +1,13 @@
 "use client";
 
+import { SearchableSelect } from "@/components/ui/combobox";
+import { DatePicker } from "@/components/ui/date-picker";
 import { useEditConflict } from "@/features/use-edit-conflict";
 import { fetchProject } from "../api";
 import { useState } from "react";
 import { isApiError } from "@/lib/problem";
 import { ProjectVendorField, useVendorOptions } from "./project-vendor-field";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import {
   COMPLETION_REASON_MAX,
   DEFAULT_CURRENCY,
@@ -21,7 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { CodeText } from "@/components/ui/code-text";
 import { Field, FormAlert } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
+import { Input, NumberInput } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import {
   Sheet,
@@ -163,7 +165,6 @@ function ProjectForm({
     formState: { errors, isSubmitting, isDirty },
   } = form;
   const title = useWatch({ control, name: "title" });
-  const type = useWatch({ control, name: "projectType" });
   const vendors = useVendorOptions();
   const vendorId = useWatch({ control, name: "vendorId" });
   const catalog = { projectNames, projectTypes };
@@ -255,14 +256,28 @@ function ProjectForm({
           hint={titleOptions.length > 0 ? "From the Projects list in Admin → Lookups" : "No project names yet: an administrator adds them in Admin → Lookups"}
         >
           {(control) => (
-            <Select {...control} autoFocus {...register("title", { onChange: (event) => changeTitle(event.target.value) })}>
-              <option value="">Choose a project…</option>
-              {titleOptions.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </Select>
+            <Controller
+              name="title"
+              control={form.control}
+              render={({ field }) => (
+                <SearchableSelect
+                  {...control}
+                  autoFocus
+                  {...field}
+                  onChange={(value) => {
+                    field.onChange(value)
+                    changeTitle(value)
+                  }}
+                >
+                  <option value="">Choose a project…</option>
+                  {titleOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </SearchableSelect>
+              )}
+            />
           )}
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -273,14 +288,27 @@ function ProjectForm({
             hint={title && typeOptions.length === 0 ? title + " has no types" : undefined}
           >
             {(control) => (
-              <Select {...control} {...register("projectType")} value={type} required={needsType} disabled={!title || typeOptions.length === 0}>
-                <option value="">{!title ? "Choose a project first" : typeOptions.length > 0 ? "Choose a type…" : ""}</option>
-                {typeOptions.map((type) => (
-                  <option key={type} value={type}>
-                    {type}
-                  </option>
-                ))}
-              </Select>
+              <Controller
+                name="projectType"
+                control={form.control}
+                render={({ field }) => (
+                  <SearchableSelect
+                    {...control}
+                    {...field}
+                    required={needsType}
+                    disabled={!title || typeOptions.length === 0}
+                  >
+                    <option value="">
+                      {!title ? "Choose a project first" : typeOptions.length > 0 ? "Choose a type…" : ""}
+                    </option>
+                    {typeOptions.map((type) => (
+                      <option key={type} value={type}>
+                        {type}
+                      </option>
+                    ))}
+                  </SearchableSelect>
+                )}
+              />
             )}
           </Field>
           <Field label="Deployment area" optional latest={conflict.latest("deploymentArea")} error={errors.deploymentArea?.message}>
@@ -356,20 +384,25 @@ function ProjectForm({
             hint={isEdit ? undefined : "Moves on once donations are allocated to it"}
           >
             {(control) => (
-              <Select {...control} {...register("status")}>
-                {statusOptions.map(({ code: value, label }) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
+              <Controller
+                name="status"
+                control={form.control}
+                render={({ field }) => (
+                  <Select {...control} {...field}>
+                    {statusOptions.map(({ code: value, label }) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              />
             )}
           </Field>
           <Field label="Progress %" latest={conflict.latest("progressPct")} error={errors.progressPct?.message}>
             {(control) => (
-              <Input
+              <NumberInput
                 {...control}
-                type="number"
                 inputMode="numeric"
                 min={0}
                 max={100}
@@ -382,7 +415,11 @@ function ProjectForm({
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Start date" optional latest={conflict.latest("startDate")} error={errors.startDate?.message}>
-            {(control) => <Input {...control} type="date" {...register("startDate")} />}
+            {(control) => <Controller
+              name="startDate"
+              control={form.control}
+              render={({ field }) => <DatePicker {...control} {...field} />}
+            />}
           </Field>
           <Field
             label="Completion date"
@@ -390,7 +427,11 @@ function ProjectForm({
             latest={conflict.latest("completionDate")} error={errors.completionDate?.message}
             hint={status === "completed" ? "Left empty, today's date is used" : undefined}
           >
-            {(control) => <Input {...control} type="date" {...register("completionDate")} />}
+            {(control) => <Controller
+              name="completionDate"
+              control={form.control}
+              render={({ field }) => <DatePicker {...control} {...field} />}
+            />}
           </Field>
         </div>
 

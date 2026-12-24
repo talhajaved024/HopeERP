@@ -1,8 +1,9 @@
 "use client";
 
+import { SearchableSelect } from "@/components/ui/combobox";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import {
   lookupItemCreateSchema,
   LOOKUP_LABEL_MAX,
@@ -114,20 +115,26 @@ export function ProjectTypeDialog({
               )}
             </Field>
             <Field label="Project" required error={errors.projectCode?.message}>
-              {(control) => (
-                <Select {...control} {...register("projectCode")} disabled={!!project}>
-                  {!project && !type.projectCode && (
-                    <option value="" disabled>
-                      Choose project
-                    </option>
+              {(c) => (
+                <Controller
+                  name="projectCode"
+                  control={control}
+                  render={({ field }) => (
+                    <SearchableSelect {...c} {...field} disabled={!!project}>
+                      {!project && !type.projectCode && (
+                        <option value="" disabled>
+                          Choose project
+                        </option>
+                      )}
+                      {projects.map((p) => (
+                        <option key={p.code} value={p.code}>
+                          {p.label}
+                          {!p.isActive ? " (switched off)" : ""}
+                        </option>
+                      ))}
+                    </SearchableSelect>
                   )}
-                  {projects.map((p) => (
-                    <option key={p.code} value={p.code}>
-                      {p.label}
-                      {!p.isActive ? " (switched off)" : ""}
-                    </option>
-                  ))}
-                </Select>
+                />
               )}
             </Field>
             <Field
@@ -139,10 +146,10 @@ export function ProjectTypeDialog({
                 <Select
                   {...field}
                   value={serialSeries ?? ""}
-                  onChange={(event) => {
+                  onChange={next => {
                     setValue(
                       "serialSeries",
-                      projectSeriesSchema.safeParse(event.target.value).data ?? null,
+                      projectSeriesSchema.safeParse(next).data ?? null,
                     );
                     clearErrors("serialSeries");
                   }}

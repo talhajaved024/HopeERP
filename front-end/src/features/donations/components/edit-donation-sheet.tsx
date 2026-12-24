@@ -1,10 +1,11 @@
 "use client";
 
+import { DatePicker } from "@/components/ui/date-picker";
 import { useEditConflict } from "@/features/use-edit-conflict";
 import { useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Decimal from "decimal.js";
-import { useForm, useWatch } from "react-hook-form";
+import { useController, Controller, useForm, useWatch } from "react-hook-form";
 import { donationUpdateSchema, type Donation, type DonationUpdate } from "@hope/shared";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/form";
@@ -86,7 +87,7 @@ function toFormValues(donation: Donation): Values {
 }
 
 function EditForm({ donation, onClose }: { donation: Donation; onClose: () => void }) {
-  const typeRef = useRef<HTMLSelectElement>(null);
+  const typeRef = useRef<HTMLButtonElement>(null);
   const { statuses } = useLookups();
   const campaigns = useCampaigns();
   const client = useQueryClient();
@@ -119,6 +120,8 @@ function EditForm({ donation, onClose }: { donation: Donation; onClose: () => vo
     clearErrors,
     formState: { errors, isSubmitting },
   } = form;
+  const source = useController({ control, name: "source" });
+  const campaign = useController({ control, name: "campaignId" });
   const selection = useProjectChoice(useWatch({ control }), original);
   const minimum = Decimal.max(donation.amountPaid, donation.amountAllocated).toFixed(2);
   const submit = async (values: DonationUpdate) => {
@@ -143,7 +146,6 @@ function EditForm({ donation, onClose }: { donation: Donation; onClose: () => vo
         toastProblem(error, "Couldn't update the donation");
     }
   };
-  const nullable = { setValueAs: (value: string) => value || null };
   return (
     <form
       onSubmit={(event) => void handleSubmit(submit)(event)}
@@ -171,7 +173,11 @@ function EditForm({ donation, onClose }: { donation: Donation; onClose: () => vo
             latest={conflict.latest("donationDate")}
             error={errors.donationDate?.message}
           >
-            {(c) => <Input {...c} type="date" {...register("donationDate")} />}
+            {(c) => <Controller
+              name="donationDate"
+              control={control}
+              render={({ field }) => <DatePicker {...c} required {...field} />}
+            />}
           </Field>
           <Field
             label="Amount"
@@ -202,9 +208,9 @@ function EditForm({ donation, onClose }: { donation: Donation; onClose: () => vo
           <p className="text-xs text-muted">This doesn&apos;t move money between projects.</p>
         </div>
         <DonationFields
-          register={(name) =>
-            register(name, name === "campaignId" || name === "source" ? nullable : undefined)
-          }
+          source={source.field}
+          campaign={campaign.field}
+          register={register}
           errors={errors}
           campaigns={campaigns}
           donation={original}
@@ -220,14 +226,20 @@ function EditForm({ donation, onClose }: { donation: Donation; onClose: () => vo
           error={errors.paymentMode?.message}
         >
           {(c) => (
-            <Select {...c} {...register("paymentMode", nullable)}>
-              <option value="">No payment mode recorded</option>
-              {statuses("payment_mode").map((m) => (
-                <option key={m.code} value={m.code}>
-                  {m.label}
-                </option>
-              ))}
-            </Select>
+            <Controller
+              name="paymentMode"
+              control={control}
+              render={({ field }) => (
+                <Select {...c} {...field} onChange={(value) => field.onChange(value || null)}>
+                  <option value="">No payment mode recorded</option>
+                  {statuses("payment_mode").map((m) => (
+                    <option key={m.code} value={m.code}>
+                      {m.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            />
           )}
         </Field>
       </SheetBody>

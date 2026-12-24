@@ -1,3 +1,5 @@
+import userEvent from "@testing-library/user-event";
+import { chooseOption } from "@/test/controls";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -63,7 +65,7 @@ async function payment() {
   change(/^Purpose/, "School");
   click();
   await screen.findByLabelText(/^Paid via/);
-  change(/^Paid via/, "cash");
+  await chooseOption(userEvent.setup(), screen.getByLabelText(/^Paid via/), "cash");
 }
 async function attach(name = "slip.pdf") {
   const file = new File(["%PDF-1.4"], name, { type: "application/pdf" });

@@ -1,5 +1,7 @@
 "use client";
 
+import { DatePicker } from "@/components/ui/date-picker";
+import { SearchableSelect } from "@/components/ui/combobox";
 import { useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -25,7 +27,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { PagerSkeleton } from "@/components/ui/skeleton";
 import { bffGet } from "@/lib/bff-client";
@@ -265,7 +266,7 @@ export function AuditView() {
           <div className="w-full sm:w-48">
             <Select
               value={params.table}
-              onChange={(event) => void setParams({ table: event.target.value || null })}
+              onChange={next => void setParams({ table: next || null })}
               aria-label="Filter by table"
             >
               <option value="">All records</option>
@@ -277,9 +278,9 @@ export function AuditView() {
             </Select>
           </div>
           <div className="w-full sm:w-40">
-            <Select
+            <SearchableSelect
               value={params.action}
-              onChange={(event) => void setParams({ action: event.target.value || null })}
+              onChange={(next) => void setParams({ action: next || null })}
               aria-label="Filter by action"
             >
               <option value="">All actions</option>
@@ -288,28 +289,26 @@ export function AuditView() {
                   {action.label}
                 </option>
               ))}
-            </Select>
+            </SearchableSelect>
           </div>
-          <label className="flex items-center gap-2 text-sm text-muted">
-            From
-            <Input
-              type="date"
+          <div className="flex items-center gap-2 text-sm text-muted">
+            <label htmlFor="filter-from">From</label>
+            <DatePicker id="filter-from"
               value={filters.from}
               max={filters.to || undefined}
-              onChange={(event) => void setParams({ from: dateParam(event.target.value, month.from) })}
+              onChange={next => void setParams({ from: dateParam(next, month.from) })}
               className="w-40"
             />
-          </label>
-          <label className="flex items-center gap-2 text-sm text-muted">
-            To
-            <Input
-              type="date"
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted">
+            <label htmlFor="filter-to">To</label>
+            <DatePicker id="filter-to"
               value={filters.to}
               min={filters.from || undefined}
-              onChange={(event) => void setParams({ to: dateParam(event.target.value, month.to) })}
+              onChange={next => void setParams({ to: dateParam(next, month.to) })}
               className="w-40"
             />
-          </label>
+          </div>
           {filters.from || filters.to ? (
             <Button
               variant="ghost"

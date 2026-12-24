@@ -1,7 +1,8 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
 import { useRef, useState, type KeyboardEvent } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { ArrowLeft, ArrowRight, FileImage, Play } from "lucide-react";
 import { MEDIA_CAPTION_MAX, uploadsApproveSchema, type ProjectUpload, type UploadsApprove } from "@hope/shared";
 import Link from "@/components/shell/portal-link";
@@ -42,7 +43,7 @@ function Viewer({ item, move, close, decision }: {
 }) {
   const writable = useCan("media:review") && item.status === "pending";
   const { statuses, statusLabel } = useLookups();
-  const { register, handleSubmit, formState: { errors } } = useForm<UploadsApprove["items"][number]>({
+  const { register, control: formControl, handleSubmit, formState: { errors } } = useForm<UploadsApprove["items"][number]>({
     resolver: schemaResolver(uploadsApproveSchema.shape.items.element),
     defaultValues: { id: item.id, stage: item.stage, caption: item.caption ?? "" },
   });
@@ -75,8 +76,19 @@ function Viewer({ item, move, close, decision }: {
           {writable ? (
             <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
               <Field label="Stage" error={errors.stage?.message}>
-                {control => <Select {...control} {...register("stage")}>{statuses("image_stage").map(s =>
-                  <option value={s.code} key={s.code}>{s.label}</option>)}</Select>}
+                {control => <Controller
+                  name="stage"
+                  control={formControl}
+                  render={({ field }) => (
+                    <Select {...control} {...field}>
+                      {statuses("image_stage").map((s) => (
+                        <option value={s.code} key={s.code}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                />}
               </Field>
               <Field label="Caption" optional error={errors.caption?.message}>
                 {control => <Input {...control} {...register("caption")} maxLength={MEDIA_CAPTION_MAX} />}
@@ -122,7 +134,14 @@ export function MediaGrid({ rows, paged }: { rows: ProjectUpload[]; paged: boole
   const groups = groupByProject(rows);
   const files = groups.flat();
   const current = files.find(item => item.id === opened);
-  const decision = useDecision(() => {
+  const decision = useDecision(decided => {
+    if (decided && decided === opened) {
+      setSelection(ids => ids.filter(id => id !== decided));
+      const at = files.findIndex(file => file.id === decided);
+      const remaining = [...files.slice(at + 1), ...files.slice(0, at)];
+      setOpened(remaining.find(file => file.status === "pending")?.id);
+      return;
+    }
     setSelection([]);
     setOpened(undefined);
   });
@@ -217,8 +236,14 @@ export function MediaGrid({ rows, paged }: { rows: ProjectUpload[]; paged: boole
                       <Details item={item} />
                       {writable && item.status === "pending" && (
                         <label className="flex min-h-9 items-center gap-2 border-t border-border pt-2 text-sm">
-                          <input type="checkbox" aria-label={`${position < 0 ? "Select" : "Selected · " + (position + 1)} · ${label} · ${item.caption || sender(item)}`} className="size-5 accent-primary" checked={position >= 0} disabled={busy}
-                            onChange={event => event.target.checked ? select([item]) : setSelection(selection.filter(id => id !== item.id))} />
+                          <Checkbox
+                            aria-label={`${position < 0 ? "Select" : "Selected · " + (position + 1)} · ${label} · ${item.caption || sender(item)}`}
+                            checked={position >= 0}
+                            disabled={busy}
+                            onCheckedChange={(checked) =>
+                              checked ? select([item]) : setSelection(selection.filter((id) => id !== item.id))
+                            }
+                          />
                           {position < 0 ? "Select" : "Selected · " + (position + 1)}
                         </label>
                       )}

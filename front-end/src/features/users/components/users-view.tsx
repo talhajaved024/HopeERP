@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchInput } from "@/components/ui/input";
 import { bffPost } from "@/lib/bff-client";
 import { useState, useSyncExternalStore } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -43,7 +44,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { PagerSkeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toaster";
@@ -497,12 +497,11 @@ export function UsersView() {
               className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
               aria-hidden="true"
             />
-            <Input
-              type="search"
+            <SearchInput
               value={draft}
-              onChange={(event) => {
-                setDraft(event.target.value);
-                commitSearch(event.target.value);
+              onChange={next => {
+                setDraft(next);
+                commitSearch(next);
               }}
               placeholder="Search by name or email"
               aria-label="Search users"
@@ -514,7 +513,7 @@ export function UsersView() {
             <Select
               aria-label="Filter by role"
               value={filters.role}
-              onChange={(event) => void setParams({ role: event.target.value || null })}
+              onChange={next => void setParams({ role: next || null })}
             >
               <option value="">All roles</option>
               {roles.map((role) => (
@@ -528,7 +527,7 @@ export function UsersView() {
             <Select
               aria-label="Filter by status"
               value={status}
-              onChange={(event) => void setParams({ status: event.target.value || null })}
+              onChange={next => void setParams({ status: next || null })}
             >
               <option value="">Any status</option>
               <option value="active">Active</option>

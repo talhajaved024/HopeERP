@@ -1,3 +1,6 @@
+import userEvent from "@testing-library/user-event";
+import { chooseOption } from "@/test/controls";
+import { todayIsoDate } from "@/lib/format";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
@@ -69,7 +72,7 @@ async function payment(registered = true) {
   await donation(registered);
   click();
   await screen.findByLabelText(/^Paid via/);
-  change(/^Paid via/, "cash");
+  await chooseOption(userEvent.setup(), screen.getByLabelText(/^Paid via/), "cash");
 }
 function attach() {
   const file = new File(["%PDF-1.4"], "slip.pdf", { type: "application/pdf" });
@@ -133,19 +136,20 @@ it("checks only the paused number, ignores the earlier reply and drops the greet
 
 it("requires the matching project type, clears it on a new choice and checks installment amounts", async () => {
   await donation();
-  change(/^Project/, "water");
+  await chooseOption(userEvent.setup(), screen.getByLabelText(/^Project/), "water");
   click();
   await screen.findByText("Choose a project type", { selector: "p span" });
-  change(/^Project type/, "water_bottles");
-  change(/^Project\s*Optional$/, "gaza");
+  await chooseOption(userEvent.setup(), screen.getByLabelText(/^Project type/), "water_bottles");
+  await waitFor(() => expect(screen.getByLabelText(/^Project type/)).not.toHaveAttribute("aria-invalid", "true"));
+  await chooseOption(userEvent.setup(), screen.getByLabelText(/^Project\s*Optional$/), "gaza");
   expect(screen.queryByLabelText(/^Project type/)).toBeNull();
   click();
   await screen.findByLabelText(/^Paid via/);
   expect(screen.getByLabelText(/^Amount paid/)).toHaveValue("1350.50");
   expect(screen.getByLabelText(/^Amount paid/)).toHaveAttribute("readonly");
-  change(/^Payment mode/, "installment");
+  await chooseOption(userEvent.setup(), screen.getByLabelText(/^Payment mode/), "installment");
   change(/^Amount paid/, "1350.50");
-  change(/^Paid via/, "cash");
+  await chooseOption(userEvent.setup(), screen.getByLabelText(/^Paid via/), "cash");
   change(/^Reference No/, "ref456");
   attach();
   await screen.findByText(/Uploaded/);
@@ -180,9 +184,14 @@ it("requires a proof and reference, retains the file and key on 409 and network 
       return HttpResponse.json({ received: true });
     }),
   );
-  await payment();
+  await donation();
+  click();
+  const method = await screen.findByLabelText(/^Paid via/);
   click();
   await screen.findByText("Add your payment proof.");
+  expect(method).toHaveAttribute("aria-invalid", "true");
+  await chooseOption(userEvent.setup(), method, "cash");
+  await waitFor(() => expect(method).not.toHaveAttribute("aria-invalid", "true"));
   expect(screen.getByText(/Enter the reference number/)).toBeVisible();
   await review();
   click("Send donation");
@@ -204,7 +213,13 @@ it("requires a proof and reference, retains the file and key on 409 and network 
   expect(requests[2]).toMatchObject({
     csrf: null,
     credentials: "omit",
-    body: { token, amount: "1350.50", proofKey: key, payment: { transactionRef: "TRX-010" } },
+    body: {
+      token,
+      amount: "1350.50",
+      proofKey: key,
+      paymentMode: "full",
+      payment: { method: "cash", amount: "1350.50", paymentDate: todayIsoDate(), transactionRef: "TRX-010" },
+    },
   });
   expect(requests[2]?.body).not.toHaveProperty("donor");
   click("Send another donation");
@@ -282,7 +297,7 @@ it("holds a send until Retry-After expires and gives the next donation a fresh k
   change(/^Amount/, "725");
   click();
   await screen.findByLabelText(/^Paid via/);
-  change(/^Paid via/, "cash");
+  await chooseOption(userEvent.setup(), screen.getByLabelText(/^Paid via/), "cash");
   await review();
   click("Send donation");
   await screen.findByText(/Thank you/);

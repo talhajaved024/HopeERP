@@ -289,7 +289,7 @@ export function ReceiptsView() {
           <div className="w-full sm:w-48">
             <Select
               value={params.status}
-              onChange={(event) => void setParams({ status: event.target.value || null })}
+              onChange={next => void setParams({ status: next || null })}
               aria-label="Filter by status"
             >
               <option value="">All statuses</option>

@@ -155,12 +155,7 @@
     outline: 2px solid var(--primary);
     outline-offset: 2px;
   }
-  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), summary, select {
-    cursor: pointer;
-  }
-  /* The browser already chooses the calendar icon for the current color-scheme. */
-  input[type="date"]::-webkit-calendar-picker-indicator {
-    opacity: .85;
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]) {
     cursor: pointer;
   }
 }

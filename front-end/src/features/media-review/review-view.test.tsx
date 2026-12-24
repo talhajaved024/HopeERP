@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/controls";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -96,7 +97,7 @@ it("navigates from the keyboard, ignores typed shortcuts and submits an edited s
   await screen.findByRole("dialog");
   expect(screen.getByLabelText(/Caption/)).toHaveValue("Photo 1");
   await user.keyboard("{ArrowLeft}");
-  await user.selectOptions(screen.getByLabelText("Stage"), "before");
+  await chooseOption(user, screen.getByLabelText("Stage"), "before");
   const caption = screen.getByLabelText(/Caption/);
   await user.clear(caption);
   await user.type(caption, "Garden");
@@ -146,4 +147,35 @@ it("rejects a family only with a reason and keeps the project filter", async () 
   await user.type(screen.getByLabelText(/Reason/), "Please check the count");
   await user.click(button("Reject"));
   await waitFor(() => expect(writes).toHaveBeenCalledWith({ note: "Please check the count" }));
+});
+
+it("advances after either decision, preserves other selections and closes after the last", async () => {
+  let waiting = [...rows];
+  function remove(id: string) {
+    waiting = waiting.filter(file => file.id !== id);
+    return list([]);
+  }
+  server.use(
+    http.get(media, () => list(waiting)),
+    http.post(media + "/approve", async ({ request }) => remove((await request.json() as { items: { id: string }[] }).items[0]!.id)),
+    http.post(media + "/reject", async ({ request }) => remove((await request.json() as { ids: string[] }).ids[0]!)),
+  );
+  const { user } = show();
+  const checks = await screen.findAllByRole("checkbox");
+  await user.click(checks[0]!);
+  await user.click(checks[2]!);
+  await user.click(screen.getByRole("button", { name: /Open.*Photo 0/ }));
+  await user.click(button("Approve"));
+  await waitFor(() => expect(screen.getByLabelText(/Caption/)).toHaveValue("Photo 1"));
+  await user.click(button("Reject…"));
+  await user.type(screen.getByLabelText(/Reason/), "Unclear");
+  await user.click(button("Reject"));
+  await waitFor(() => expect(screen.getByLabelText(/Caption/)).toHaveValue("Photo 2"));
+  await user.keyboard("{Escape}");
+  expect(await screen.findByRole("checkbox")).toBeChecked();
+  expect(button("Approve 1")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: /Open.*Photo 2/ }));
+  await user.click(button("Approve"));
+  await screen.findByText("No photos or videos match these filters.");
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

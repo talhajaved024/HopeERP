@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/controls";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -176,7 +177,7 @@ describe("Admin → Lookups", () => {
     const select = screen.getByLabelText("Serial");
     await user.type(name, "H-Full");
     expect(select).toHaveValue("H");
-    await user.selectOptions(select, "M");
+    await chooseOption(user, select, "M");
     await user.clear(name);
     await user.type(name, "Solar");
     expect(select).toHaveValue("M");
@@ -191,7 +192,7 @@ describe("Admin → Lookups", () => {
     const editing = await screen.findByLabelText("Serial");
     expect(editing).toHaveValue("M");
     expect(editing).toHaveAccessibleDescription("Applies to projects added from now on.");
-    await user.selectOptions(editing, "");
+    await chooseOption(user, editing, "");
     await user.click(button("Save changes"));
     await waitFor(() => expect(group("Water").queryByText("FM")).toBeNull());
     expect(api.updateLookupItem).toHaveBeenCalledWith(
@@ -251,14 +252,18 @@ describe("Admin → Lookups", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Choose project for Pump" }));
     const parent = await screen.findByRole("combobox", { name: "Project" });
+    await user.click(parent);
     expect(screen.getByRole("option", { name: "Gaza (switched off)" })).toBeVisible();
-    await user.selectOptions(parent, "water");
+    await user.keyboard("{Escape}");
+    await chooseOption(user, parent, "water");
     await user.click(button("Save changes"));
     await waitFor(() => expect(screen.queryByText("Not linked yet")).toBeNull());
     await user.click(group("Water").getByRole("button", { name: "Edit Pump" }));
     await screen.findByRole("dialog");
+    await user.click(screen.getByRole("combobox", { name: "Project" }));
     expect(screen.queryByRole("option", { name: "Choose project" })).toBeNull();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Project" }), "gaza");
+    await user.keyboard("{Escape}");
+    await chooseOption(user, screen.getByRole("combobox", { name: "Project" }), "gaza");
     await user.type(screen.getByLabelText(/^Name/), " A");
     await user.click(button("Save changes"));
     await waitFor(() => expect(group("Gaza").getByText("Pump A")).toBeVisible());

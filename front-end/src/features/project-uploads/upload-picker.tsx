@@ -1,5 +1,6 @@
 "use client";
 
+import { Progress } from "@/components/ui/progress";
 import { useCallback, useRef, useState } from "react";
 import { Camera, Film, Images, Send } from "lucide-react";
 import {
@@ -97,7 +98,7 @@ export function UploadPicker({ labels, target, desktop }: { labels: StageLabels;
           {state === "queued" && <span role="status">Waiting to send…</span>}
           {state === "sending" && (
             <div className="flex items-center gap-2 tabular-nums">
-              <progress className="min-w-0 flex-1" aria-label={file.name} max={100} value={progress} />{progress}%
+              <Progress className="min-w-0 flex-1" aria-label={file.name} max={100} value={progress} />{progress}%
             </div>
           )}
           <div className="flex justify-end gap-2">

@@ -5,6 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { UpdateProvider } from "@/components/app-update";
+import { PageNonce } from "@/components/ui/nonce";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getQueryClient } from "@/lib/query-client";
@@ -24,7 +25,9 @@ export function Providers({ children, nonce }: { children: ReactNode; nonce?: st
       <QueryClientProvider client={queryClient}>
         <NuqsAdapter>
           <UpdateProvider>
-            <TooltipProvider delayDuration={250}>{children}</TooltipProvider>
+            <PageNonce value={nonce}>
+              <TooltipProvider delayDuration={250}>{children}</TooltipProvider>
+            </PageNonce>
           </UpdateProvider>
         </NuqsAdapter>
         <Toaster />

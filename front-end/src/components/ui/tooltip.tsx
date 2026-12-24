@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { cn } from "@/lib/utils";
 
@@ -42,5 +42,32 @@ export function Tooltip({
       <TooltipTrigger asChild>{children}</TooltipTrigger>
       <TooltipContent side={side}>{label}</TooltipContent>
     </TooltipRoot>
+  );
+}
+
+/** Explanation or full text that also opens on tap and keyboard focus. */
+export function TextTooltip({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <TooltipProvider delayDuration={250}>
+      <TooltipRoot open={open} onOpenChange={setOpen}>
+        <TooltipTrigger
+          type="button"
+          className={cn("min-h-6 min-w-6 text-start", className)}
+          onClick={() => setOpen(true)}
+        >
+          {children}
+        </TooltipTrigger>
+        <TooltipContent className="[overflow-wrap:anywhere]">{label}</TooltipContent>
+      </TooltipRoot>
+    </TooltipProvider>
   );
 }

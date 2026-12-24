@@ -1,5 +1,6 @@
 "use client";
 
+import { RadioGroup, Radio } from "@/components/ui/radio-group";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -109,33 +110,31 @@ function Decision({ submission: s }: { submission: DonationSubmission }) {
                   ? "This email belongs to a registered donor."
                   : "Several donors have this phone number."}
               </legend>
-              {s.matches.map((match) => (
-                <div key={match.donorId} className="flex flex-wrap items-center gap-x-2">
-                  {canAccept && (
-                    <label className="inline-flex min-h-8 cursor-pointer items-center gap-2">
-                      <input
-                        type="radio"
-                        name="donor"
-                        checked={choice === match.donorId}
-                        onChange={() => choose(match.donorId)}
-                      />
-                      {email ? "Same person" : "Choose " + match.donorCode}
-                    </label>
-                  )}
-                  <DonorLink match={match} />
-                </div>
-              ))}
-              {email && canAccept && (
-                <label className="flex min-h-8 cursor-pointer items-center gap-2">
-                  <input
-                    type="radio"
-                    name="donor"
-                    checked={withoutEmail}
-                    onChange={() => choose("without-email")}
-                  />{" "}
-                  Someone else: add without the email address
-                </label>
-              )}
+              <RadioGroup
+                name="donor"
+                aria-label="Donor"
+                value={choice}
+                disabled={!canAccept || accept.isPending}
+                onValueChange={choose}
+                className="space-y-2"
+              >
+                {s.matches.map((match) => (
+                  <div key={match.donorId} className="flex flex-wrap items-center gap-x-2">
+                    {canAccept && (
+                      <label className="inline-flex min-h-8 cursor-pointer items-center gap-2">
+                        <Radio value={match.donorId} />
+                        {email ? "Same person" : "Choose " + match.donorCode}
+                      </label>
+                    )}
+                    <DonorLink match={match} />
+                  </div>
+                ))}
+                {email && canAccept && (
+                  <label className="flex min-h-8 cursor-pointer items-center gap-2">
+                    <Radio value="without-email" /> Someone else: add without the email address
+                  </label>
+                )}
+              </RadioGroup>
             </fieldset>
           ) : first ? (
             <p>

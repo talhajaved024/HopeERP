@@ -1,5 +1,7 @@
 "use client";
 
+import { RadioGroup, Radio } from "@/components/ui/radio-group";
+import { Collapsible } from "@/components/ui/collapsible";
 import { useReadOnly } from "@/components/shell/session-context";
 import { useLookups } from "@/components/shell/lookups-context";
 import { useRef, useState, type ReactNode } from "react";
@@ -180,39 +182,31 @@ function Report({ batch, report }: { batch: ImportBatch; report: ImportReport })
                       {review.rows === 1 ? "row" : "rows"}
                     </span>
                   </legend>
-                  <div className="flex flex-col gap-2">
+                  <RadioGroup
+                    aria-label={review.name}
+                    name={`review-${review.key}`}
+                    className="flex flex-col gap-2"
+                    value={decisions[review.key] ?? ""}
+                    onValueChange={(value) => setDecisions((d) => ({ ...d, [review.key]: value }))}
+                  >
                     {review.candidates.map((candidate) => (
                       <label key={candidate.id} className="flex items-start gap-2.5 text-sm">
-                        <input
-                          type="radio"
-                          name={`review-${review.key}`}
-                          checked={decisions[review.key] === candidate.id}
-                          onChange={() =>
-                            setDecisions((d) => ({ ...d, [review.key]: candidate.id }))
-                          }
-                          className="mt-0.5 size-4 accent-primary"
-                        />
+                        <Radio value={candidate.id} />
                         <span>
                           Same person as <span className="font-medium">{candidate.fullName}</span>{" "}
                           <CodeText className="text-xs text-muted">{candidate.donorCode}</CodeText>
                           <span className="block text-xs text-muted">
-                            {candidate.email ?? "No email on file"} ·{" "}
-                            {Math.round(candidate.similarity * 100)}% name match
+                            {candidate.email ?? "No email on file"} · {Math.round(candidate.similarity * 100)}%
+                            name match
                           </span>
                         </span>
                       </label>
                     ))}
                     <label className="flex items-start gap-2.5 text-sm">
-                      <input
-                        type="radio"
-                        name={`review-${review.key}`}
-                        checked={decisions[review.key] === NEW}
-                        onChange={() => setDecisions((d) => ({ ...d, [review.key]: NEW }))}
-                        className="mt-0.5 size-4 accent-primary"
-                      />
+                      <Radio value={NEW} />
                       <span>A different person — create a new donor</span>
                     </label>
-                  </div>
+                  </RadioGroup>
                 </fieldset>
               </li>
             ))}
@@ -450,10 +444,7 @@ export function ImportView() {
                 />
               </div>
 
-              <details className="text-sm">
-                <summary className="cursor-pointer rounded-sm font-medium">
-                  Columns the file can have
-                </summary>
+              <Collapsible className="text-sm" triggerClassName="cursor-pointer rounded-sm font-medium" label="Columns the file can have">
                 <ul className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
                   {IMPORT_COLUMNS.map((column) => (
                     <li key={column.key}>
@@ -473,7 +464,7 @@ export function ImportView() {
                   payment is recorded only when “Payment amount” is filled in. Currency defaults to
                   PKR.
                 </p>
-              </details>
+              </Collapsible>
             </CardContent>
           )}
         </Card>

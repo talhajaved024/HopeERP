@@ -1,5 +1,7 @@
 "use client";
 
+import { Slider } from "@/components/ui/slider";
+import { SearchableSelect } from "@/components/ui/combobox";
 import { useId, useState } from "react";
 import { isProjectClosed, type Donation, type Project } from "@hope/shared";
 import { Button } from "@/components/ui/button";
@@ -8,7 +10,6 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Field, FormAlert } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Money } from "@/components/ui/money";
-import { Select } from "@/components/ui/select";
 import { toast } from "@/components/ui/toaster";
 import { toastProblem } from "@/lib/form-errors";
 import { formatMoney } from "@/lib/format";
@@ -115,14 +116,19 @@ function SplitForm({ target, projects, onClose }: { target: SplitTarget; project
         ) : null}
         <Field label="Project" required hint={!query.isFetching && !query.hasNextPage && eligible.length === 0 ? `No open project is budgeted in ${donation.currency}.` : undefined}>
           {(control) => (
-            <Select {...control} value={projectId} onChange={(event) => setProjectId(event.target.value)} autoFocus={!target.projectId}>
+            <SearchableSelect
+              {...control}
+              value={projectId}
+              onChange={(next) => setProjectId(next)}
+              autoFocus={!target.projectId}
+            >
               <option value="">Choose a project…</option>
               {eligible.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.projectCode} — {p.title}
                 </option>
               ))}
-            </Select>
+            </SearchableSelect>
           )}
         </Field>
 
@@ -154,19 +160,18 @@ function SplitForm({ target, projects, onClose }: { target: SplitTarget; project
         </Field>
 
         <div>
-          <label htmlFor={sliderId} className="flex items-baseline justify-between gap-3 text-sm">
+          <label id={sliderId} className="flex items-baseline justify-between gap-3 text-sm">
             <span className="font-medium">Share of the unallocated balance</span>
             <span className="tabular text-muted">{split.percent}%</span>
           </label>
-          <input
-            id={sliderId}
-            type="range"
+          <Slider
+            aria-labelledby={sliderId}
             min={0}
             max={100}
             step={5}
             value={split.percent}
-            onChange={(event) => setAmount(shareOf(donation.amountUnallocated, Number(event.target.value)))}
-            className="mt-2 w-full accent-primary"
+            onChange={(next) => setAmount(shareOf(donation.amountUnallocated, next))}
+            className="mt-2"
           />
         </div>
 

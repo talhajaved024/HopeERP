@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/controls";
 import { useState } from "react";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -65,7 +66,7 @@ it.each(["projects", "vendors"])(
     const project = path === "projects";
     renderWithQuery(<Forms project={project} />);
     async function fill() {
-      if (project) await user.selectOptions(await screen.findByLabelText(/^Title/), "Water");
+      if (project) await chooseOption(user, await screen.findByLabelText(/^Title/), "Water");
       else {
         await user.type(await screen.findByLabelText(/^Name/), "Ocean");
         await user.type(screen.getByLabelText(/^Phone/), "03001234567");

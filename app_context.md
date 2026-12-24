@@ -3253,3 +3253,62 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - The code, its files and its download can no longer be opened without signing in (all answer 404). The owner's PC still reads the repository.
 - The server's update check ran without an error after the switch, so it reads the private repository with its own read-only key. The live site is unchanged (`983c9a5`).
 - **Not verified:** a full deployment, and GitHub's checks on the smaller machines. The next push shows both.
+
+## 2026-12-23 — Shared portal controls and continuous media review (FE-021)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-021-ui-kit-controls.md`.**
+
+### Behaviour
+- Staff, donors, vendors and public visitors now use the shared controls. Short lists open a dropdown. Long lists can be searched. Forms keep saved choices while options load and preserve empty options.
+- Type `23/12/2026` or `23 Dec 2026`, or open a Sunday-first calendar with month, year, Today and optional Clear. Invalid text stays visible and blocks Save. Form values, filters and requests stay `YYYY-MM-DD`. The calendar loads on first open.
+- An open video keeps playing on the same link across list refreshes. It can switch to a renewed link after an error. Approving or rejecting in Review advances to another waiting file in the current grid, closes after the last and keeps the other selections.
+
+### Files
+- `front-end/src/components/ui/` contains the list, calendar, date text, selection, slider, progress, disclosure, input and tooltip controls. `src/app/providers.tsx` passes the page nonce to Select. `src/instrumentation-client.ts` puts Zod in interpreted mode to avoid a dynamic code probe under the existing CSP.
+- Migrated forms and filters under `front-end/src/features/`, plus `src/components/whatsapp-number-field.tsx` and `src/styles/globals.css`. Playback and review changes are in `project-uploads/signed-video.tsx`, `preview.tsx`, the donor media gallery and `media-review/`.
+- Updated `front-end/eslint.config.mjs`, `front-end/AGENTS.md`, `front-end/package.json`, `package-lock.json`, `hope-erp/docs/01-frontend.md`, the handoff and index. The only new direct dependency is `react-day-picker` 10.0.3.
+
+### Tests
+- Front-end and shared typechecks and front-end lint passed. All 581 unit tests in 73 files and 52 browser tests passed. Added kit and playback tests, updated request and review checks, and shared option and date helpers in `src/test/controls.ts` and `e2e/helpers.ts`.
+- `e2e/03-screens.spec.ts` checks open lists and calendars in both themes at 360 and 1280 px, focus, filter links and Back. `perf/controls.spec.ts` checks the production CSP, viewport nonce and on-demand loading.
+- The production controls test passed. The performance command exited 1 because all 13 routes exceeded the 170 kB JavaScript target both before and after. First-load JavaScript increased by 1.9–21.3 kB, most on Audit. Paint and layout shift passed on every route (highest LCP 372 ms, highest CLS 0.019). Per-route measurements are in the FE-021 report.
+
+### Not verified, and things to know
+- Checked Chromium and screenshots on the disposable stack. No physical phone, Firefox, Safari, screen reader or live converted video across a real link change. The review viewer stays on its current page of files.
+- No CSP changes, API changes, shared schema changes or seed changes. FE-020 remains separate.
+
+## 2026-12-23 — FE-021 reviewed: one change requested (FE-021b)
+
+**By Claude Code.**
+
+- **Accepted on review:** the shared controls, the two video and review follow-ups from FE-019, and the unchanged security policy. My own runs: 581 unit tests, 52 of 52 browser tests, typechecks, lint, and the production check of the controls. I also opened New donation and the public donation form (360 px) on a production build: nothing was blocked.
+- **Sent back:** correcting only the day or month of an existing date gives a wrong text (23 to 15 shows `01/12/20265`). Save refuses that text. Handoff `team/handoffs/FE-021b-date-editing.md` has the cases and a tried solution.
+- FE-021 stays uncommitted until FE-021b is accepted. FE-020 comes after it.
+- **Not checked:** a real phone, Safari, Firefox and screen readers.
+
+## 2026-12-23 — Editing part of an existing date (FE-021b)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-021b-date-editing.md`.**
+
+### Behaviour
+- Editing just the day or month keeps the cursor in place. Valid dates still update the form or filter immediately. Leaving the field formats them as `DD/MM/YYYY`. Invalid text stays visible and blocks Save.
+
+### Files
+- Updated `front-end/src/components/ui/date-picker.tsx`, its adjacent `date-picker.test.tsx`, the Audit test in `front-end/e2e/03-screens.spec.ts`, the FE-021b handoff and its index.
+
+### Tests
+- Both typechecks and lint passed. All 593 unit tests and all 52 browser tests passed. The new tests use selections, Delete and Backspace on existing dates, check required and optional fields and verify the Audit filter URL after keyboard editing.
+
+### Not verified, and things to know
+- Browser checks used Chromium with the disposable API. No physical phone, Safari or Firefox check. FE-021 remains uncommitted for review.
+
+## 2026-12-24 — FE-021 and FE-021b accepted
+
+**By Claude Code.**
+
+- **Accepted:** the shared controls in every portal, and the fix for editing part of a date.
+- **My own checks on the final code:** 593 unit tests, 52 of 52 browser tests (8.5 minutes), both typechecks and lint. Six ways of editing an existing date, run on the real field in Chromium, all give the wanted date.
+- **An earlier browser run on 2026-12-23 was not counted.** The PC went into standby several times, and four tests failed around those moments. The run above had no standby and no failures.
+- **Known:** all 13 measured routes stay above the 170 kB JavaScript target, as before FE-021 (now 322 to 450 kB). A separate clean-up is suggested after the release.
+- **Not checked:** a real phone, Safari, Firefox and screen readers.
+- Next: FE-020.

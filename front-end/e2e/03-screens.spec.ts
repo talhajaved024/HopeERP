@@ -1,11 +1,10 @@
 import { COOKIE_VENDOR_ACCESS } from "@hope/shared";
-import { vendorAccounts } from "./helpers";
 import { reviewInBrowser } from "./media-review";
 import { vendorImages } from "./vendor-images";
 import { randomUUID } from "node:crypto";
 import { invitationPath } from "./invitation";
 import { expect, test, type Page } from "@playwright/test";
-import { accessibilityProblems, bffPost, donorAccount, donorSignIn, enterStaffPassword, expectAccessible, finishMfaSetup, signIn } from "./helpers";
+import { chooseOption, typeDate, vendorAccounts, accessibilityProblems, bffPost, donorAccount, donorSignIn, enterStaffPassword, expectAccessible, finishMfaSetup, signIn } from "./helpers";
 
 /**
  * Accessibility sweep (build plan M7.4): every screen is scanned with axe for WCAG 2.2 A/AA,
@@ -117,7 +116,7 @@ test("donation form, staff review, acceptance and a returning donor", async ({ b
         await expect(visitor.getByText("Add your payment proof.")).toBeVisible();
         await expect(visitor.getByLabel("Reference No.")).toHaveAttribute("aria-invalid", "true");
       }
-      await visitor.getByLabel("Paid via").selectOption({ index: 1 });
+      await chooseOption(visitor.getByLabel("Paid via"), { index: 1 });
       await visitor.getByLabel("Reference No.").fill(returning ? "trX 01501" : reference);
       await expect(visitor.getByLabel("Paid via")).not.toHaveAttribute("aria-invalid", "true");
       await expect(visitor.getByLabel("Reference No.")).not.toHaveAttribute("aria-invalid", "true");
@@ -223,7 +222,7 @@ test("donor portal submission, staff decision and refreshed donations", async ({
         await expect(donor.getByText("Add your payment proof.")).toBeVisible();
         await expect(donor.getByLabel("Reference No.")).toHaveAttribute("aria-invalid", "true");
       }
-      await donor.getByLabel("Paid via").selectOption({ index: 1 });
+      await chooseOption(donor.getByLabel("Paid via"), { index: 1 });
       await donor.getByLabel("Reference No.").fill("PORTAL-01601");
       await donor.locator("input[type=file]").setInputFiles(file);
       await expect(donor.getByText("Uploaded", { exact: true })).toBeVisible();
@@ -278,6 +277,69 @@ test("donor portal submission, staff decision and refreshed donations", async ({
     }
   } finally {
     await donor.context().close();
+  }
+});
+
+test("kit lists and calendars fit both widths and keep the date filters", async ({}, info) => {
+  test.setTimeout(180_000);
+  const size = page.viewportSize();
+  page.setDefaultTimeout(15_000);
+  try {
+    await page.goto("/admin/audit?from=2024-02-01&to=2024-02-29");
+    const from = page.getByRole("textbox", { name: "From", exact: true });
+    await expect(from).toHaveValue("01/02/2024");
+    const controls = {
+      select: page.getByRole("combobox", { name: "Filter by table" }),
+      search: page.getByRole("combobox", { name: "Filter by action" }),
+      calendar: page.getByRole("button", { name: "Open calendar" }).first(),
+    };
+    for (const theme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of [1280, 360]) {
+        await page.setViewportSize({ width, height: 800 });
+        // Radix closes Select on window resize. Wait until the new viewport has painted.
+        await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+        for (const [label, control] of Object.entries(controls)) {
+          await control.focus();
+          await control.press("Enter");
+          const popup = label === "select" ? page.getByRole("listbox") : page.getByRole("dialog");
+          await expect(popup).toBeVisible();
+          if (label === "calendar") await expect(page.getByRole("grid")).toBeVisible();
+          await expectAccessible(page, [label, theme, width].join(" "));
+          const box = await popup.boundingBox();
+          expect(box!.x).toBeGreaterThanOrEqual(0);
+          expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+          if (process.env.KIT_SCREENSHOTS)
+            await page.screenshot({ path: info.outputPath(`kit-${label}-${theme}-${width}.png`) });
+          await page.keyboard.press("Escape");
+          await expect(popup).toHaveCount(0);
+          await expect(control).toBeFocused();
+        }
+      }
+    }
+    await from.press("Home");
+    await from.press("Shift+ArrowRight");
+    await from.press("Shift+ArrowRight");
+    await from.press("1");
+    await expect(from).toHaveValue("1/02/2024");
+    await from.press("5");
+    await expect(from).toHaveValue("15/02/2024");
+    await expect(page).toHaveURL(/from=2024-02-15/);
+    await from.press("Tab");
+    await expect(from).toHaveValue("15/02/2024");
+    await typeDate(from, "2024-02-09");
+    await expect(page).toHaveURL(/from=2024-02-09/);
+    await page.getByRole("button", { name: "All dates" }).click();
+    await expect(from).toHaveValue("");
+    await expect(page).toHaveURL(/from=any/);
+    await expect(page).toHaveURL(/to=any/);
+    await page.goto("/dashboard");
+    await page.goBack();
+    await expect(from).toHaveValue("");
+  } finally {
+    page.setDefaultTimeout(0);
+    if (size) await page.setViewportSize(size);
+    await page.emulateMedia({ colorScheme: "light" });
   }
 });
 
@@ -530,7 +592,7 @@ test("project groups and Edit type are accessible on desktop and phone", async (
           await water.getByRole("button", { name: "Edit Water Bottles" }).click();
         }
         const dialog = page.getByRole("dialog", { name: "Edit type" });
-        await expect(dialog.getByLabel("Project")).toHaveValue("water");
+        await expect(dialog.getByLabel("Project")).toHaveAttribute("value", "water");
         await expectAccessible(page, "Edit type " + label);
         await dialog.getByRole("button", { name: "Cancel" }).click();
         await expect(dialog).toBeHidden();
@@ -680,8 +742,14 @@ test("donation project choices and the serial picker are accessible", async () =
     await page.getByPlaceholder("Search donors by name, code or full email").fill("Bilal Ahmed");
     await page.getByRole("option", { name: /Bilal Ahmed/ }).first().click();
     await sheet.getByRole("button", { name: "Continue" }).click();
-    await sheet.getByRole("combobox", { name: /^Project Optional/ }).selectOption({ label: "Water" });
-    await sheet.getByLabel("Project Type").selectOption({ label: "H-Full" });
+    await sheet.getByRole("button", { name: "Open calendar" }).click();
+    await expect(page.getByRole("grid")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Calendar" })).toHaveCount(0);
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Open calendar" })).toBeFocused();
+    await chooseOption(sheet.getByRole("combobox", { name: /^Project Optional/ }), { label: "Water" });
+    await chooseOption(sheet.getByLabel("Project Type"), { label: "H-Full" });
     const picker = sheet.getByRole("combobox", { name: /Which project/ });
     for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme });

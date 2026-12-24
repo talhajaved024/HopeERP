@@ -1,9 +1,10 @@
 "use client";
 
+import { RadioGroup, Radio } from "@/components/ui/radio-group";
 import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ShieldCheck } from "lucide-react";
-import { useForm, useWatch } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import {
   STAFF_INVITE_TTL_MINUTES,
   userCreateSchema,
@@ -107,21 +108,36 @@ function NewUserForm({ onClose }: { onClose: () => void }) {
               *
             </span>
           </legend>
-          {roles.map(({ code: value, label, description }) => (
-            <label
-              key={value}
-              className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-input border px-3 py-2.5 transition-colors hover:bg-muted",
-                role === value ? "border-primary ring-4 ring-ring" : "border-border",
-              )}
-            >
-              <input type="radio" value={value} className="mt-1 size-4 shrink-0 accent-[var(--primary-solid)]" {...register("role")} />
-              <span className="min-w-0">
-                <span className="block text-sm font-medium">{label}</span>
-                <span className="block text-xs text-muted">{description}</span>
-              </span>
-            </label>
-          ))}
+          <Controller
+            control={control}
+            name="role"
+            render={({ field }) => (
+              <RadioGroup
+                aria-label="Role"
+                name={field.name}
+                value={field.value}
+                onValueChange={field.onChange}
+                onBlur={field.onBlur}
+                className="grid gap-2"
+              >
+                {roles.map(({ code: value, label, description }) => (
+                  <label
+                    key={value}
+                    className={cn(
+                      "flex cursor-pointer items-start gap-3 rounded-input border px-3 py-2.5 transition-colors hover:bg-muted",
+                      role === value ? "border-primary ring-4 ring-ring" : "border-border",
+                    )}
+                  >
+                    <Radio value={value} ref={value === (role || roles[0]?.code) ? field.ref : undefined} />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">{label}</span>
+                      <span className="block text-xs text-muted">{description}</span>
+                    </span>
+                  </label>
+                ))}
+              </RadioGroup>
+            )}
+          />
           {errors.role ? <FieldError>Choose a role</FieldError> : null}
           {chosenRole?.mfaRequired ? (
             <p role="status" className="flex items-start gap-1.5 text-xs text-muted">

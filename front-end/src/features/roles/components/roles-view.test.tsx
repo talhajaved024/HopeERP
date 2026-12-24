@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/controls";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -76,7 +77,7 @@ describe("Admin → Roles", () => {
     const user = userEvent.setup({ delay: null });
 
     const select = await screen.findByRole("combobox", { name: "Records Manager Operations sees" });
-    await user.selectOptions(select, "all");
+    await chooseOption(user, select, "all");
     const dialog = screen.getByRole("alertdialog");
     expect(dialog).toHaveTextContent("2 accounts with this role will see every donor's contact details");
     // A role that manages users can also open views of other portals once it sees all.
@@ -97,9 +98,11 @@ describe("Admin → Roles", () => {
     show();
     const user = userEvent.setup({ delay: null });
     const select = await screen.findByRole("combobox", { name: `Records ${label} sees` });
-    expect(within(select).getByRole("option", { name: "Shared within the role" })).toHaveValue("role");
+    await user.click(select);
+    expect(screen.getByRole("option", { name: "Shared within the role" })).toHaveAttribute("data-option", "role");
+    await user.keyboard("{Escape}");
     expect(select).toHaveValue(dataScope === "own" ? "role" : "own");
-    await user.selectOptions(select, dataScope);
+    await chooseOption(user, select, dataScope);
     const dialog = screen.getByRole("alertdialog");
     expect(dialog).toHaveTextContent(copy);
     expect(api.updateRoleScope).not.toHaveBeenCalled();
@@ -110,7 +113,7 @@ describe("Admin → Roles", () => {
   it("changes nothing when the confirmation is cancelled", async () => {
     show();
     const user = userEvent.setup({ delay: null });
-    await user.selectOptions(await screen.findByRole("combobox", { name: "Records Finance sees" }), "all");
+    await chooseOption(user, await screen.findByRole("combobox", { name: "Records Finance sees" }), "all");
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
     expect(api.updateRoleScope).not.toHaveBeenCalled();
     expect(screen.getByRole("combobox", { name: "Records Finance sees" })).toHaveValue("own");

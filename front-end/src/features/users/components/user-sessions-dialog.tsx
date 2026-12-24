@@ -1,5 +1,6 @@
 "use client";
 
+import { TextTooltip } from "@/components/ui/tooltip";
 import { LogOut, MonitorSmartphone } from "lucide-react";
 import type { AdminUser } from "@hope/shared";
 import { QueryError } from "@/components/query-error";
@@ -103,9 +104,12 @@ function SessionsBody({
                   <MonitorSmartphone className="size-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 text-sm">
-                  <p className="font-medium" title={session.userAgent ?? undefined}>
+                  <TextTooltip
+                    className="font-medium"
+                    label={session.userAgent || describeUserAgent(session.userAgent)}
+                  >
                     {describeUserAgent(session.userAgent)}
-                  </p>
+                  </TextTooltip>
                   <p className="text-xs text-muted">
                     <span className="tabular font-mono">{session.ipAddress ?? "Unknown IP"}</span> · signed in{" "}
                     {formatDateTime(session.createdAt)} · expires {formatDateTime(session.expiresAt)}

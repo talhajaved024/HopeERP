@@ -32,7 +32,7 @@ export function WhatsappNumberField({ numbers, value, onChange, onRetry, checkin
               {...field}
               value={selected?.id ?? ""}
               disabled={disabled || unavailable}
-              onChange={(event) => onChange(event.target.value)}
+              onChange={next => onChange(next)}
             >
               {!selected && <option value="" disabled>Choose a number</option>}
               {numbers.map((number) => (

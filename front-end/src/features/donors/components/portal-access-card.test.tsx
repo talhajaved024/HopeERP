@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/controls";
 import { screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -163,7 +164,7 @@ it("links the pending count and donor, pages by cursor and resets when filtering
   expect(screen.getByRole("link", { name: /Ali/ })).toHaveAttribute("href", "/donors/d1");
   await user.click(screen.getByRole("button", { name: /Next/ }));
   await waitFor(() => expect(requests).toHaveBeenCalledWith({ status: "pending", cursor: "next", limit: "20" }));
-  await user.selectOptions(screen.getByRole("combobox"), "confirmed");
+  await chooseOption(user, screen.getByRole("combobox"), "confirmed");
   expect(await screen.findByText("No portal requests")).toBeVisible();
   expect(requests).toHaveBeenLastCalledWith({ status: "confirmed", limit: "20" });
 });

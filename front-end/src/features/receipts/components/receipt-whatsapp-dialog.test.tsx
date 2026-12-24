@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/controls";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
@@ -99,7 +100,7 @@ it("shows the masked recipient, attachment, sender and previous send, and edits 
   expect(screen.getByText(preview.to!)).toBeVisible();
   expect(screen.getByText(/Only part of the number/)).toBeVisible();
   expect(screen.getByText(preview.fileName)).toBeVisible();
-  expect(sender()).toHaveDisplayValue("Hope club ads · 88 left today");
+  expect(sender()).toHaveTextContent("Hope club ads · 88 left today");
   expect(screen.queryByText(/didn't add this donor/)).toBeNull();
   expect(screen.getByText(/Sending again sends another message/)).toBeVisible();
   expect(field).toHaveValue(preview.caption);
@@ -140,10 +141,12 @@ it.each([
     expect(screen.getByRole("link", { name: "Open donor" })).toHaveAttribute("href", "/donors/donor");
 });
 it("uses the first connected number when the default is offline, warning without blocking at zero", async () => {
-  show({ numbers: [{ ...main!, ready: false }, { ...second!, peopleRemaining: 0, resetAt: at }] });
+  const { user } = show({ numbers: [{ ...main!, ready: false }, { ...second!, peopleRemaining: 0, resetAt: at }] });
   await message();
-  expect(screen.getByRole("option", { name: /Hope club ads · not connected/ })).toBeDisabled();
-  expect(sender()).toHaveDisplayValue("HOPE OPERATIONS · 0 left today");
+  await user.click(sender());
+  expect(screen.getByRole("option", { name: /Hope club ads · not connected/ })).toHaveAttribute("aria-disabled", "true");
+  await user.keyboard("{Escape}");
+  expect(sender()).toHaveTextContent("HOPE OPERATIONS · 0 left today");
   expect(screen.getByText(/last 24 hours/)).toHaveTextContent(/limit resets at/);
   expect(button()).toBeEnabled();
 });
@@ -185,7 +188,7 @@ it("shows a rejected sender on the field, reloads numbers and requires a valid s
   expect(sender()).toHaveAttribute("aria-invalid", "true");
   await waitFor(() => expect(sender()).toHaveValue(""));
   expect(button()).toBeDisabled();
-  await user.selectOptions(sender(), second!.id);
+  await chooseOption(user, sender(), second!.id);
   expect(screen.queryByText("Choose another number")).toBeNull();
   expect(button()).toBeEnabled();
 });
@@ -218,7 +221,7 @@ it.each([
     await user.click(button("Send again anyway"));
     expect(sender()).toBeEnabled();
     expect(sent).toHaveLength(1);
-    await user.selectOptions(sender(), second!.id);
+    await chooseOption(user, sender(), second!.id);
     await user.click(button());
   } else {
     await user.click(button("Try again"));
@@ -247,13 +250,13 @@ it.each([
   await user.click(button());
   await screen.findByText("Detail for " + slug);
   expect(sender()).toBeEnabled();
-  await user.selectOptions(sender(), second!.id);
+  await chooseOption(user, sender(), second!.id);
   expect(button()).toBeEnabled();
   if (limited) {
-    await user.selectOptions(sender(), main!.id);
+    await chooseOption(user, sender(), main!.id);
     expect(button()).toBeDisabled();
     expect(screen.getByText("Try again in 2 minutes.")).toBeVisible();
-    await user.selectOptions(sender(), second!.id);
+    await chooseOption(user, sender(), second!.id);
   }
   await user.click(button());
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
@@ -268,7 +271,7 @@ it("pins the selected second sender through a timeout and uses the same request 
   }));
   const { user, close } = show();
   await message();
-  await user.selectOptions(sender(), second!.id);
+  await chooseOption(user, sender(), second!.id);
   await user.click(button());
   await screen.findByText("Detail for whatsapp-timeout");
   expect(sender()).toBeDisabled();

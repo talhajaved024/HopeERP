@@ -35,10 +35,11 @@ import { schemaResolver } from "@/lib/form-resolver";
 import { isApiError, type ApiError } from "@/lib/problem";
 import {
   DonationStep,
+  StepController,
   PaymentStep,
   ReviewStep,
   ReviewLine,
-  Options,
+  choiceOptions,
   optionLabel,
   useGiftSteps,
   donationFields,
@@ -78,10 +79,16 @@ function Details({ lists }: { lists: DonationForm }) {
       </Field>
       <Field label="Gender" optional error={donor?.gender?.message}>
         {(c) => (
-          <Select {...c} {...register("donor.gender")}>
-            <option value="">Prefer not to say</option>
-            <Options options={lists.genders} />
-          </Select>
+          <StepController
+            name="donor.gender"
+            control={control}
+            render={({ field }) => (
+              <Select {...c} {...field}>
+                <option value="">Prefer not to say</option>
+                {choiceOptions(lists.genders)}
+              </Select>
+            )}
+          />
         )}
       </Field>
       <Field label="Email" optional error={donor?.email?.message}>
@@ -340,7 +347,7 @@ function Wizard({
         if (step === "review") void send(event);
         else void next();
       }}
-      className="space-y-5 [&_input:not([type=file])]:h-11 [&_input]:text-base [&_select]:h-11 [&_select]:text-base [&_textarea]:text-base"
+      className="space-y-5 [&_input:not([type=file])]:h-11 [&_input]:text-base [&_button[role=combobox]]:h-11 [&_button[role=combobox]]:text-base [&_textarea]:text-base"
     >
       <header className="space-y-2">
         <div className="flex items-center gap-3">

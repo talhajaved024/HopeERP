@@ -142,8 +142,8 @@ export function RolesView() {
                           aria-label={`Records ${role.label} sees`}
                           value={role.dataScope}
                           disabled={save.isPending}
-                          onChange={(event) => {
-                            const result = roleScopeUpdateSchema.safeParse({ dataScope: event.target.value });
+                          onChange={next => {
+                            const result = roleScopeUpdateSchema.safeParse({ dataScope: next });
                             if (result.success) setPending({ role, ...result.data });
                           }}
                         >

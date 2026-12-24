@@ -1,7 +1,7 @@
 import { vendorImages } from "./vendor-images";
 import { randomUUID } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { bffPost, expectAccessible, signIn } from "./helpers";
+import { chooseOption, bffPost, expectAccessible, signIn } from "./helpers";
 
 /**
  * The main journey (docs/01-frontend.md §9), each step done by the role that owns it:
@@ -151,7 +151,7 @@ test("finance issues a receipt and previews it", async () => {
   await dialog.getByRole("combobox", { name: /^Donor\b/ }).click();
   await finance.getByPlaceholder("Search donors by name, code or full email").fill(donorName);
   await finance.getByRole("option", { name: new RegExp(donorName) }).click();
-  await dialog.getByLabel("Donation", { exact: true }).selectOption({ index: 1 });
+  await chooseOption(dialog.getByLabel("Donation", { exact: true }), { index: 1 });
   await expect(dialog.getByText("Receipt amount")).toBeVisible();
   await dialog.getByRole("button", { name: "Issue receipt" }).click();
   await expect(dialog).toBeHidden();
@@ -303,9 +303,14 @@ test("a project manager creates a project, records a donation, corrects payment 
   await pm.goto("/projects?new=true");
   const sheet = pm.getByRole("dialog");
   // Title and Type are picked from the lists the administrator just added to.
-  await sheet.getByLabel("Title").selectOption({ label: projectTitle });
-  await expect(sheet.getByLabel("Type")).toHaveValue("Water pump");
-  await expect(sheet.getByLabel("Type").locator("option")).toHaveText(["Choose a type…", "Water pump"]);
+  await chooseOption(sheet.getByLabel("Title"), { label: projectTitle });
+  await expect(sheet.getByLabel("Type")).toHaveAttribute("value", "Water pump");
+  await sheet.getByLabel("Type").click();
+  await expect(pm.getByRole("listbox").getByRole("option")).toHaveText(["Choose a type…", "Water pump"]);
+  await pm.keyboard.press("Escape");
+  await expect(pm.getByRole("listbox")).toHaveCount(0);
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByLabel("Type")).toBeFocused();
   await sheet.getByRole("combobox", { name: /Vendor/ }).click();
   await pm.getByPlaceholder("Search vendors by name or ID").fill(vendorCode);
   await pm.getByRole("option", { name: new RegExp(vendorName + ".*" + vendorCode) }).click();
@@ -347,8 +352,8 @@ test("a project manager creates a project, records a donation, corrects payment 
   await pm.getByRole("option", { name: new RegExp(name) }).click();
   await sheet.getByRole("button", { name: "Continue" }).click();
   await sheet.getByLabel("Amount").fill("1000");
-  await sheet.getByRole("combobox", { name: /^Project Optional/ }).selectOption({ label: projectTitle });
-  await expect(sheet.getByLabel("Project Type").locator("option:checked")).toHaveText("Water pump");
+  await chooseOption(sheet.getByRole("combobox", { name: /^Project Optional/ }), { label: projectTitle });
+  await expect(sheet.getByLabel("Project Type")).toHaveText("Water pump");
   await sheet.getByRole("combobox", { name: /Which project/ }).click();
   await pm.getByRole("option", { name: /^HP-/ }).click();
   await sheet.getByRole("button", { name: "Continue" }).click();
@@ -390,7 +395,7 @@ test("a project manager creates a project, records a donation, corrects payment 
   await sheet.getByRole("combobox", { name: /^Donor\b/ }).click();
   await pm.getByPlaceholder("Search donors by name, code or full email").fill(name);
   await pm.getByRole("option", { name: new RegExp(name) }).click();
-  await sheet.getByLabel("Donation", { exact: true }).selectOption({ index: 1 });
+  await chooseOption(sheet.getByLabel("Donation", { exact: true }), { index: 1 });
   await sheet.getByRole("button", { name: "Issue receipt" }).click();
   await expect(sheet).toBeHidden();
   await expect(row.getByText("Issued")).toBeVisible();
@@ -412,8 +417,7 @@ test("finance allocates the donation to the project", async () => {
   await donation.getByRole("button", { name: "Allocate" }).click();
   const dialog = finance.getByRole("dialog");
   const projectSelect = dialog.getByLabel("Project");
-  const option = await projectSelect.locator("option", { hasText: projectTitle }).getAttribute("value");
-  await projectSelect.selectOption(option ?? "");
+  await chooseOption(projectSelect, { includes: projectTitle });
   await dialog.getByLabel("Amount").fill("60000");
   await expect(dialog.getByText("PKR 40,000", { exact: false })).toBeVisible(); // left on the donation
   await dialog.getByRole("button", { name: "Allocate" }).click();
@@ -464,13 +468,13 @@ test("an administrator raises a series, assigns a type and sees the serial chang
   const water = admin.getByRole("region", { name: "Water", exact: true });
   await water.getByRole("button", { name: "Add type to Water" }).click();
   await dialog.getByLabel("Name").fill("H-Full");
-  await expect(dialog.getByLabel("Serial")).toHaveValue("H");
+  await expect(dialog.getByLabel("Serial")).toHaveAttribute("value", "H");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(water.getByRole("button", { name: "Edit H-Full" })).toBeVisible();
 
   await admin.goto("/projects?new=true");
-  await dialog.getByLabel("Title").selectOption({ label: "Water" });
-  await dialog.getByLabel("Type", { exact: false }).selectOption({ label: "H-Full" });
+  await chooseOption(dialog.getByLabel("Title"), { label: "Water" });
+  await chooseOption(dialog.getByLabel("Type", { exact: false }), { label: "H-Full" });
   await dialog.getByLabel("Deployment area").fill("Serial test area");
   await retryLostCreate(admin, "projects", dialog.getByRole("button", { name: "Create project" }));
   await expect(dialog).toBeHidden();
@@ -482,7 +486,7 @@ test("an administrator raises a series, assigns a type and sees the serial chang
   await expect(admin.getByRole("navigation", { name: "Breadcrumb" })).toContainText(firstCode);
   await admin.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Allocations" }).click();
   await admin.getByRole("listitem").filter({ hasText: donorName }).getByRole("button", { name: "Allocate" }).click();
-  await dialog.getByLabel("Project").selectOption(path.split("/").at(-1)!);
+  await chooseOption(dialog.getByLabel("Project"), path.split("/").at(-1)!);
   await dialog.getByLabel("Amount").fill("100");
   await dialog.getByRole("button", { name: "Allocate" }).click();
   await expect(dialog).toBeHidden();
@@ -555,8 +559,8 @@ test("record the same donation twice, confirm the duplicate and fund the selecte
     await finance.getByRole("option", { name: new RegExp(name) }).click();
     await next.click();
     await sheet.getByLabel(/^Amount/).fill("325");
-    await sheet.getByRole("combobox", { name: /^Project Optional/ }).selectOption({ label: "Water" });
-    await sheet.getByLabel("Project Type").selectOption({ label: "H-Full" });
+    await chooseOption(sheet.getByRole("combobox", { name: /^Project Optional/ }), { label: "Water" });
+    await chooseOption(sheet.getByLabel("Project Type"), { label: "H-Full" });
     await expect(picker).toHaveText("Decide later");
     if (allocate) {
       await picker.click();
@@ -590,15 +594,18 @@ test("record the same donation twice, confirm the duplicate and fund the selecte
   await expect(finance.getByText("Water, H-Full")).toBeVisible();
   await expect(finance.getByText("Not allocated yet")).toBeVisible();
   await finance.getByRole("button", { name: "Edit", exact: true }).click();
-  await expect(sheet.getByLabel("Project Type").locator("option:checked")).toHaveText("H-Full");
+  await expect(sheet.getByLabel("Project Type")).toHaveText("H-Full");
   await sheet.getByRole("button", { name: "Cancel" }).click();
 
   await finance.goto("/allocations");
   await finance.getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: "Allocate" }).click();
   await expect(sheet.getByText(/Given for Water, H-Full/)).toBeVisible();
-  const options = sheet.getByLabel("Project").locator("option");
+  await sheet.getByLabel("Project").click();
+  const options = finance.getByRole("listbox").getByRole("option");
   await expect(options.nth(1)).toHaveText(serial);
   await expect(options.filter({ hasText: projectTitle })).toHaveCount(1);
+  await finance.keyboard.press("Escape");
+  await expect(finance.getByRole("listbox")).toHaveCount(0);
   await sheet.getByRole("button", { name: "Cancel" }).click();
 
   const now = await give(true);

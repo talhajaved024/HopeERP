@@ -1,3 +1,4 @@
+import { chooseOption } from "@/test/controls";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -213,7 +214,7 @@ it("pages, searches privately and filters without auditing a hover", async () =>
   await screen.findByRole("link", { name: vendor.name });
   await user.type(screen.getByRole("searchbox"), vendor.name);
   await waitFor(() => expect(calls).toHaveBeenCalledWith({ limit: "20", search: vendor.name }));
-  await user.selectOptions(screen.getByLabelText("Vendor status"), "false");
+  await chooseOption(user, screen.getByLabelText("Vendor status"), "false");
   expect(await screen.findByText("No vendors match these filters")).toBeVisible();
   expect(calls).toHaveBeenCalledWith({ limit: "20", search: vendor.name, active: "false" });
   expect(opens).not.toHaveBeenCalled();

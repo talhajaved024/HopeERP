@@ -35,7 +35,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input } from "@/components/ui/input";
+import { SearchInput, Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { BoardSkeleton, MapSkeleton, PagerSkeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -247,10 +247,9 @@ export function ProjectsView({ mapTileUrl }: { mapTileUrl: string }) {
               className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted"
               aria-hidden="true"
             />
-            <Input
-              type="search"
+            <SearchInput
               value={draft.q}
-              onChange={(event) => change({ q: event.target.value })}
+              onChange={next => change({ q: next })}
               placeholder="Search by title or code"
               aria-label="Search projects"
               maxLength={100}
@@ -261,7 +260,7 @@ export function ProjectsView({ mapTileUrl }: { mapTileUrl: string }) {
             <div className="w-full sm:w-40">
               <Select
                 value={params.status}
-                onChange={(event) => void setParams({ status: event.target.value || null })}
+                onChange={next => void setParams({ status: next || null })}
                 aria-label="Filter by status"
               >
                 <option value="">All statuses</option>

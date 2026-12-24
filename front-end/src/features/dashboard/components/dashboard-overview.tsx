@@ -1,5 +1,6 @@
 "use client";
 
+import { Collapsible } from "@/components/ui/collapsible";
 import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { chunkFallback } from "@/components/app-update";
@@ -125,7 +126,7 @@ export function DashboardOverview({ summary }: { summary: DashboardSummary }) {
         <p className="text-xs text-muted">Monthly figures as of {formatDateTime(summary.asOf)} · refreshed every 10 minutes</p>
         {summary.currencies.length > 1 ? (
           <div className="w-28">
-            <Select value={figures?.currency} onChange={(event) => setSelected(event.target.value)} aria-label="Currency shown">
+            <Select value={figures?.currency} onChange={next => setSelected(next)} aria-label="Currency shown">
               {summary.currencies.map((c) => (
                 <option key={c.currency} value={c.currency}>
                   {c.currency}
@@ -176,8 +177,7 @@ export function DashboardOverview({ summary }: { summary: DashboardSummary }) {
               <figure aria-label="Bar chart of pledged and collected amounts per month">
                 <CollectionsChart months={figures.monthly} currency={figures.currency} />
               </figure>
-              <details className="mt-3 text-sm">
-                <summary className="cursor-pointer rounded-sm text-muted hover:text-fg">Show these figures as a table</summary>
+              <Collapsible className="mt-3 text-sm" triggerClassName="cursor-pointer rounded-sm text-muted hover:text-fg" label="Show these figures as a table">
                 <table className="mt-2 w-full text-start">
                   <caption className="sr-only">Pledged and collected per month</caption>
                   <thead>
@@ -199,7 +199,7 @@ export function DashboardOverview({ summary }: { summary: DashboardSummary }) {
                     ))}
                   </tbody>
                 </table>
-              </details>
+              </Collapsible>
             </CardContent>
           ) : (
             <EmptyState icon={HandCoins} title="No donations yet" description="The chart fills in as donations are recorded." />

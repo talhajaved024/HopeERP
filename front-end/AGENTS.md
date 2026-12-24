@@ -13,7 +13,7 @@ follow its pattern. Don't build a parallel one.
 Next.js 16 (App Router) + React 19, TypeScript strict (`noUncheckedIndexedAccess`), Tailwind CSS v4,
 Radix primitives (`radix-ui`) with our own `components/ui` kit, TanStack Query v5, TanStack Table v8 +
 Virtual, React Hook Form + Zod (schemas from `@hope/shared`), Motion, Recharts, cmdk, Sonner, nuqs,
-lucide-react, decimal.js, MapLibre (lazy-loaded), next-themes. Tests: Vitest, Testing Library, MSW,
+lucide-react, react-day-picker 10.0.3 (lazy calendar), decimal.js, MapLibre (lazy-loaded), next-themes. Tests: Vitest, Testing Library, MSW,
 Playwright.
 
 ## 2. Layout
@@ -131,6 +131,16 @@ Naming: kebab-case files, PascalCase components, camelCase JSON fields, `import 
   directly (CSP-safe styles).
 
 ## 9. Design system (HOPE Club brand)
+
+| Use from `components/ui` | When |
+|---|---|
+| Select | Short fixed lists. Use `""` for empty options. The viewport needs the page nonce. |
+| SearchableSelect / Combobox | Long or growing lists, loaded locally / searched on the server. |
+| DatePicker | Day-first text with a lazy calendar. Keep the form and request value as YYYY-MM-DD. |
+| Checkbox / Switch / RadioGroup | Independent choice / on or off / one of several. Use Controller for form values. |
+| Slider / Progress | Adjustable value / upload progress. Save a slider on release. |
+| NumberInput / SearchInput | Numeric input without arrows / text search with Clear. Money stays text. |
+| Collapsible / TextTooltip | Expandable details / full or explanatory text available on focus and tap. |
 
 - Tokens are in `styles/globals.css`: brand royal blue `#046BD2` / `#045CB4`, navy `#013F8A`, deep navy
   heading `#0A2A5C`, sky `#2FA8DF`. Light and dark themes.

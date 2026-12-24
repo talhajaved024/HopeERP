@@ -206,7 +206,10 @@ it("appoints and removes an assistant without changing the person's role or offe
   await user.click(within(appoint).getByRole("button", { name: "Appoint" }));
   expect(await screen.findByText("Assistant Manager")).toBeVisible();
   expect(saved).toHaveBeenCalledExactlyOnceWith({ assistantManager: true });
+  await user.click(screen.getByRole("combobox", { name: "Filter by role" }));
+  expect(await screen.findByRole("option", { name: "All roles" })).toBeVisible();
   expect(screen.queryByRole("option", { name: "Assistant Manager" })).toBeNull();
+  await user.keyboard("{Escape}");
   expect(screen.getByRole("row", { name: /Sara Ahmed/ })).toHaveTextContent("Finance");
   await user.click(await menu());
   await user.click(screen.getByRole("menuitem", { name: "Remove as Assistant Manager" }));

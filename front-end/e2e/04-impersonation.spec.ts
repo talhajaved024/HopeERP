@@ -1,5 +1,14 @@
 import { expect, test, type Browser, type Page, type TestInfo } from "@playwright/test";
-import { expectAccessible, impersonate, openUserMenu, signIn, type Role } from "./helpers";
+import { chooseOption, expectAccessible, impersonate, openUserMenu, signIn, type Role } from "./helpers";
+
+async function expectRoleOption(page: Page, name: string, count: 0 | 1) {
+  await page.getByRole("combobox", { name: "Filter by role" }).click();
+  const list = page.getByRole("listbox");
+  await expect(list.getByRole("option", { name: "All roles" })).toBeVisible();
+  await expect(list.getByRole("option", { name })).toHaveCount(count);
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+}
 
 async function signedInOwner(browser: Browser, baseURL: string | undefined, role: Role) {
   const context = await browser.newContext({ baseURL });
@@ -61,7 +70,7 @@ test("a super user acts in another user's full portal in an independent tab", as
     // The super admin sees everyone, can act as other administrators, and can grant the role.
     await page.goto("/admin/users");
     await expect(page.getByRole("button", { name: "Actions for E2E regular admin", exact: true })).toBeVisible();
-    await expect(page.getByRole("option", { name: "Super admin" })).toHaveCount(1);
+    await expectRoleOption(page, "Super admin", 1);
     const view = await impersonate(page, "E2E finance");
     await expect(view.getByText("Acting as E2E finance")).toBeVisible();
 
@@ -104,13 +113,13 @@ test("a super user acts in another user's full portal in an independent tab", as
 async function setManagerScope(scope: "all" | "role" | "own") {
   await superAdmin.goto("/admin/roles");
   const select = superAdmin.getByRole("combobox", { name: "Records Manager Operations sees" });
-  if ((await select.inputValue()) === scope) return;
-  await select.selectOption(scope);
+  if ((await select.getAttribute("value")) === scope) return;
+  await chooseOption(select, scope);
   const confirmation = superAdmin.getByRole("alertdialog");
   const labels = { all: "Show all records", role: "Share within the role", own: "Show own records only" };
   await confirmation.getByRole("button", { name: labels[scope] }).click();
   await expect(confirmation).toHaveCount(0);
-  await expect(select).toHaveValue(scope);
+  await expect(select).toHaveAttribute("value", scope);
 }
 
 test("Manager Operations can view a portal read only by default and loses access under both narrower scopes", async ({}, info) => {
@@ -119,15 +128,15 @@ test("Manager Operations can view a portal read only by default and loses access
   await expect(page.getByRole("button", { name: "Actions for E2E finance", exact: true })).toBeVisible();
   // The super admin does not exist for anyone else: no row, and no such role to filter by.
   await expect(page.getByRole("button", { name: "Actions for E2E admin", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("option", { name: "Super admin" })).toHaveCount(0);
+  await expectRoleOption(page, "Super admin", 0);
   // Security monitoring and roles are for super admins only.
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Anomalies" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Roles" })).toHaveCount(0);
 
   await viewFinanceReadOnly(page);
   await superAdmin.goto("/admin/roles");
-  await expect(superAdmin.getByRole("combobox", { name: "Records Project manager sees" })).toHaveValue("role");
-  await expect(superAdmin.getByRole("combobox", { name: "Records Manager Operations sees" })).toHaveValue("all");
+  await expect(superAdmin.getByRole("combobox", { name: "Records Project manager sees" })).toHaveAttribute("value", "role");
+  await expect(superAdmin.getByRole("combobox", { name: "Records Manager Operations sees" })).toHaveAttribute("value", "all");
   await checkAccessScreen(superAdmin, "roles", info);
   try {
     for (const scope of ["role", "own"] as const) {
@@ -156,7 +165,7 @@ test("Manager Operations appoints an assistant who can manage settings but not s
   await dialog.getByRole("button", { name: "Appoint" }).click();
   await expect(badge).toBeVisible();
   await expect(row.getByText("Viewer", { exact: true })).toBeVisible();
-  await expect(manager.getByRole("option", { name: "Assistant Manager" })).toHaveCount(0);
+  await expectRoleOption(manager, "Assistant Manager", 0);
   try {
     await expect(manager.getByText("Assistant Manager appointed")).toBeVisible();
     await expectAccessible(manager, "Assistant Manager badge and success notification");

@@ -64,9 +64,9 @@ export function PortalRequestsView() {
         }
       />
       <Card>
-        <label className="flex flex-wrap items-center gap-2 border-b border-border p-4 text-sm">
-          Status
-          <Select value={status} onChange={(e) => void setParams({ status: e.target.value, after: null })}>
+        <div className="flex flex-wrap items-center gap-2 border-b border-border p-4 text-sm">
+          <label htmlFor="request-status">Status</label>
+          <Select id="request-status" value={status} onChange={next => void setParams({ status: next, after: null })}>
             <option value="all">All statuses</option>
             {options.map((o) => (
               <option key={o.code} value={o.code}>
@@ -74,7 +74,7 @@ export function PortalRequestsView() {
               </option>
             ))}
           </Select>
-        </label>
+        </div>
         {query.isError ? (
           <QueryError error={query.error} onRetry={() => void query.refetch()} />
         ) : (

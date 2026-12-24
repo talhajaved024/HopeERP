@@ -2,7 +2,7 @@
 
 import { useEditConflict } from "@/features/use-edit-conflict";
 import { fetchDonor } from "../api";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { donorCreateSchema, donorUpdateSchema, type Donor, type DonorCreate, type DonorUpdate } from "@hope/shared";
 import { Button } from "@/components/ui/button";
 import { CodeText } from "@/components/ui/code-text";
@@ -140,14 +140,20 @@ function DonorForm({
           </Field>
           <Field label="Gender" optional latest={conflict.latest("gender", genders.find(g => g.code === conflict.record?.gender)?.label)} error={errors.gender?.message}>
             {(control) => (
-              <Select {...control} {...register("gender")}>
-                <option value="">Not recorded</option>
-                {genders.map((gender) => (
-                  <option key={gender.code} value={gender.code}>
-                    {gender.label}
-                  </option>
-                ))}
-              </Select>
+              <Controller
+                name="gender"
+                control={form.control}
+                render={({ field }) => (
+                  <Select {...control} {...field}>
+                    <option value="">Not recorded</option>
+                    {genders.map((gender) => (
+                      <option key={gender.code} value={gender.code}>
+                        {gender.label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              />
             )}
           </Field>
         </div>

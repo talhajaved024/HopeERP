@@ -65,7 +65,7 @@ it("shows the server QR in setup, discloses the key and uses the replacement tic
   expect(qr).toHaveAttribute("width", "184");
   expect(qr.parentElement).toHaveClass("bg-white");
   expect(screen.queryByText("Use a recovery code instead")).toBeNull();
-  expect(screen.getByTestId("mfa-secret")).not.toBeVisible();
+  expect(screen.queryByTestId("mfa-secret")).not.toBeInTheDocument();
   await user.click(screen.getByText("Can't scan it? Enter a setup key instead"));
   expect(screen.getByTestId("mfa-secret")).toHaveTextContent("TEST KEY1");
   expect(screen.getByRole("button", { name: "Copy setup key" })).toBeVisible();

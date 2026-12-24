@@ -116,7 +116,7 @@ describe("Admin → Announcements", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Edit Ration drive" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByLabelText(/Title/)).toHaveValue("Ration drive");
-    expect(within(dialog).getByLabelText(/Show until/)).toHaveValue("2099-01-31");
+    expect(within(dialog).getByLabelText(/Show until/)).toHaveValue("31/01/2099");
 
     await userEvent.type(within(dialog).getByLabelText(/Title/), " (new date)");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));

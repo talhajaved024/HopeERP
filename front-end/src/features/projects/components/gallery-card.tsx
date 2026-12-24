@@ -1,5 +1,6 @@
 "use client";
 
+import { Slider } from "@/components/ui/slider";
 import { useCan } from "@/components/shell/session-context";
 
 import { useId, useState } from "react";
@@ -70,18 +71,10 @@ function CompareSlider({ before, after }: { before: ProjectImage; after: Project
         <span className="absolute start-2 top-2 rounded bg-overlay px-1.5 py-0.5 text-xs font-medium text-white">Before</span>
         <span className="absolute end-2 top-2 rounded bg-overlay px-1.5 py-0.5 text-xs font-medium text-white">After</span>
       </div>
-      <label htmlFor={id} className="sr-only">
+      <label id={id} className="sr-only">
         Reveal the before photo
       </label>
-      <input
-        id={id}
-        type="range"
-        min={0}
-        max={100}
-        value={percent}
-        onChange={(event) => setPercent(Number(event.target.value))}
-        className="mt-2 w-full accent-primary"
-      />
+      <Slider aria-labelledby={id} value={percent} onChange={setPercent} className="mt-2" />
     </div>
   );
 }
@@ -211,7 +204,7 @@ export function GalleryCard({ projectId, canWrite }: { projectId: string; canWri
             <DialogBody className="pb-6">
               {isVideo(viewing) ? (
                 <>
-                  <MediaFrame item={{ url: viewing.url, thumbUrl: viewing.posterUrl, kind: "video" }} title={viewing.caption || "Video"} />
+                  <MediaFrame key={viewing.id} item={{ url: viewing.url, thumbUrl: viewing.posterUrl, kind: "video" }} title={viewing.caption || "Video"} />
                   {canWrite && <VideoCaption video={viewing} />}
                 </>
               ) : <Photo image={viewing} variant="medium" className="max-h-[68dvh] w-full rounded-input object-contain" />}

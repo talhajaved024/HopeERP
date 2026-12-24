@@ -1,8 +1,9 @@
 "use client";
 
+import { DatePicker } from "@/components/ui/date-picker";
 import { useEditConflict } from "@/features/use-edit-conflict";
 import { fetchDonation } from "@/features/donations/api";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -79,6 +80,7 @@ function Form({ payment: initial, onClose }: { payment: Payment; onClose: () => 
   const payment = conflict.record;
   const {
     register,
+    control,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
@@ -133,7 +135,11 @@ function Form({ payment: initial, onClose }: { payment: Payment; onClose: () => 
           latest={conflict.latest("paymentDate")}
           error={errors.paymentDate?.message}
         >
-          {(c) => <Input {...c} type="date" {...register("paymentDate")} />}
+          {(c) => <Controller
+            name="paymentDate"
+            control={control}
+            render={({ field }) => <DatePicker {...c} required {...field} />}
+          />}
         </Field>
         <Field
           label="Paid Via"
@@ -142,16 +148,22 @@ function Form({ payment: initial, onClose }: { payment: Payment; onClose: () => 
           error={errors.method?.message}
         >
           {(c) => (
-            <Select {...c} {...register("method")}>
-              {!paymentMethods.some((m) => m.code === payment.method) && (
-                <option value={payment.method}>{paymentMethodLabel(payment.method)}</option>
+            <Controller
+              name="method"
+              control={control}
+              render={({ field }) => (
+                <Select {...c} {...field}>
+                  {!paymentMethods.some((m) => m.code === payment.method) && (
+                    <option value={payment.method}>{paymentMethodLabel(payment.method)}</option>
+                  )}
+                  {paymentMethods.map((m) => (
+                    <option key={m.code} value={m.code}>
+                      {m.label}
+                    </option>
+                  ))}
+                </Select>
               )}
-              {paymentMethods.map((m) => (
-                <option key={m.code} value={m.code}>
-                  {m.label}
-                </option>
-              ))}
-            </Select>
+            />
           )}
         </Field>
         <Field

@@ -1,3 +1,4 @@
+import { chooseOption, openChoices } from "@/test/controls";
 import { useProject } from "../hooks/use-projects";
 import { fireEvent, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -96,10 +97,12 @@ const lookups = {
 };
 const title = () => screen.getByLabelText(/^Title/);
 const type = () => screen.getByLabelText(/^Type/);
-const options = () =>
-  within(type())
-    .getAllByRole("option")
-    .map((o) => o.textContent);
+async function options(user: ReturnType<typeof userEvent.setup>) {
+  const choices = await openChoices(user, type());
+  const labels = choices.map(option => option.textContent);
+  await user.keyboard("{Escape}");
+  return labels;
+}
 function show(saved?: Project, catalog = lookups) {
   renderWithQuery(
     <LookupsProvider lookups={catalog}>
@@ -111,18 +114,18 @@ function show(saved?: Project, catalog = lookups) {
 it("waits for Title, selects the only type and clears it when the title changes", async () => {
   const user = show();
   expect(type()).toBeDisabled();
-  expect(type()).toHaveDisplayValue("Choose a project first");
-  await user.selectOptions(title(), "Water");
+  expect(type()).toHaveTextContent("Choose a project first");
+  await chooseOption(user, title(), "Water");
   expect(type()).toBeRequired();
   expect(type()).toHaveValue("Water Bottles");
-  expect(options()).toEqual(["Choose a type…", "Water Bottles"]);
-  await user.selectOptions(title(), "Aid");
+  expect(await options(user)).toEqual(["Choose a type…", "Water Bottles"]);
+  await chooseOption(user, title(), "Aid");
   expect(type()).toHaveValue("");
-  expect(options()).toEqual(["Choose a type…", "Food", "Shelter"]);
+  expect(await options(user)).toEqual(["Choose a type…", "Food", "Shelter"]);
   await user.click(screen.getByText("Create project"));
   expect(await screen.findByText("Choose a project type")).toBeVisible();
-  await user.selectOptions(type(), "Food");
-  await user.selectOptions(title(), "Gaza");
+  await chooseOption(user, type(), "Food");
+  await chooseOption(user, title(), "Gaza");
   expect(type()).toBeDisabled();
   expect(type()).toHaveValue("");
   expect(type()).toHaveAccessibleDescription("Gaza has no types");
@@ -135,9 +138,9 @@ it("does not carry a shared label to another project with multiple choices", asy
       { code: "aid_water", label: "Water Bottles", projectCode: "aid", serialSeries: null },
     ],
   });
-  await user.selectOptions(title(), "Water");
-  await user.selectOptions(title(), "Aid");
-  expect(options()).toContain("Water Bottles");
+  await chooseOption(user, title(), "Water");
+  await chooseOption(user, title(), "Aid");
+  expect(await options(user)).toContain("Water Bottles");
   expect(type()).toHaveValue("");
 });
 it("keeps a saved empty type when the title has since gained a type", async () => {
@@ -172,8 +175,8 @@ it("creates a project without a type and omits the empty field", async () => {
     }),
   );
   const user = show();
-  await user.selectOptions(title(), "Water");
-  await user.selectOptions(title(), "Gaza");
+  await chooseOption(user, title(), "Water");
+  await chooseOption(user, title(), "Gaza");
   await user.click(screen.getByText("Create project"));
   await waitFor(() => expect(sent).toHaveBeenCalledOnce());
   expect(sent.mock.calls[0]?.[0]).not.toHaveProperty("projectType");
@@ -181,7 +184,7 @@ it("creates a project without a type and omits the empty field", async () => {
 });
 it("offers all distinct active labels alongside a legacy title's saved type", async () => {
   const user = show({ ...project, title: "Legacy", projectType: "Former" });
-  expect(options()).toEqual([
+  expect(await options(user)).toEqual([
     "Choose a type…",
     "Former",
     "Water Bottles",
@@ -190,18 +193,18 @@ it("offers all distinct active labels alongside a legacy title's saved type", as
     "Other",
   ]);
   expect(type()).toHaveValue("Former");
-  await user.selectOptions(title(), "Water");
-  expect(options()).not.toContain("Former");
-  await user.selectOptions(title(), "Legacy");
+  await chooseOption(user, title(), "Water");
+  expect(await options(user)).not.toContain("Former");
+  await chooseOption(user, title(), "Legacy");
   expect(type()).toHaveValue("Former");
 });
 it("retains an old type on an otherwise typeless project until the name changes", async () => {
   const user = show({ ...project, projectType: "Moved" });
   expect(type()).toHaveValue("Moved");
   expect(type()).toBeEnabled();
-  await user.selectOptions(title(), "Aid");
+  await chooseOption(user, title(), "Aid");
   expect(type()).toHaveValue("");
-  expect(options()).not.toContain("Moved");
+  expect(await options(user)).not.toContain("Moved");
 });
 it("preserves the saved value for a listed project and sends null when changing to a name without types", async () => {
   const sent = vi.fn();
@@ -212,9 +215,9 @@ it("preserves the saved value for a listed project and sends null when changing 
     }),
   );
   const user = show({ ...project, title: "Water", projectType: "Retired" });
-  expect(options()).toEqual(["Choose a type…", "Retired", "Water Bottles"]);
+  expect(await options(user)).toEqual(["Choose a type…", "Retired", "Water Bottles"]);
   expect(type()).toHaveValue("Retired");
-  await user.selectOptions(title(), "Gaza");
+  await chooseOption(user, title(), "Gaza");
   await user.click(screen.getByText("Save changes"));
   await waitFor(() =>
     expect(sent).toHaveBeenCalledWith(
@@ -290,7 +293,7 @@ it("shows a clean donation hint and review without a type", async () => {
       <NewDonationSheet open donor={donor} onOpenChange={vi.fn()} />
     </SessionProvider>,
   );
-  await user.selectOptions(screen.getByRole("combobox", { name: /^Project\s*Optional/ }), "Gaza");
+  await chooseOption(user, screen.getByRole("combobox", { name: /^Project\s*Optional/ }), "Gaza");
   await user.click(screen.getByRole("combobox", { name: /Which project/ }));
   await user.click(await screen.findByRole("option", { name: new RegExp(project.projectCode) }));
   expect(screen.getByText("The whole donation is allocated to this project.")).toBeVisible();
@@ -330,7 +333,7 @@ it("selects a vendor by ID even with duplicate names, and shows a rejected selec
     }),
   );
   const user = show();
-  await user.selectOptions(title(), "Gaza");
+  await chooseOption(user, title(), "Gaza");
   await waitFor(() => expect(vendorBox()).toBeEnabled());
   await user.click(vendorBox());
   await user.type(screen.getByPlaceholderText("Search vendors by name or ID"), "022");
@@ -469,7 +472,7 @@ it("keeps a rejected series change on Type without losing the other edits", asyn
     projectType: "H-Half",
     projectCode: "FH101178-026",
   });
-  await user.selectOptions(type(), "Water Bottles");
+  await chooseOption(user, type(), "Water Bottles");
   const rep = screen.getByLabelText(/^Representative/);
   await user.type(rep, "Saved draft");
   await user.click(screen.getByText("Save changes"));

@@ -1,5 +1,7 @@
 "use client";
 
+import { Checkbox } from "@/components/ui/checkbox";
+import { Collapsible } from "@/components/ui/collapsible";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -72,12 +74,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
         Copy codes
       </Button>
       <label className="flex cursor-pointer items-start gap-2.5 text-sm">
-        <input
-          type="checkbox"
-          checked={saved}
-          onChange={(e) => setSaved(e.target.checked)}
-          className="mt-0.5 size-4 shrink-0 accent-[var(--primary-solid)]"
-        />
+        <Checkbox checked={saved} onCheckedChange={(value) => setSaved(value === true)} />
         <span>I have saved these codes somewhere safe.</span>
       </label>
       <Button size="lg" disabled={!saved} onClick={onDone}>
@@ -114,10 +111,7 @@ function EnrollmentDetails({ data }: { data?: MfaEnrollResponse }) {
       </li>
       <li>
         {data ? (
-          <details>
-            <summary className="cursor-pointer rounded-sm py-1 font-medium text-primary-text hover:underline">
-              Can&apos;t scan it? Enter a setup key instead
-            </summary>
+          <Collapsible triggerClassName="cursor-pointer rounded-sm py-1 font-medium text-primary-text hover:underline" label="Can&apos;t scan it? Enter a setup key instead">
             <p>Type this key (time-based, 6 digits):</p>
             <div className="mt-2 flex items-center gap-2 rounded-input border border-border bg-muted px-3 py-2">
               <code
@@ -142,7 +136,7 @@ function EnrollmentDetails({ data }: { data?: MfaEnrollResponse }) {
               <Smartphone className="size-3.5" aria-hidden="true" />
               On this device? Open in your authenticator app
             </a>
-          </details>
+          </Collapsible>
         ) : (
           <Skeleton className="h-7 w-5/6" />
         )}
