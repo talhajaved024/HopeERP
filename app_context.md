@@ -3397,3 +3397,21 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 
 ### Not verified
 - GitHub's own machines: the next push shows that.
+
+## 2026-12-24 — Vendor portal, media review and WhatsApp to donors are live (`6e05229`)
+
+**By Claude Code.** The live site moved from `983c9a5` to `6e05229` at 13:50 (Pakistan time).
+
+### What happened
+- GitHub's browser tests failed on `6e05229` while the repository was private: 41 passed, 2 failed, 10 did not run. The donor stayed on the sign-in page in the vendor test; the WhatsApp failure was most likely a knock-on of the sign-in limit.
+- The owner made the repository public again and re-ran the same commit. It passed and was deployed. No code changed in between.
+
+### Checked from outside
+- The new version answers, sign-in pages open, signed-out requests for donors, donations and projects are refused, and the security headers are present.
+
+### Open
+- **The cause of the private-repository failure is not known.** Slower machines are suspected, not proven. 54 donor sign-ins under uneven slowness here did not reproduce it. The test donor signs in 5 times in one run, exactly the limit. Next step: read `playwright-results` from the failed attempt.
+- The repository is public until that is solved.
+
+### Not verified
+- Signed-in screens on the live site, the live background worker (video conversion, virus scan), a real vendor phone and a real WhatsApp message.
