@@ -1,5 +1,6 @@
 import { COOKIE_VENDOR_ACCESS } from "@hope/shared";
 import { reviewInBrowser } from "./media-review";
+import { projectWhatsapp } from "./project-whatsapp";
 import { vendorImages } from "./vendor-images";
 import { randomUUID } from "node:crypto";
 import { invitationPath } from "./invitation";
@@ -513,6 +514,12 @@ test("vendor portal on a phone, setup, access, uploads and families, staff revie
   } finally {
     await phone.close();
   }
+});
+
+test("project WhatsApp sends selected files and a report and stops waiting messages", async ({}, info) => {
+  test.setTimeout(240_000);
+  // The preceding review flow approved these files and allocated the seeded donor's gift.
+  await projectWhatsapp(page, vendorAccounts().vendor.projectId, info);
 });
 
 test("vendor list, record and dialogs work at both widths in both themes", async () => {

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready |
+| **Status** | Accepted (2026-12-24) |
 | **Written by** | Claude Code, 2026-12-23 |
 | **For** | Codex (lead front-end developer) |
 | **Owner's request** | "There must be an option to send those images via WhatsApp to the donors attached to the project (denoting the status, i.e. Before, After)"; "Two numbers can be added as an option through which the images, receipts and completion reports will be sent" |
@@ -82,35 +82,44 @@ Types and rules: `packages/shared/src/project-messages.ts` (read the comments).
 
 ## Codex report
 
-*Filled in by Codex when the work is done. Set the status at the top to "Done, in review" (or "Blocked"), and update the row in `team/handoffs/README.md`.*
-**Date:** YYYY-MM-DD
+**Date:** 2026-12-24
 
 ### Summary
-What was built, in a few lines.
+Staff with `projects:message` can send approved project files or a donor’s own completion report from the project page. The sheet uses the shared Send from field and the kit controls. The card follows deliveries and lets staff stop waiting messages. Only confirmed failures offer a new send. Partial and unconfirmed results say to ask the donor what arrived first.
 
 ### Acceptance criteria
 | AC | Met? | How it was checked |
 |---|---|---|
-| AC1 | Yes / No / Partly | test name, browser check, … |
+| AC1 | Yes | In Chromium a manager chose two photos and a video in order, unchecked one donor, chose HOPE OPERATIONS and followed the send to Sent. The stand-in outbox contained one message with the expected sender, recipient, file types, personalised text and stage captions. |
+| AC2 | Yes | In the review flow a project manager saw the donor they added, the count of one other donor and no name for that donor. Unit tests also check missing permission and read-only access. |
+| AC3 | Yes | Reopening the sheet after delivery left the recipient unchecked. Unit tests cover already received files and reports, masked numbers, missing and shared numbers, search, Select all, manual choices and a donor removed during submission. |
+| AC4 | Yes | Unit tests disabled file 11 and a video marked too large, then blocked review of three videos over the combined 36 MB limit. Each case showed its reason. |
+| AC5 | Yes | Two immediate clicks produced one POST. Tests verified the same key after 422 and 503, an identical body and key after a lost response, and a new key on reopening. Chromium checked a fresh confirmation and key for a failed report. |
+| AC6 | Yes | The stand-in simulated a daily limit. The card showed the reason for waiting, then Cancelled after confirmation, with no extra outbox entry. |
+| AC7 | Yes | Chromium generated the PDF on the disposable stack, exercised a failed send, then confirmed a new send to the selected donor. The outbox contained the expected PDF document and message. Unit tests also cover a missing report, a pending PDF and 409. |
 
 ### Files changed
-- `front-end/src/…`
+- `front-end/src/features/project-messages/` — `api.ts`, `choices.tsx`, `message-history.tsx`, `paged.tsx`, `send-sheet.tsx`, `whatsapp-card.tsx` and `whatsapp-card.test.tsx`.
+- `front-end/src/features/lazy-forms.ts` and `front-end/src/features/projects/components/project-detail-view.tsx`.
+- `front-end/e2e/03-screens.spec.ts`, `front-end/e2e/media-review.ts` and `front-end/e2e/project-whatsapp.ts`.
+- `hope-erp/docs/01-frontend.md`, `team/handoffs/FE-020-whatsapp-to-project-donors.md`, `team/handoffs/README.md` and `app_context.md`.
 
 ### Tests
-- Commands run and results (counts): typecheck, lint, `npm test -w front-end`, browser tests (which
-  files, pass/fail, or "not run" and why).
+- `npm run typecheck -w front-end`, `npm run typecheck -w packages/shared` and `npm run lint -w front-end` passed.
+- `npm test -w front-end -- --maxWorkers=6` passed 610/610 in 74 files, including 17 new project messaging cases.
+- `npx playwright test` in `front-end/` passed 53/53 in 10.7 minutes. The full suite covered `01-auth`, `02-workflow`, `03-screens`, `04-impersonation`, `05-notifications`, `06-donor-portal`, `donor-identity`, `receipt-whatsapp` and `staff-invite` (`.spec.ts`). The PC was on AC power with a temporary wake request during the run.
 
 ### Checked in a browser
-Which screens, light/dark, desktop/phone. Or "not checked" and why.
+Chromium on the disposable stack. The sending sheet and expanded history passed axe and width checks at 360 and 1280 px in light and dark themes. Reviewed screenshots of the file choices, preview and history. At 360 px the Next.js development badge overlaps the footer count. The donor section also shows the count, and both footer actions are clear. All browser sends used the WhatsApp stand-in. No real messages, physical phone, other browsers or screen reader checks.
 
 ### Deviations from the handoff
-Anything built differently, and why.
+None. Long lists show 50 entries at a time. Select all applies to eligible search matches across pages. If the response is lost, the sheet locks edits and allows only the same request with the same key. A new send from a failure also checks current eligibility and leaves donors who have since received everything unchecked.
 
 ### Requests to Claude
-API, shared schema, seed data or permission changes needed. Say whether each one blocks you.
+None. No API, shared type, seed or permission changes needed.
 
 ### Questions for the owner
-Business-rule questions that came up.
+None.
 
 ### Found along the way
-Defects or risks noticed outside this handoff (and which ones you fixed).
+In Edit project, switching an existing project to Completed showed “Left empty, today's date is used”. Saving with the date blank returned “A completed project needs a completion date”. The browser test now picks Today explicitly. I left the unrelated form unchanged.

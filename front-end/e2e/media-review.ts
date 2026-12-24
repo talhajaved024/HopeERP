@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Page, type TestInfo } from "@playwright/test";
 import { chooseOption, bffPost, donorAccount, donorSignIn, expectAccessible, signIn } from "./helpers";
 import { vendorImages } from "./vendor-images";
+import { checkProjectManagerScope } from "./project-whatsapp";
 
 // The disposable worker writes a text marker instead of encoded video. Give the storage
 // stand-in a short playable clip so both real players have to decode frames, not just open.
@@ -127,6 +128,8 @@ export async function reviewInBrowser(browser: Browser, manager: Page, vendor: P
     await chooseOption(manager.getByLabel("Stage", { exact: true }), "during");
     await manager.getByLabel("Caption").fill("Checked work");
     await manager.getByRole("dialog").press("a");
+    // Escape is ignored while the decision is being saved: wait for the next file, which has no caption.
+    await expect(manager.getByLabel("Caption")).toHaveValue("");
     await expect(manager.getByRole("dialog").getByRole("button", { name: "Approve" })).toBeEnabled();
     await manager.keyboard.press("Escape");
     await expect(open).toHaveCount(0);
@@ -184,6 +187,7 @@ export async function reviewInBrowser(browser: Browser, manager: Page, vendor: P
     await expect(video.locator("img")).toHaveAttribute("src", /poster\.webp/);
     await video.click();
     await play(donor);
+    await checkProjectManagerScope(pm, projectId, date);
   } finally {
     manager.setDefaultTimeout(0);
     await pm.context().close();

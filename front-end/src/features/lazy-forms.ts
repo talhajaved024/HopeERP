@@ -16,6 +16,11 @@ export const NewDonationSheet = lazyOnOpen(
   (props) => props.open,
 );
 
+export const ProjectMessageSheet = lazyOnOpen(
+  () => import("@/features/project-messages/send-sheet").then((m) => m.SendSheet),
+  (props) => !!props.draft,
+);
+
 export const RejectDialog = lazyOnOpen(
   () => import("@/features/submissions/reject-dialog").then((m) => m.RejectDialog),
   (props) => props.open,

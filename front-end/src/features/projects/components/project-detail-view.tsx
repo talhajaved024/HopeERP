@@ -46,6 +46,7 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { BeneficiariesCard } from "@/features/projects/components/beneficiaries-card";
 import { FundingBar } from "@/features/projects/components/funding-bar";
 import { GalleryCard } from "@/features/projects/components/gallery-card";
+import { WhatsappCard } from "@/features/project-messages/whatsapp-card";
 import { ChangeAllocationDialog, ProjectFormSheet } from "@/features/lazy-forms";
 import {
   useProject,
@@ -383,6 +384,7 @@ export function ProjectDetailView({ id }: { id: string }) {
           </Card>
 
           <GalleryCard projectId={project.id} canWrite={canWrite} />
+          <WhatsappCard key={project.id} projectId={project.id} />
           <BeneficiariesCard projectId={project.id} canWrite={canWrite} />
           <AllocationsCard project={project} />
         </div>

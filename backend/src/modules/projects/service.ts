@@ -195,7 +195,8 @@ export async function updateProject(id: string, patch: ProjectUpdate, actor: Act
     const completionDate =
       patch.completionDate !== undefined ? patch.completionDate : current.completionDate;
 
-    if (status === "completed" && patch.completionDate === null) {
+    // Left empty while it is being completed: today's date (completeToday below), as the form says.
+    if (status === "completed" && current.status === "completed" && patch.completionDate === null) {
       throw validationFailed([
         { path: "completionDate", message: "A completed project needs a completion date" },
       ]);

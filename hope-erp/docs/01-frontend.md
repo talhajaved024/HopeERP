@@ -152,6 +152,13 @@ Added since this table was written (the portal lives in `front-end/`; this spec 
 
 Donor pages are rendered on the server (`lib/donor-auth.ts`); the browser posts account forms, phone updates, donations with their proof, and announcement read marks (`lib/donor-client.ts`, with the donor's own CSRF cookie). Status wording comes from the database with each record, because donors cannot read `/v1/lookups`. The CSP has `media-src` for videos from storage. Staff share media on the donation page (`features/donations/components/donation-media-card.tsx`).
 
+### WhatsApp to project donors as built (24 Dec 2026, FE-020)
+
+- **WhatsApp to donors** follows the gallery on a project. It requires `projects:message` and is hidden in read-only views. The API supplies the permitted donors, masked phone numbers and the count of other donors a manager can reach.
+- **Send photos and videos** opens a full-height sheet. Choose up to ten approved files by stage, in delivery order. Videos that do not fit WhatsApp are disabled. The shared size calculation checks the combined files. **Send completion report** appears when a report exists and waits for its PDF. Each donor gets a copy without other donors’ names.
+- Donors who still need something in the selection start checked. The list explains missing or shared numbers and shows what donors have already received or are due to receive. Search narrows Select all to matching eligible donors. The shared **Send from** control lists club numbers. Staff can edit the suggested text and preview the first donor’s message and first file’s stage and caption. Confirmation names the number and warns if some messages will have to wait.
+- One open sheet has one idempotency key. Confirmation sends once. A lost response can be checked by submitting the same request with the same key. Validation errors refresh the choices. The history and open recipient list refresh every ten seconds while active. Staff can confirm **Stop the rest** when allowed. Only failures offer a new send with a fresh key and another confirmation. For partial or unconfirmed results, ask the donor what arrived first.
+
 ### Review and project media as built (23 Dec 2026, FE-019)
 
 - **Review** follows Projects (`g w`). The page and navigation require `media:review`. A read-only view can inspect submissions and cannot make decisions. The bell opens the relevant project on Photos and videos or Families. The address keeps the project, tab, status and cursor. Waiting for review is the default.
@@ -329,6 +336,7 @@ const csp = [
 - An open video keeps its original link across list refreshes. After a load failure it can use the renewed link. A decision in the Review viewer advances to the next waiting file and removes only the decided item from the grid selection.
 
 ## 9. Testing
+- **Project WhatsApp (FE-020).** `features/project-messages/whatsapp-card.test.tsx` covers selection, validation, idempotency and delivery states. `e2e/03-screens.spec.ts` uses `e2e/project-whatsapp.ts` with the disposable WhatsApp outbox and the approved media from the review flow. The sheet and history are scanned at 360 and 1280 px in light and dark themes.
 - **Shared controls (FE-021).** `src/test/controls.ts` and `e2e/helpers.ts` drive the kit. The browser suite opens each popup at 360 and 1280 px in light and dark themes. `perf/controls.spec.ts` checks the production nonce, CSP violations and calendar loading.
 - **Review and project media (FE-019).** Unit tests cover decision order, conflicts, permission boundaries, rejection reasons, gallery actions and thumbnail cleanup. `e2e/03-screens.spec.ts` and `e2e/media-review.ts` follow a vendor upload through staff review, project display and donor playback. The grid, viewer, family table and rejection dialog run through axe in both themes at 360 and 1280 px.
 - **Vendor portal (FE-018).** Unit tests cover all three sessions together, submit-only code checks, upload limits, cancellation, retries, decisions, family keys and access permissions. `e2e/03-screens.spec.ts` uses the seeded vendors to check setup, sign-in, renewal, access removal, sending and withdrawal. It scans the vendor pages at 360 and 1280 px in both themes.

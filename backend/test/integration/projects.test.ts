@@ -197,6 +197,13 @@ describe("GET/PATCH /v1/projects/:id", () => {
     expect(res.body.completionDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(res.body.progressPct).toBe(100);
 
+    // The form sends an empty date field as null.
+    const emptied = await createProject({ estimatedCost: "1000" });
+    await fundProject(finance, emptied.id);
+    const today = await pm.patch(`/v1/projects/${emptied.id}`, { status: "completed", completionDate: null });
+    expect(today.status, JSON.stringify(today.body)).toBe(200);
+    expect(today.body.completionDate).toBe(res.body.completionDate);
+
     const dated = await createProject({ startDate: "2026-01-10", estimatedCost: "1000" });
     await fundProject(finance, dated.id);
     const explicit = await pm.patch(`/v1/projects/${dated.id}`, {

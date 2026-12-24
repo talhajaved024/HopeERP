@@ -3342,3 +3342,36 @@ The owner's rule: **Claude never pushes to GitHub.** Claude commits accepted wor
 - The amounts above are Claude's choice, not the owner's.
 - **Accepted as they are:** Vendor IDs follow one another, so anyone can lock a vendor's account or use up a setup code with wrong tries; a manager gives a new code. A file link already opened works for up to an hour after access is removed.
 - When the daily 5 GB is reached, the portal says "Try again in ... seconds". Clearer words are a small front-end change for later.
+
+## 2026-12-24 — Project updates to donors on WhatsApp (FE-020)
+
+**Implemented by Codex, from handoff `team/handoffs/FE-020-whatsapp-to-project-donors.md`.**
+
+### Behaviour
+- Staff with `projects:message` can choose up to ten approved photos and videos in order or send the completion report. They can select a club number, edit the suggested text, preview the first donor’s message and confirm. Read-only views hide the card.
+- The sheet lists only donors the API allows and counts the others. It explains blocked numbers and leaves a donor unchecked if they already have all the chosen files or the selected report. Select all follows the search across pages.
+- One key per open sheet prevents duplicate sends. After a lost response, the same sheet can repeat only the exact request. Active sends refresh every ten seconds. Staff can see why a message is waiting and stop the rest. A confirmed failure can start a new send with another confirmation. For partial or unconfirmed results, ask the donor what arrived first.
+
+### Files
+- `front-end/src/features/project-messages/` contains the API calls, card, history, sheet, file and donor choices, pagination and tests. `front-end/src/features/projects/components/project-detail-view.tsx` displays the card and `front-end/src/features/lazy-forms.ts` loads the sheet on demand.
+- `front-end/e2e/03-screens.spec.ts`, `media-review.ts` and `project-whatsapp.ts` cover the browser flow. Updated `hope-erp/docs/01-frontend.md`, the FE-020 handoff and the handoff index.
+
+### Tests
+- Both typechecks and front-end lint passed. All 610 unit tests in 74 files passed, including 17 new cases. All 53 browser tests passed on the disposable stack.
+- Chromium checked project manager visibility, the second sender, file order and captions, waiting and cancellation, and a failed report followed by a deliberately confirmed new send. The sheet and expanded card passed accessibility and width checks at 360 and 1280 px in light and dark themes.
+
+### Not verified, and things to know
+- Only the WhatsApp stand-in received browser messages. No live delivery, physical phone, Safari, Firefox or screen reader check.
+- Edit project said a blank completion date would use today, but required a date to save the completed project. The test chose Today. The form is unchanged.
+
+## 2026-12-24 — FE-020 accepted; an empty completion date means today
+
+**By Claude Code.**
+
+- **Accepted:** sending a project's photos, videos and completion report to its donors on WhatsApp.
+- **Fixed on the server** (found by Codex): Edit project says that an empty completion date means today, but completing an existing project that way was refused. It now gets today's date. A project that is already completed still can't lose its date. Files: `backend/src/modules/projects/service.ts`, `backend/test/integration/projects.test.ts`.
+- **Fixed in a browser test:** `front-end/e2e/media-review.ts` pressed Escape while an approval was still being saved, which the review window ignores on purpose. On a busy PC the window then stayed open and the test failed. It now waits for the next file.
+- **My own checks on the final code:** 610 front-end unit tests, 53 of 53 browser tests (9.6 minutes), 674 backend and 40 shared tests, typechecks and lint. I looked at the sending window and the list of sends at 1280 and 360 px, light and dark. This browser run also covers this morning's security fixes.
+- **An earlier browser run today failed** at the test described above; the WhatsApp test then failed at sign-in and 10 tests did not run. The full run after the fix passed.
+- **Not checked:** a real WhatsApp message, a real phone, Safari, Firefox and screen readers.
+- Next: the release checks.
